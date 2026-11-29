@@ -522,7 +522,9 @@ window.addLL = (lat, lon, name) => { const id = (name || `WPT${state.route.lengt
 // =========================================================================
 // 3. MAP
 // =========================================================================
-const map = L.map("map", { center: [13.55, 100.35], zoom: 8, zoomControl: false, worldCopyJump: true });
+// markerZoomAnimation off: ~300 DOM markers are hidden during the zoom animation and placed once at the end
+// instead of being re-positioned every frame (the main cause of zoom stutter on phones)
+const map = L.map("map", { center: [13.55, 100.35], zoom: 8, zoomControl: false, worldCopyJump: true, markerZoomAnimation: false });
 const BASEMAPS = {
   sat:    { n:"ดาวเทียม+ถนน", sw:"linear-gradient(135deg,#2f4a2b,#1e3a5f 60%,#e5c07b)", l:L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
   gearth: { n:"ดาวเทียมล้วน", sw:"linear-gradient(135deg,#1f3b24,#3d5a3a 50%,#264d73)", l:L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
@@ -580,7 +582,7 @@ function renderMapMarkers() {
     L.circle([v.lat, v.lon], { radius: 25 * 1852, color: "#38bdf8", weight: 1, dashArray: "4 4", fillOpacity: .02 }).addTo(L_ring);
   });
   VFR_REPORTING_POINTS.forEach(p => {
-    const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-6px,-6px)"><div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid ${p.heli ? "#f97316" : "#eab308"};filter:drop-shadow(0 0 1.5px #fff)"></div><span class="lbl-tag" style="color:#fde68a;border:1px solid #b45309">${esc(p.name)}</span></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
+    const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-6px,-6px)"><svg width="13" height="12" viewBox="0 0 13 12" style="flex:none"><path d="M6.5 1L12 11H1z" fill="${p.heli ? "#f97316" : "#eab308"}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="lbl-tag" style="color:#fde68a;border:1px solid #b45309">${esc(p.name)}</span></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
     L.marker([p.lat, p.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`).addTo(L_vfr);
   });
   renderNotamLayer();
@@ -817,6 +819,8 @@ async function demElevFt(lat, lon, z = 12) {   // nearest-pixel elevation in fee
 }
 const TerrainLayer = L.GridLayer.extend({
   createTile(c, done) {
+    if (TW.ok) { const n = 2 ** c.z, alt = num(S.alt); if (alt <= 0) { const t = document.createElement("canvas"); t.width = t.height = 256; setTimeout(() => done(null, t)); return t; }
+      return workerTile({ kind: "terr", url: DEM_URL(c.z, ((c.x % n) + n) % n, c.y), alt, rad: c.z < 9 ? 2 : c.z < 11 ? 1 : 0 }, done); }
     const tile = document.createElement("canvas"); tile.width = tile.height = 256;
     demTile(c.z, c.x, c.y).then(src => {
       const alt = num(S.alt); if (alt <= 0) return done(null, tile);
@@ -831,7 +835,7 @@ const TerrainLayer = L.GridLayer.extend({
     return tile;
   }
 });
-const terrOpts = () => ({ pane: "terrainPane", maxNativeZoom: 13, minZoom: 5, maxZoom: 19, opacity: 1, attribution: "Terrain: AWS Terrain Tiles (SRTM)" });
+const terrOpts = () => ({ ...SMOOTH_GRID, pane: "terrainPane", maxNativeZoom: 13, minZoom: 5, maxZoom: 19, opacity: 1, attribution: "Terrain: AWS Terrain Tiles (SRTM)" });
 let terrLayer = null, terrRedrawT = null;
 function scheduleTerrainOverlay() {
   clearTimeout(terrRedrawT);
@@ -1114,8 +1118,51 @@ $("btn-fetch-wind").onclick = fetchWindsAloft;
 // transparent: colours = cold cloud tops (thunderstorms), light grey = high cloud.
 const HIMA_URL = t => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/${t}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
 const wxSrc = () => $("wx-src").value;
+// ---- Tile pixel worker: decodes and colours terrain / satellite tiles off the main thread so the map
+// stays smooth while zooming (falls back to main-thread processing where OffscreenCanvas is missing).
+const TILE_WORKER_SRC = `
+const dem = new Map();
+async function rgba(url) { const r = await fetch(url, { mode: "cors" }); if (!r.ok) throw new Error(r.status); const bm = await createImageBitmap(await r.blob()); const c = new OffscreenCanvas(256, 256), g = c.getContext("2d"); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, 256, 256).data; }
+async function elev(url) {
+  if (dem.has(url)) return dem.get(url);
+  const d = await rgba(url), e = new Float32Array(65536);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) e[j] = Math.max(0, d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768) * 3.28084;
+  dem.set(url, e); if (dem.size > 160) dem.delete(dem.keys().next().value); return e;
+}
+function dilate(src, rad) {   // separable local maximum (rows then columns)
+  if (!rad) return src; const t = new Float32Array(65536), o = new Float32Array(65536);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let m = 0; for (let k = -rad; k <= rad; k++) { const v = src[y * 256 + Math.min(255, Math.max(0, x + k))]; if (v > m) m = v; } t[y * 256 + x] = m; }
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let m = 0; for (let k = -rad; k <= rad; k++) { const v = t[Math.min(255, Math.max(0, y + k)) * 256 + x]; if (v > m) m = v; } o[y * 256 + x] = m; }
+  return o;
+}
+onmessage = async ({ data: q }) => {
+  try {
+    const out = new Uint8ClampedArray(262144);
+    if (q.kind === "terr") {
+      const e = dilate(await elev(q.url), q.rad), red = q.alt - 500, yel = q.alt - 1000;
+      for (let i = 0; i < 65536; i++) { const ft = e[i], o = i * 4; if (ft > red) { out[o] = 239; out[o + 1] = 68; out[o + 2] = 68; out[o + 3] = 135; } else if (ft > yel) { out[o] = 250; out[o + 1] = 204; out[o + 2] = 21; out[o + 3] = 105; } }
+    } else {
+      let p; try { p = await rgba(q.url); } catch (err) { if (!q.fb) throw err; p = await rgba(q.fb); }
+      for (let i = 0; i < p.length; i += 4) { const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = mx - mn > 28 ? 225 : Math.max(0, Math.min(150, ((r + g + b) / 3 - 150) * 2.4)); }
+    }
+    postMessage({ id: q.id, buf: out.buffer }, [out.buffer]);
+  } catch (err) { postMessage({ id: q.id, err: String(err) }); }
+};`;
+const TW = { ok: typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap === "function" && typeof Worker !== "undefined", pool: [], next: 0, seq: 0, cb: new Map() };
+function tileJob(job) {
+  if (!TW.pool.length) { const url = URL.createObjectURL(new Blob([TILE_WORKER_SRC], { type: "text/javascript" })); const n = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    for (let i = 0; i < n; i++) { const w = new Worker(url); w.onmessage = ({ data }) => { const f = TW.cb.get(data.id); if (f) { TW.cb.delete(data.id); f(data); } }; TW.pool.push(w); } }
+  return new Promise(res => { const id = ++TW.seq; TW.cb.set(id, res); TW.pool[TW.next++ % TW.pool.length].postMessage({ ...job, id }); });
+}
+function workerTile(job, done) {   // returns a canvas filled by the worker
+  const tile = document.createElement("canvas"); tile.width = tile.height = 256;
+  tileJob(job).then(r => { if (r.buf) tile.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.buf), 256, 256), 0, 0); done(null, tile); });
+  return tile;
+}
+const SMOOTH_GRID = { updateWhenZooming: false, updateWhenIdle: true, keepBuffer: 1 };   // no tiles at intermediate zoom levels
 const HimaLayer = L.GridLayer.extend({
   createTile(c, done) {
+    if (TW.ok) return workerTile({ kind: "hima", url: L.Util.template(this.options.url, { z: c.z, x: c.x, y: c.y }), fb: this.options.fallback ? L.Util.template(this.options.fallback, { z: c.z, x: c.x, y: c.y }) : null }, done);
     const tile = document.createElement("canvas"); tile.width = tile.height = 256;
     const img = new Image(); img.crossOrigin = "anonymous";
     img.onload = () => {
@@ -1160,7 +1207,7 @@ function applyRadar(i) {
   $("radar-time").textContent = ict(new Date(f.time * 1000)) + " ICT";
   const old = radarLayer; radarLayer = null;
   if ($("tg-radar").checked) {
-    radarLayer = f.t ? new HimaLayer({ url: HIMA_URL(f.t), fallback: HIMA_URL(f.fb), opacity: state.radar.opacity, maxNativeZoom: 6, maxZoom: 18, zIndex: 10, attribution: "Himawari-9 / NASA GIBS" })
+    radarLayer = f.t ? new HimaLayer({ ...SMOOTH_GRID, url: HIMA_URL(f.t), fallback: HIMA_URL(f.fb), opacity: state.radar.opacity, maxNativeZoom: 6, maxZoom: 18, zIndex: 10, attribution: "Himawari-9 / NASA GIBS" })
       : L.tileLayer(`${state.radar.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: state.radar.opacity, maxNativeZoom: 7, maxZoom: 18, zIndex: 10, attribution: "RainViewer" });
     radarLayer.addTo(map);
   }
@@ -2456,8 +2503,6 @@ function updateBingo(g, fuelRem) {
 // 21. POSITION REPORT — ICAO-style radio report built from GPS (Doc 4444 order: identification,
 //     position, time, level, next position + ETA, ensuing point). Text for the pilot to read; verify.
 // =========================================================================
-const DIR8 = [["north", "เหนือ"], ["north-east", "ตะวันออกเฉียงเหนือ"], ["east", "ตะวันออก"], ["south-east", "ตะวันออกเฉียงใต้"], ["south", "ใต้"], ["south-west", "ตะวันตกเฉียงใต้"], ["west", "ตะวันตก"], ["north-west", "ตะวันตกเฉียงเหนือ"]];
-const dir8 = brg => DIR8[Math.round(((brg % 360) + 360) % 360 / 45) % 8];
 const apSpoken = a => a.name.replace(/\b(Intl|International|Airport|Airfield|AFB|RTAFB|Airpark)\b/gi, "").replace(/\s+/g, " ").trim();
 const wpSpoken = w => { if (!w) return ""; const ap = AIRPORTS.find(a => a.icao === w.id); return ap ? apSpoken(ap) : w.kind === "VFR" ? w.name : w.id; };
 const POS = { hist: LS.get(K.posrep, []), timer: null, ref: ["ap", "vor"].includes(LS.get("thv7_posref", "ap")) ? LS.get("thv7_posref", "ap") : "ap", station: LS.get("thv7_posstation", "") };
@@ -2472,12 +2517,12 @@ function posStations(o) {
   }));
   return out;
 }
-function posPosition(g, ref) {   // reference: nearest airport (distance + 8-point direction) or nearest VOR radial / DME
+function posPosition(g, ref) {   // reference: nearest airport radial (°M) + distance, or nearest VOR radial / DME
   if (ref === "vor") { const v = findNearestVor(g.lat, g.lon); return { en: `${v.id} radial ${pad3(v.radial)}, ${Math.round(v.dist)} DME`, th: `บน radial ${pad3(v.radial)} ของ VOR ${v.id} (${v.name}) ระยะ ${Math.round(v.dist)} DME` }; }
   const { a, d } = AIRPORTS.map(a => ({ a, d: distNM(a.lat, a.lon, g.lat, g.lon) })).sort((x, y) => x.d - y.d)[0], name = apSpoken(a);
   if (d < 1) return { en: `overhead ${name}`, th: `เหนือสนามบิน ${name} (${a.icao})` };
-  const [en, th] = dir8(brgT(a.lat, a.lon, g.lat, g.lon)), n = d < 10 ? Math.max(1, Math.round(d * 2) / 2) : Math.round(d);
-  return { en: `${n} miles ${en} of ${name}`, th: `${n} ไมล์ทะเล ทิศ${th}ของ ${name} (${a.icao})` };
+  const radial = pad3(toMag(brgT(a.lat, a.lon, g.lat, g.lon))), n = d < 10 ? Math.max(1, Math.round(d * 2) / 2) : Math.round(d);
+  return { en: `${name} radial ${radial}, ${n} miles`, th: `บน radial ${radial} ของสนามบิน ${name} (${a.icao}) ระยะ ${n} ไมล์ทะเล` };
 }
 
 function buildPosReport() {
