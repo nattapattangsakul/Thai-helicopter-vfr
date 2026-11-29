@@ -433,7 +433,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -563,7 +563,7 @@ function apPopup(ap) {
     <div class="text-[11px] text-slate-300">RWY: ${ap.runways.join(", ")}</div>
     <div class="mono text-[10px] text-emerald-300 bg-black/30 rounded-lg px-1.5 py-1">${Object.entries(ap.atc).map(([k, v]) => `<div class="flex justify-between gap-2"><span class="text-slate-400">${atcName(k)}</span><span class="text-right">${atcVal(v)}</span></div>`).join("")}</div>
     ${navaidRows(ap, "text-[11px]")}
-    <div class="flex gap-1.5 pt-1"><button onclick="addKey('AP:${ap.icao}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="inspectAirport('${ap.icao}')" class="btn btn-sm">รายละเอียด</button></div></div>`;
+    <div class="flex gap-1.5 pt-1"><button onclick="addKey('AP:${ap.icao}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('AP:${ap.icao}')" class="btn btn-sm dto-btn">D→</button><button onclick="inspectAirport('${ap.icao}')" class="btn btn-sm">รายละเอียด</button></div></div>`;
 }
 function renderMapMarkers() {
   L_ap.clearLayers(); L_nav.clearLayers(); L_ring.clearLayers(); L_vfr.clearLayers();
@@ -576,12 +576,12 @@ function renderMapMarkers() {
   });
   VOR_STATIONS.forEach(v => {
     const icon = L.divIcon({ className: "", html: `<div class="nav-badge">${v.id}</div>`, iconSize: [28, 20], iconAnchor: [14, 10] });
-    L.marker([v.lat, v.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm w-full">+ เส้นทาง</button></div>`).addTo(L_nav);
+    L.marker([v.lat, v.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`).addTo(L_nav);
     L.circle([v.lat, v.lon], { radius: 25 * 1852, color: "#38bdf8", weight: 1, dashArray: "4 4", fillOpacity: .02 }).addTo(L_ring);
   });
   VFR_REPORTING_POINTS.forEach(p => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-6px,-6px)"><div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid ${p.heli ? "#f97316" : "#eab308"};filter:drop-shadow(0 0 1.5px #fff)"></div><span class="lbl-tag" style="color:#fde68a;border:1px solid #b45309">${esc(p.name)}</span></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
-    L.marker([p.lat, p.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber w-full">+ เส้นทาง</button></div>`).addTo(L_vfr);
+    L.marker([p.lat, p.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`).addTo(L_vfr);
   });
   renderNotamLayer();
 }
@@ -1192,11 +1192,12 @@ map.on("moveend", () => { const c = map.getCenter(); $("btn-google-earth").href 
 async function elevAt(lat, lon) { const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`)).json(); return d.elevation[0]; }
 map.on("click", async e => {
   const { lat, lng } = e.latlng;
+  if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
-    <input id="${nid}" value="${def}" class="inp !text-[13px] !py-1"/><div class="flex gap-1"><button onclick="saveMapWp(${lat},${lng},'${nid}')" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="addLL(${lat},${lng},document.getElementById('${nid}').value)" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button></div>
+    <input id="${nid}" value="${def}" class="inp !text-[13px] !py-1"/><div class="flex gap-1"><button onclick="saveMapWp(${lat},${lng},'${nid}')" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="addLL(${lat},${lng},document.getElementById('${nid}').value)" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng},'+document.getElementById('${nid}').value.replace(/,/g,' '))" class="btn btn-sm dto-btn">D→</button></div>
     <a href="${geUrl(lat, lng)}" target="_blank" rel="noopener" class="btn btn-sm w-full text-cyan-200">Google Earth ↗</a></div>`).openOn(map);
   try { const m = await elevAt(lat, lng); const ft = Math.max(0, Math.round(m * 3.28084)); const el = $(pid); if (el) el.textContent = `ELEV ${fmt(ft)} ft (${Math.round(m)} m)`; $("hud-elev").textContent = `${fmt(ft)} ft`; } catch (_) { const el = $(pid); if (el) el.textContent = "ELEV —"; }
 });
@@ -1229,7 +1230,7 @@ function drawGps() {
   const g = state.gps; if (!g) return; L_gps.clearLayers();
   if (g.acc && g.acc < 5000) L.circle([g.lat, g.lon], { radius: g.acc, color: "#38bdf8", weight: 1, fillOpacity: .08, interactive: false }).addTo(L_gps);
   if (FM.trail.length > 1) L.polyline(FM.trail, { color: "#22d3ee", weight: 3, opacity: .75, interactive: false }).addTo(L_gps);
-  const tgt = state.fly.takeoff && !state.fly.landed ? state.route[state.fly.target] : null;
+  const tgt = state.fly.dto || (state.fly.takeoff && !state.fly.landed ? state.route[state.fly.target] : null);
   if (tgt) L.polyline([[g.lat, g.lon], [tgt.lat, tgt.lon]], { color: "#22c55e", weight: 2.5, dashArray: "8,6", interactive: false }).addTo(L_gps);
   if (g.gs > 3) L.polyline(trackVector(g, 5), { color: "#fff", weight: 2.5, opacity: .9, interactive: false }).addTo(L_gps);
   L.marker([g.lat, g.lon], { zIndexOffset: 900, icon: ownIcon(g, 48) })
@@ -1255,8 +1256,8 @@ $("btn-my-gps").onclick = () => {
 // =========================================================================
 // 12. FLY MODE
 // =========================================================================
-function saveFly() { LS.set(K.fly, { target: state.fly.target, takeoff: state.fly.takeoff, landed: state.fly.landed }); }
-function fillFlyWp() { $("fly-wp").innerHTML = state.route.map((w, i) => i ? `<option value="${i}">${i + 1}. ${esc(w.id)}</option>` : "").join(""); state.fly.target = Math.min(Math.max(1, state.fly.target), Math.max(1, state.route.length - 1)); $("fly-wp").value = state.fly.target; }
+function saveFly() { LS.set(K.fly, { target: state.fly.target, takeoff: state.fly.takeoff, landed: state.fly.landed, dto: state.fly.dto || null }); }
+function fillFlyWp() { const d = state.fly.dto; $("fly-wp").innerHTML = (d ? `<option value="dto">D→ ${esc(d.id)}</option>` : "") + state.route.map((w, i) => i ? `<option value="${i}">${i + 1}. ${esc(w.id)}</option>` : "").join(""); state.fly.target = Math.min(Math.max(1, state.fly.target), Math.max(1, state.route.length - 1)); $("fly-wp").value = d ? "dto" : state.fly.target; $("fly-dto").classList.toggle("on", !!d); }
 async function setWake(on) { try { if (on && "wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); else if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (_) {} }
 
 // ---- ownship symbol: top-view helicopter rotated to track (dot when stationary) ----
@@ -1283,7 +1284,7 @@ function initFlyMap() {
   FM.map = L.map("fly-map", { zoomControl: false, attributionControl: true, worldCopyJump: true, zoomSnap: .5, inertia: true }).setView([13.75, 100.5], 10);
   FM.map.attributionControl.setPrefix(false);
   FM.map.createPane("fmRoute").style.zIndex = 640; FM.map.createPane("fmOwn").style.zIndex = 700;
-  ["notam", "ap", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
+  ["notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
   setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat");
   FM.map.on("dragstart", () => setFollow(false));
   FM.map.on("zoomend moveend", flyRange);
@@ -1298,7 +1299,10 @@ function drawFlyStatic() {
   if (!FM.map) return; const r = state.route, t = state.fly.target;
   ["route", "wp", "ap", "notam"].forEach(k => FM.layers[k].clearLayers());
   L.polyline(r.map(w => [w.lat, w.lon]), { pane: "fmRoute", color: "#f5a524", weight: 4, opacity: .55 }).addTo(FM.layers.route);
-  if (r[t - 1] && r[t]) L.polyline([[r[t - 1].lat, r[t - 1].lon], [r[t].lat, r[t].lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
+  const dto = state.fly.dto;
+  if (dto) { L.polyline([[dto.from.lat, dto.from.lon], [dto.lat, dto.lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
+    if (dto.idx == null) L.marker([dto.lat, dto.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-8px,-8px)"><span style="width:16px;height:16px;transform:rotate(45deg);background:#e879f9;border:2px solid #fff;flex:none"></span><span class="fwp tgt">D→ ${esc(dto.id)}</span></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(FM.layers.wp); }
+  else if (r[t - 1] && r[t]) L.polyline([[r[t - 1].lat, r[t - 1].lon], [r[t].lat, r[t].lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
   r.forEach((w, i) => L.marker([w.lat, w.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-7px,-7px)"><span style="width:14px;height:14px;border-radius:99px;background:${i === t ? "#e879f9" : i < t ? "#64748b" : "#f5a524"};border:2px solid #fff;flex:none"></span><span class="fwp ${i === t ? "tgt" : ""}">${esc(w.id)}</span></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(FM.layers.wp));
   AIRPORTS.forEach(ap => { const fc = flightCat(ap.icao), bg = fc.src === "METAR" ? (fc.imc ? "#ef4444" : "#22c55e") : "#64748b";
     L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: "", html: `<div class="ap-badge" style="width:36px;height:18px;font-size:9.5px;background:${bg};color:${fc.src === "METAR" && !fc.imc ? "#060a13" : "#fff"}">${ap.icao}</div>`, iconSize: [36, 18], iconAnchor: [18, 9] }) }).addTo(FM.layers.ap); });
@@ -1306,10 +1310,10 @@ function drawFlyStatic() {
   state.notams.forEach(n => { const v = notamValidity(n); if (v && (v.from > new Date(now.getTime() + 6 * 3600e3))) return; const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info;
     const o = { color: st.s, weight: 1.4, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op, interactive: false };
     if (g.type === "poly") L.polygon(g.pts, o).addTo(FM.layers.notam); else if (g.type === "line") g.pts.forEach(p => L.circle(p, { ...o, radius: g.r * 1852 }).addTo(FM.layers.notam)); else L.circle(g.center, { ...o, radius: Math.max(.05, g.r) * 1852 }).addTo(FM.layers.notam); });
-  FM.lastRouteKey = routeKey() + "|" + t;
+  FM.lastRouteKey = routeKey() + "|" + t + "|" + (dto ? dto.id + dto.at : ""); renderSarMap();
 }
 function drawFlyDynamic() {
-  if (!FM.map) return; const g = state.gps, r = state.route, tgt = r[state.fly.target];
+  if (!FM.map) return; const g = state.gps, tgt = navLeg().to;
   FM.layers.own.clearLayers(); FM.layers.trail.clearLayers();
   if (FM.trail.length > 1) L.polyline(FM.trail, { color: "#22d3ee", weight: 3, opacity: .8, interactive: false }).addTo(FM.layers.trail);
   if (!g) return;
@@ -1328,15 +1332,15 @@ function onFlyFix() {
 }
 
 function openFly() {
-  if (state.route.length < 2) return toast("วางแผนเส้นทางอย่างน้อย 2 จุดก่อนเข้าโหมดบิน");
+  if (state.route.length < 2 && !state.fly.dto) return toast("วางแผนเส้นทางอย่างน้อย 2 จุด หรือใช้ D→ ก่อนเข้าโหมดบิน");
   state.fly.on = true; state.fly.min = false; fillFlyWp(); $("fly-overlay").classList.remove("hidden"); $("fly-strip").classList.add("hidden");
   initFlyMap(); setTimeout(() => {
     FM.map.invalidateSize(); drawFlyStatic();
     if (state.gps) { FM.map.setView([state.gps.lat, state.gps.lon], 11); setFollow(true); }
-    else { FM.map.fitBounds(L.latLngBounds(state.route.map(w => [w.lat, w.lon])), { padding: [40, 40] }); FM.follow = true; }
+    else { const pts = state.route.map(w => [w.lat, w.lon]); if (state.fly.dto) pts.push([state.fly.dto.lat, state.fly.dto.lon], [state.fly.dto.from.lat, state.fly.dto.from.lon]); if (pts.length > 1) FM.map.fitBounds(L.latLngBounds(pts), { padding: [40, 40] }); else if (pts[0]) FM.map.setView(pts[0], 10); FM.follow = true; }
     drawFlyDynamic(); flyRange();
   }, 30);
-  startGps(false); setWake(true); renderRoute(); updateFly(); lucide.createIcons();
+  startGps(false); setWake(true); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
 }
 function closeFly() { state.fly.on = false; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.add("hidden"); document.body.classList.remove("night-dim"); setWake(false); renderRoute(); }
 $("btn-fly").onclick = openFly; $("fly-exit").onclick = () => { if (state.fly.takeoff && !state.fly.landed && !confirm("ยังไม่ได้กด Landing — ออกจากโหมดบิน?")) return; closeFly(); };
@@ -1344,9 +1348,9 @@ $("fly-min").onclick = () => { state.fly.min = true; $("fly-overlay").classList.
 $("fs-expand").onclick = () => { state.fly.min = false; $("fly-overlay").classList.remove("hidden"); $("fly-strip").classList.add("hidden"); setTimeout(() => { FM.map && FM.map.invalidateSize(); drawFlyStatic(); drawFlyDynamic(); }, 30); };
 $("fly-night").onclick = () => { document.body.classList.toggle("night-dim"); $("fly-night").classList.toggle("on", document.body.classList.contains("night-dim")); };
 const flyTarget = i => { state.fly.target = i; saveFly(); fillFlyWp(); renderRoute(); drawFlyStatic(); updateFly(); };
-$("fly-wp").onchange = e => flyTarget(+e.target.value);
-$("fly-prev").onclick = () => { if (state.fly.target > 1) flyTarget(state.fly.target - 1); };
-$("fly-next").onclick = () => { if (state.fly.target < state.route.length - 1) flyTarget(state.fly.target + 1); };
+$("fly-wp").onchange = e => { if (e.target.value === "dto") return; if (state.fly.dto) { state.fly.dto = null; } flyTarget(+e.target.value); };
+$("fly-prev").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target > 1) flyTarget(state.fly.target - 1); };
+$("fly-next").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target < state.route.length - 1) flyTarget(state.fly.target + 1); };
 $("fm-zin").onclick = () => FM.map && FM.map.zoomIn(1);
 $("fm-zout").onclick = () => FM.map && FM.map.zoomOut(1);
 $("fm-follow").onclick = () => { if (!state.gps) return toast("ยังไม่มีสัญญาณ GPS"); setFollow(true); };
@@ -1358,9 +1362,10 @@ $("fly-takeoff").onclick = () => {
 };
 function alongTrackNM(p, a, b) { const d13 = distNM(a.lat, a.lon, p.lat, p.lon) / 3440.065, x = xteNM(p, a, b) / 3440.065; return Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(x)))) * 3440.065 * (Math.cos(toRad(brgT(a.lat, a.lon, p.lat, p.lon) - brgT(a.lat, a.lon, b.lat, b.lon))) < 0 ? -1 : 1); }
 function updateFly() {
-  const r = state.route, f = state.fly, g = state.gps, tgt = r[f.target], prev = r[f.target - 1], leg = state.legs[f.target - 1], dest = r[r.length - 1];
+  const r = state.route, f = state.fly, g = state.gps, nav = navLeg(), tgt = nav.to, prev = nav.from;
+  const leg = nav.dto ? (prev && tgt ? planLeg(prev, tgt) : null) : state.legs[f.target - 1], dest = nav.dto && nav.idx == null ? tgt : r[r.length - 1];
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  if (FM.map && f.on && !f.min && FM.lastRouteKey !== routeKey() + "|" + f.target) drawFlyStatic();
+  if (FM.map && f.on && !f.min && FM.lastRouteKey !== routeKey() + "|" + f.target + "|" + (f.dto ? f.dto.id + f.dto.at : "")) drawFlyStatic();
   const tko = f.takeoff, end = f.landed || Date.now(), elapsedH = tko ? (end - tko) / 3600e3 : 0, flt = tko ? new Date(end - tko).toISOString().slice(11, 19) : "00:00:00";
   set("fly-timer", flt); set("t-flt", flt); set("t-clock", `${ict(new Date())} ICT • ${utc(new Date())}`);
   $("fly-takeoff").textContent = !tko || f.landed ? "Takeoff" : "Landing"; $("fly-takeoff").className = `btn !min-h-[40px] !px-3 ${!tko || f.landed ? "btn-go" : "btn-amber"}`;
@@ -1369,23 +1374,27 @@ function updateFly() {
   set("t-fuel", fob ? fmt(fuelRem) : "--"); set("t-fuel-s", burn > 0 ? `lbs • endurance ${hhmm(Math.max(0, fuelRem) / burn)} • reserve ${fmt(resLb)}` : "lbs");
   $("t-fuel").style.color = burn > 0 && fuelRem < resLb + burn / 6 ? "#ef4444" : ""; $("t-fuel-bar").style.width = num(S.cap) > 0 ? Math.max(0, Math.min(100, fuelRem / num(S.cap) * 100)) + "%" : "0";
   $("t-fuel-bar").style.background = burn > 0 && fuelRem < resLb + burn / 6 ? "#ef4444" : "#38bdf8";
-  set("t-wpname", tgt ? tgt.id : ""); set("t-destname", dest ? dest.id : "");
+  updateBingo(g, fuelRem);
+  set("t-wpname", tgt ? (nav.dto ? "D→ " : "") + tgt.id : ""); set("t-destname", dest ? dest.id : "");
   set("t-mh", leg ? pad3(leg.mh) + "°" : "--"); set("t-mh-s", leg ? `TC ${pad3(leg.tc)}° • WCA ${leg.wca >= 0 ? "+" : ""}${leg.wca.toFixed(0)}°` : "--");
-  set("t-msa", leg && leg.msa ? fmt(leg.msa) : "--"); set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
-  const nl = state.legs[f.target]; set("t-nxt", nl ? `${pad3(nl.mh)}°` : "—"); set("t-nxt-s", nl ? `${esc(nl.b.id)} • ${nl.dist.toFixed(1)} NM • ${hhmm(nl.h)}` : "จุดสุดท้าย");
+  set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--"); set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
+  const nl = nav.dto ? (nav.idx != null ? state.legs[nav.idx] : null) : state.legs[f.target]; set("t-nxt", nl ? `${pad3(nl.mh)}°` : "—"); set("t-nxt-s", nl ? `${esc(nl.b.id)} • ${nl.dist.toFixed(1)} NM • ${hhmm(nl.h)}` : "จุดสุดท้าย");
   const dap = dest && AIRPORTS.find(a => a.icao === dest.id);
   $("t-freq").innerHTML = dap ? Object.entries(dap.atc).map(([k, v]) => `<span class="mr-3 inline-block"><span class="text-slate-400">${atcName(k)}</span> ${atcVal(v)}</span>`).join("") + dap.ils.map(l => `<span class="mr-3 text-fuchsia-300"><span class="text-slate-400">ILS ${esc(l.rwy)}</span> ${esc(l.freq || "AIP")}</span>`).join("") : "—";
   // daylight
   if (dest) { const st = sunTimes(new Date(), dest.lat, dest.lon, 90.833), m = st.set ? (st.set - Date.now()) / 6e4 : null; set("t-sun", m == null ? "--" : m > 0 ? hhmm(m / 60) : "หลังตะวันตก"); set("t-sun-s", st.set ? `ตก ${ict(st.set)} ICT ที่ ${dest.id}` : "--"); $("t-sun").style.color = m != null && m < 30 ? "#ef4444" : ""; }
   $("fly-nogps").style.display = g ? "none" : "";
-  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); return; }
-  const age = (Date.now() - g.t) / 1000; $("fly-gps").className = `pill ${age < 10 && g.acc < 100 ? "pill-go" : "pill-warn"} !text-[10.5px] !py-1`; $("fly-gps").textContent = `GPS ±${Math.round(g.acc)}m${age > 10 ? " เก่า" : ""}`;
+  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1 hidden sm:inline-flex"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); updateInstruments({ hdg: null, dtk: leg ? leg.mc : null, wp: tgt && tgt.id }); return; }
+  const age = (Date.now() - g.t) / 1000; $("fly-gps").className = `pill ${age < 10 && g.acc < 100 ? "pill-go" : "pill-warn"} !text-[10.5px] !py-1 hidden sm:inline-flex`; $("fly-gps").textContent = `GPS ±${Math.round(g.acc)}m${age > 10 ? " เก่า" : ""}`;
   set("t-gs", Math.round(g.gs)); set("t-alt", g.alt != null ? fmt(g.alt) : "--"); set("t-trk", g.gs > 3 ? pad3(toMag(g.trk)) + "°" : "---");
   if (!tgt) return;
   const d = distNM(g.lat, g.lon, tgt.lat, tgt.lon), b = toMag(brgT(g.lat, g.lon, tgt.lat, tgt.lon));
   set("t-dist", d < 10 ? d.toFixed(1) : Math.round(d)); set("t-brg", pad3(b) + "°");
   const gs = g.gs > 10 ? g.gs : (leg?.gs || num(S.tas));
   set("t-ete", gs > 0 ? hhmm(d / gs) : "--"); set("t-eta", gs > 0 ? `ETA ${ict(new Date(Date.now() + d / gs * 3600e3))}` : "ETA --");
+  { const hdgM = g.gs > 3 ? toMag(g.trk) : (f._lastHdg ?? (leg ? leg.mc : 0)); if (g.gs > 3) f._lastHdg = hdgM;
+    const x = prev ? xteNM(g, prev, tgt) : null, at = prev ? alongTrackNM(g, prev, tgt) : null;
+    updateInstruments({ hdg: hdgM, dtk: prev ? toMag(brgT(prev.lat, prev.lon, tgt.lat, tgt.lon)) : b, xte: x, toFrom: prev ? (at <= distNM(prev.lat, prev.lon, tgt.lat, tgt.lon) ? "TO" : "FROM") : "TO", brg: b, dis: d, wp: tgt.id }); }
   if (prev) {
     const x = xteNM(g, prev, tgt), ax = Math.abs(x), dots = Math.max(-1, Math.min(1, x / 2));
     $("cdi-needle").style.left = `${50 - dots * 48}%`;   // needle shows where the course is: right of track → course line to the left
@@ -1393,15 +1402,157 @@ function updateFly() {
     set("t-xte-s", ax < .05 ? "ตรงแนวเส้นทาง" : `ออกนอกแนว — เลี้ยว${x > 0 ? "ซ้าย" : "ขวา"}`);
     $("t-xte-s").style.color = ax > 1 ? "#f5a524" : "";
   }
-  let rem = d; for (let i = f.target; i < r.length - 1; i++) rem += distNM(r[i].lat, r[i].lon, r[i + 1].lat, r[i + 1].lon);
+  let rem = d; const from0 = nav.dto ? (nav.idx != null ? nav.idx : r.length) : f.target; for (let i = from0; i < r.length - 1; i++) rem += distNM(r[i].lat, r[i].lon, r[i + 1].lat, r[i + 1].lon);
   set("t-ddist", rem.toFixed(rem < 10 ? 1 : 0)); set("t-deta", gs > 0 ? `NM • ETE ${hhmm(rem / gs)} • ETA ${ict(new Date(Date.now() + rem / gs * 3600e3))}` : "NM");
   if (burn > 0 && fob > 0 && gs > 0) { const fd = fuelRem - burn * rem / gs; set("t-fdest", fmt(fd)); set("t-fdest-s", fd < resLb ? `lbs • ต่ำกว่า reserve ${fmt(resLb)}` : `lbs • เหนือ reserve ${fmt(fd - resLb)}`); $("t-fdest").style.color = fd < resLb ? "#ef4444" : fd < resLb + burn / 6 ? "#f5a524" : "#22c55e"; }
-  set("fs-wp", `→ ${tgt.id}`); set("fs-dist", d.toFixed(1)); set("fs-brg", pad3(b) + "°"); set("fs-ete", gs > 0 ? hhmm(d / gs) : "--"); set("fs-gs", Math.round(g.gs));
+  set("fs-wp", `${nav.dto ? "D→" : "→"} ${tgt.id}`); set("fs-dist", d.toFixed(1)); set("fs-brg", pad3(b) + "°"); set("fs-ete", gs > 0 ? hhmm(d / gs) : "--"); set("fs-gs", Math.round(g.gs));
   // auto-sequence: within 0.5 NM, or passed abeam the target (along-track beyond the leg) within 2 NM
   const passed = prev && d < 2 && alongTrackNM(g, prev, tgt) > distNM(prev.lat, prev.lon, tgt.lat, tgt.lon);
+  if (nav.dto) {   // direct-to: rejoin the route after a route waypoint, or announce arrival at an off-route point
+    if (d < .5 || passed) {
+      if (nav.idx != null && !f._seq) { f._seq = true; const id = tgt.id; f.dto = null; if (nav.idx < r.length - 1) f.target = nav.idx + 1; saveFly(); fillFlyWp(); drawFlyStatic(); toast(nav.idx < r.length - 1 ? `ผ่าน ${id} → กลับเข้าเส้นทาง มุ่งหน้า ${r[f.target].id}` : `ถึง ${id}`); if (navigator.vibrate) navigator.vibrate(200); setTimeout(() => f._seq = false, 4000); }
+      else if (nav.idx == null && !f._dtoArr) { f._dtoArr = true; toast(`ถึง D→ ${tgt.id} — กด D→ เพื่อไปจุดต่อไป หรือยกเลิกเพื่อกลับเส้นทาง`); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+    }
+    return;
+  }
   if ((d < .5 || passed) && f.target < r.length - 1 && !f._seq) { f._seq = true; const from = tgt.id; flyTarget(f.target + 1); toast(`ผ่าน ${from} → มุ่งหน้า ${r[f.target].id}`); if (navigator.vibrate) navigator.vibrate(200); setTimeout(() => f._seq = false, 4000); }
 }
 setInterval(() => { if (state.fly.on) updateFly(); }, 1000);
+// ---- HSI / RMI (GPS-derived). Heading reference = GPS track (°M) while moving: a GPS cannot sense
+// the nose heading, so the card is "track-up". Course, bearing and deviation come from the active leg.
+const INST = { mode: LS.get("thv6_inst", "hsi"), vor: LS.get("thv6_rmivor", "AUTO"), built: "" };
+function compassCard() {
+  let t = "";
+  for (let d = 0; d < 360; d += 5) { const big = d % 10 === 0, r1 = 86, r2 = big ? 76 : 81; const a = toRad(d); t += `<line x1="${100 + r1 * Math.sin(a)}" y1="${100 - r1 * Math.cos(a)}" x2="${100 + r2 * Math.sin(a)}" y2="${100 - r2 * Math.cos(a)}" stroke="#e2e8f0" stroke-width="${big ? 1.6 : 1}"/>`; }
+  for (let d = 0; d < 360; d += 30) { const lbl = { 0: "N", 90: "E", 180: "S", 270: "W" }[d] || String(d / 10); t += `<text x="100" y="${100 - 64}" transform="rotate(${d} 100 100)" text-anchor="middle" dominant-baseline="middle" fill="${d % 90 ? "#e2e8f0" : "#fbbf24"}" font-size="${d % 90 ? 11 : 13}" font-weight="700" font-family="IBM Plex Mono,monospace">${lbl}</text>`; }
+  return t;
+}
+const INST_FRAME = `<circle cx="100" cy="100" r="98" fill="#0b1222" stroke="#334155" stroke-width="2"/><circle cx="100" cy="100" r="88" fill="#050a16"/>`;
+const INST_TOP = `<path d="M100 8 l-6 -6 h12 z" fill="#fbbf24"/><rect x="82" y="0" width="36" height="0" fill="none"/>
+  <g stroke="#94a3b8" stroke-width="1.4">${[45, 90, 135, 225, 270, 315].map(a => `<line x1="${100 + 92 * Math.sin(toRad(a))}" y1="${100 - 92 * Math.cos(toRad(a))}" x2="${100 + 97 * Math.sin(toRad(a))}" y2="${100 - 97 * Math.cos(toRad(a))}"/>`).join("")}</g>
+  <path d="M100 88 l3 7 h9 v3 h-9 v6 l4 3 v2 h-14 v-2 l4 -3 v-6 h-9 v-3 h9 z" fill="#fbbf24" stroke="#1a1205" stroke-width=".6"/>`;
+function buildHsi() {
+  const dots = [-2, -1, 1, 2].map(i => `<circle cx="${100 + i * 22}" cy="100" r="3.2" fill="none" stroke="#e2e8f0" stroke-width="1.4"/>`).join("");
+  return `<svg viewBox="0 0 200 200" aria-label="HSI">${INST_FRAME}
+    <g id="hsi-card" class="rot">${compassCard()}</g>
+    <g id="hsi-brg" class="rot"><path d="M100 14 l5 9 h-10 z" fill="#22d3ee"/></g>
+    <g id="hsi-crs" class="rot">${dots}
+      <path d="M100 18 l7 12 h-4 v18 h-6 v-18 h-4 z" fill="#e879f9"/><rect x="97" y="152" width="6" height="30" fill="#e879f9"/>
+      <rect id="hsi-cdi" x="97" y="52" width="6" height="96" rx="2" fill="#e879f9" style="transition:transform .6s"/>
+      <path id="hsi-tofr" d="M100 66 l8 12 h-16 z" fill="#f8fafc"/></g>
+    ${INST_TOP}
+    <rect x="76" y="-1" width="48" height="0" />
+  </svg>`;
+}
+function buildRmi() {
+  return `<svg viewBox="0 0 200 200" aria-label="RMI">${INST_FRAME}
+    <g id="rmi-card" class="rot">${compassCard()}</g>
+    <g id="rmi-n2" class="rot"><line x1="96" y1="22" x2="96" y2="178" stroke="#22d3ee" stroke-width="2.4"/><line x1="104" y1="22" x2="104" y2="178" stroke="#22d3ee" stroke-width="2.4"/><path d="M100 14 l9 14 h-18 z" fill="#22d3ee"/><path d="M92 178 h16 l-8 10 z" fill="none" stroke="#22d3ee" stroke-width="2"/></g>
+    <g id="rmi-n1" class="rot"><line x1="100" y1="28" x2="100" y2="180" stroke="#e879f9" stroke-width="4"/><path d="M100 14 l10 16 h-20 z" fill="#e879f9"/><path d="M93 180 h14 l-7 8 z" fill="#e879f9"/></g>
+    ${INST_TOP}
+  </svg>`;
+}
+function setInstMode(m) {
+  INST.mode = m; LS.set("thv6_inst", m);
+  ["hsi", "rmi", "off"].forEach(k => $("inst-" + k).classList.toggle("on", k === m));
+  $("rmi-vor").style.display = m === "rmi" ? "" : "none";
+  const box = $("inst-box"); box.style.display = m === "off" ? "none" : ""; $("inst-legend").style.display = m === "off" ? "none" : "";
+  if (m !== "off" && INST.built !== m) { box.innerHTML = m === "hsi" ? buildHsi() : buildRmi(); INST.built = m; }
+  updateFly();
+}
+["hsi", "rmi", "off"].forEach(k => $("inst-" + k).onclick = () => setInstMode(k));
+$("rmi-vor").innerHTML = `<option value="AUTO">VOR ใกล้สุด (อัตโนมัติ)</option>` + VOR_STATIONS.map(v => `<option value="${v.id}">${v.id} ${esc(v.name)} ${v.freq}</option>`).join("");
+$("rmi-vor").value = INST.vor; $("rmi-vor").onchange = e => { INST.vor = e.target.value; LS.set("thv6_rmivor", INST.vor); updateFly(); };
+const rot = (id, deg) => { const el = document.getElementById(id); if (!el) return; const prev = el._deg ?? deg; let d = deg; while (d - prev > 180) d -= 360; while (d - prev < -180) d += 360; el._deg = d; el.style.transform = `rotate(${d}deg)`; };
+// n: { hdg, dtk, xte, toFrom, brg, dis, wp }  (all °M / NM; nulls allowed)
+function updateInstruments(n) {
+  if (INST.mode === "off" || !state.fly.on || INST.built !== INST.mode) return;
+  const hdg = n.hdg ?? 0, lg = $("inst-legend");
+  if (INST.mode === "hsi") {
+    rot("hsi-card", -hdg); rot("hsi-crs", (n.dtk ?? hdg) - hdg); rot("hsi-brg", n.brg != null ? n.brg - hdg : 0);
+    document.getElementById("hsi-brg").style.opacity = n.brg != null ? 1 : 0;
+    const dev = n.xte != null ? Math.max(-2.2, Math.min(2.2, n.xte)) : 0;   // full scale 2 NM = 2 dots
+    document.getElementById("hsi-cdi").style.transform = `translateX(${-dev * 22}px)`;
+    const tf = document.getElementById("hsi-tofr"); tf.style.opacity = n.toFrom ? 1 : 0; tf.setAttribute("d", n.toFrom === "FROM" ? "M100 134 l8 -12 h-16 z" : "M100 66 l8 12 h-16 z");
+    lg.innerHTML = `<span>TRK <b>${n.hdg != null ? pad3(n.hdg) + "°" : "---"}</b></span><span style="color:#e879f9">DTK <b style="color:#f5d0fe">${n.dtk != null ? pad3(n.dtk) + "°" : "---"}</b></span><span style="color:#22d3ee">BRG <b style="color:#cffafe">${n.brg != null ? pad3(n.brg) + "°" : "---"}</b></span><span>XTE <b>${n.xte != null ? Math.abs(n.xte).toFixed(2) + (Math.abs(n.xte) < .05 ? "" : n.xte > 0 ? " R" : " L") : "--"}</b></span><span>${n.toFrom || ""} <b>${esc(n.wp || "")}</b> ${n.dis != null ? n.dis.toFixed(1) + " NM" : ""}</span>`;
+  } else {
+    const g = state.gps; let v = null;
+    if (g) v = INST.vor === "AUTO" ? findNearestVor(g.lat, g.lon) : (() => { const s = VOR_STATIONS.find(x => x.id === INST.vor); return s && { ...s, dist: distNM(g.lat, g.lon, s.lat, s.lon), radial: toMag(brgT(s.lat, s.lon, g.lat, g.lon)) }; })();
+    rot("rmi-card", -hdg); rot("rmi-n1", n.brg != null ? n.brg - hdg : 0); document.getElementById("rmi-n1").style.opacity = n.brg != null ? 1 : .15;
+    const vb = v ? (v.radial + 180) % 360 : null; rot("rmi-n2", vb != null ? vb - hdg : 0); document.getElementById("rmi-n2").style.opacity = v ? 1 : .15;
+    lg.innerHTML = `<span>TRK <b>${n.hdg != null ? pad3(n.hdg) + "°" : "---"}</b></span><span style="color:#e879f9">① ${esc(n.wp || "WPT")} <b style="color:#f5d0fe">${n.brg != null ? pad3(n.brg) + "°" : "---"}</b> ${n.dis != null ? n.dis.toFixed(1) + " NM" : ""}</span><span style="color:#22d3ee">② ${v ? `${v.id} ${v.freq}` : "VOR"} <b style="color:#cffafe">${vb != null ? pad3(vb) + "°" : "---"}</b> ${v ? `R-${pad3(v.radial)} • DME ${v.dist.toFixed(1)}` : ""}</span>`;
+  }
+}
+
+// ---- DIRECT-TO (D→) ----
+// state.fly.dto = { id, name, lat, lon, from:{lat,lon}, idx (route index or null), at }
+function planLeg(a, b) {   // wind-corrected leg data for an arbitrary leg (same maths as computeLegs)
+  const tas = num(S.tas), wd = num(S.wdir), ws = num(S.wspd), dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon);
+  let wca = 0, gs = tas;
+  if (tas > 0 && ws > 0) { const ang = toRad(wd - tc), x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
+  return { dist, tc, mc: toMag(tc), wca, mh: toMag((tc + wca + 360) % 360), gs };
+}
+function navLeg() {
+  const f = state.fly, r = state.route;
+  if (f.dto) return { from: f.dto.from, to: f.dto, idx: f.dto.idx, dto: true };
+  return { from: r[f.target - 1], to: r[f.target], idx: f.target, dto: false };
+}
+function dtoResolve(key) {
+  const [t, v] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (t === "R") { const w = state.route[+v]; return w && { id: w.id, name: w.name, lat: w.lat, lon: w.lon, idx: +v }; }
+  if (t === "LL") { const [la, lo, nm] = v.split(","); return { id: nm || `${(+la).toFixed(3)},${(+lo).toFixed(3)}`, name: "", lat: +la, lon: +lo, idx: null }; }
+  const p = resolveKey(key); if (!p) return null;
+  const i = state.route.findIndex(w => w.id === p.id && Math.abs(w.lat - p.lat) < 1e-4);
+  return { id: p.id, name: p.name, lat: p.lat, lon: p.lon, idx: i >= 0 ? i : null };
+}
+function activateDto(p) {
+  const g = state.gps, f = state.fly;
+  const from = g ? { lat: g.lat, lon: g.lon } : (FM.map && f.on ? { lat: FM.map.getCenter().lat, lon: FM.map.getCenter().lng } : { lat: map.getCenter().lat, lon: map.getCenter().lng });
+  f.dto = { id: p.id, name: p.name || "", lat: p.lat, lon: p.lon, from, idx: p.idx, at: Date.now() }; f._dtoArr = false;
+  if (p.idx != null && p.idx > 0) f.target = p.idx;
+  saveFly(); closeDtoSheet(); map.closePopup();
+  if (!f.on) openFly(); else { fillFlyWp(); drawFlyStatic(); drawFlyDynamic(); updateFly(); }
+  drawGps(); toast(`D→ ${p.id}${g ? "" : " (ยังไม่มี GPS — เริ่มจากกลางแผนที่)"}`);
+}
+function cancelDto(silent) {
+  const f = state.fly; if (!f.dto) return; f.dto = null; saveFly(); fillFlyWp(); drawFlyStatic(); drawFlyDynamic(); updateFly(); drawGps(); closeDtoSheet();
+  if (!silent) toast(`ยกเลิก D→ — กลับเข้าเส้นทาง → ${state.route[f.target] ? state.route[f.target].id : ""}`);
+}
+window.dtoKey = key => { const p = dtoResolve(key); if (p) activateDto(p); };
+function dtoRow(key, id, name, lat, lon, tag) {
+  const g = state.gps, o = g || (state.route[0] ? { lat: state.route[0].lat, lon: state.route[0].lon } : null);
+  const d = o ? distNM(o.lat, o.lon, lat, lon) : null, b = o ? toMag(brgT(o.lat, o.lon, lat, lon)) : null, gs = g && g.gs > 10 ? g.gs : num(S.tas);
+  return `<button class="dto-row" data-dto="${esc(key)}"><span class="min-w-0"><b>${esc(id)}</b> <span class="text-slate-400 text-[12px]">${esc(name || "")}</span>${tag ? ` <span class="pill pill-info">${tag}</span>` : ""}</span><span class="mono text-right shrink-0">${b != null ? `${pad3(b)}° • ${d < 10 ? d.toFixed(1) : Math.round(d)} NM${gs > 0 ? `<small class="block text-slate-500">${hhmm(d / gs)}</small>` : ""}` : ""}</span></button>`;
+}
+function renderDtoList() {
+  const q = $("dto-q").value.trim().toLowerCase(), g = state.gps, out = [], f = state.fly;
+  $("dto-cancel").classList.toggle("hidden", !f.dto); if (f.dto) $("dto-cancel").textContent = `ยกเลิก D→ ${f.dto.id} (กลับเข้าเส้นทาง)`;
+  if (!q) {
+    if (state.route.length) out.push(`<div class="sec-t">เส้นทาง</div>` + state.route.map((w, i) => dtoRow(`R:${i}`, `${i + 1}. ${w.id}`, w.name !== w.id ? w.name : "", w.lat, w.lon, i === f.target && !f.dto ? "ปัจจุบัน" : "")).join(""));
+    const o = g || map.getCenter() && { lat: map.getCenter().lat, lon: map.getCenter().lng };
+    const near = AIRPORTS.map(a => ({ a, d: distNM(o.lat, o.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d).slice(0, 8);
+    out.push(`<div class="sec-t">สนามบินใกล้${g ? "ตำแหน่งปัจจุบัน" : "กลางแผนที่"}</div>` + near.map(({ a }) => dtoRow(`AP:${a.icao}`, a.icao, a.nameTh, a.lat, a.lon, flightCat(a.icao).src === "METAR" ? flightCat(a.icao).label : "")).join(""));
+    if (state.cwps.length) out.push(`<div class="sec-t">Waypoint ที่บันทึก</div>` + state.cwps.map((c, i) => dtoRow(`CW:${i}`, c.id, "", c.lat, c.lon)).join(""));
+  } else {
+    const ll = parseUserCoords($("dto-q").value);
+    if (ll) out.push(dtoRow(`LL:${ll.lat},${ll.lon}`, "พิกัด", fmtLL(ll.lat, ll.lon), ll.lat, ll.lon));
+    const m = (...xs) => xs.some(x => String(x || "").toLowerCase().includes(q));
+    AIRPORTS.filter(a => m(a.icao, a.iata, a.name, a.nameTh)).slice(0, 12).forEach(a => out.push(dtoRow(`AP:${a.icao}`, a.icao, a.nameTh, a.lat, a.lon, "AD")));
+    VOR_STATIONS.filter(v => m(v.id, v.name)).slice(0, 8).forEach(v => out.push(dtoRow(`VOR:${v.id}`, v.id, `${v.name} ${v.freq}`, v.lat, v.lon, "VOR")));
+    VFR_REPORTING_POINTS.filter(p => m(p.id, p.name)).slice(0, 10).forEach(p => out.push(dtoRow(`VFR:${p.id}`, p.name, p.airport, p.lat, p.lon, "VFR")));
+    state.cwps.forEach((c, i) => { if (m(c.id)) out.push(dtoRow(`CW:${i}`, c.id, "", c.lat, c.lon, "WPT")); });
+    if (!out.length) out.push(`<p class="text-center text-slate-500 text-[13px] py-6">ไม่พบ — ลองพิมพ์ ICAO, ชื่อ VOR/VFR point หรือพิกัด</p>`);
+  }
+  $("dto-list").innerHTML = out.join("");
+}
+function openDtoSheet() { $("dto-sheet").classList.remove("hidden"); $("dto-q").value = ""; renderDtoList(); setTimeout(() => { if (isLg()) $("dto-q").focus(); }, 50); }
+function closeDtoSheet() { $("dto-sheet").classList.add("hidden"); }
+$("dto-list").addEventListener("click", e => { const r = e.target.closest("[data-dto]"); if (r) window.dtoKey(r.dataset.dto); });
+$("dto-q").addEventListener("input", renderDtoList);
+$("dto-q").addEventListener("keydown", e => { if (e.key === "Enter") { const r = $("dto-list").querySelector("[data-dto]"); if (r) window.dtoKey(r.dataset.dto); } });
+$("dto-sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeDtoSheet(); });
+$("dto-cancel").onclick = () => cancelDto();
+$("fly-dto").onclick = openDtoSheet; $("btn-dto").onclick = openDtoSheet;
 
 // =========================================================================
 // 13. TOOLS
@@ -1761,9 +1912,9 @@ $("btn-toggle-drawer").onclick = () => {
   else setSheet(sheetState === "peek" ? "half" : "peek");
 };
 window.addEventListener("resize", () => setSheet(sheetState));
-const TAB_ORDER = ["plan", "fuel", "brief", "airports", "notams", "weather", "tools"];
+const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); return; }
+  if (e.key === "Escape") { if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
@@ -1771,7 +1922,8 @@ document.addEventListener("keydown", e => {
   else if (k === "l") $("btn-layers").click();
   else if (k === "f") state.fly.on ? closeFly() : openFly();
   else if (k === "a") setAddMode(!state.addWpMode);
-  else if (/^[1-7]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
+  else if (k === "d") openDtoSheet();
+  else if (/^[1-8]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
 });
 function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }) + " ICT"; $("clock-utc").textContent = utc(n); }
 
@@ -2053,6 +2205,141 @@ $("btn-notam-reset").onclick = () => {
 // sign-in / app lock removed for now (to be added once the app is complete); clear any PIN set earlier
 try { localStorage.removeItem("thv5_lock"); } catch (_) {} idbSet("thv5_lock", null);
 
+// =========================================================================
+// 20. SAR — datum, IAMSAR search patterns (SS / VS / PS), on-scene endurance, BINGO, MARK
+// =========================================================================
+const SAR = Object.assign({ datum: null, lkp: "", type: "SS", s: .5, r: 2, n: 12, l: 6, w: 4, dir: 0, turn: "R", v: 60, h: 500, base: "", marks: [] }, LS.get(K.sar, {}));
+const L_sar = L.layerGroup().addTo(map);
+const saveSar = () => LS.set(K.sar, SAR);
+const SAR_HELP = {
+  SS: "Expanding Square — เริ่มที่ Datum บินขาสั้นแล้วขยายเป็นสี่เหลี่ยมออกไป (S, S, 2S, 2S, 3S…) เหมาะเมื่อทราบตำแหน่งค่อนข้างแน่นอนและพื้นที่เล็ก",
+  VS: "Sector Search — บินผ่าน Datum ทุกขา 3 สามเหลี่ยม (9 ขา ยาวขาละ R เลี้ยว 120°) ครอบคลุมใกล้ Datum หนาแน่นที่สุด เหมาะกับคนตกน้ำ/เป้าหมายเล็ก",
+  PS: "Parallel Track — กวาดพื้นที่สี่เหลี่ยมเป็นแนวขนาน (กว้าง × ยาว, ระยะห่าง S) โดยมี Datum เป็นศูนย์กลาง เหมาะกับพื้นที่ใหญ่ที่ตำแหน่งไม่แน่นอน"
+};
+const SAR_PARAMS = { SS: "SNDTVH", VS: "RDTVH", PS: "SLWDTVH" };
+function offsetLL(p, eNm, nNm) { return { lat: p.lat + nNm / 60, lon: p.lon + eNm / (60 * Math.cos(toRad(p.lat))) }; }
+function moveLL(p, brgDeg, dNm) { const a = toRad(brgDeg); return offsetLL(p, dNm * Math.sin(a), dNm * Math.cos(a)); }
+function sarPattern() {
+  const d = SAR.datum; if (!d) return [];
+  const sgn = SAR.turn === "L" ? -1 : 1, dir = num(SAR.dir), pts = [{ ...d }];
+  if (SAR.type === "SS") {
+    const S = Math.max(.05, num(SAR.s)), n = Math.max(2, Math.min(60, Math.round(num(SAR.n)))); let p = d, h = dir;
+    for (let i = 0; i < n; i++) { p = moveLL(p, h, S * (Math.floor(i / 2) + 1)); pts.push(p); h += 90 * sgn; }
+  } else if (SAR.type === "VS") {
+    const R = Math.max(.1, num(SAR.r)), hs = [0, 120, 240, 240, 0, 120, 120, 240, 0].map(x => dir + x * sgn); let p = d;
+    hs.forEach(h => { p = moveLL(p, h, R); pts.push(p); });
+  } else {
+    const S = Math.max(.05, num(SAR.s)), L2 = Math.max(.5, num(SAR.l)) / 2, W = Math.max(S, num(SAR.w)), n = Math.max(1, Math.ceil(W / S));
+    pts.length = 0;
+    for (let i = 0; i < n; i++) {
+      const x = (-W / 2 + S / 2 + i * S) * sgn, a = toRad(dir), ax = { e: Math.cos(a), n: -Math.sin(a) }, al = { e: Math.sin(a), n: Math.cos(a) };
+      const ends = i % 2 ? [L2, -L2] : [-L2, L2];
+      ends.forEach(y => pts.push(offsetLL(d, x * ax.e + y * al.e, x * ax.n + y * al.n)));
+    }
+  }
+  return pts;
+}
+function sarBaseAp() { return AIRPORTS.find(a => a.icao === SAR.base) || (SAR.datum ? AIRPORTS.map(a => ({ a, d: distNM(SAR.datum.lat, SAR.datum.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d)[0].a : null); }
+function sarStats(pts) {
+  let len = 0; for (let i = 1; i < pts.length; i++) len += distNM(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+  const v = Math.max(1, num(SAR.v)), burn = num(S.burn), h = len / v;
+  const area = SAR.type === "PS" ? num(SAR.l) * num(SAR.w) : SAR.type === "SS" ? Math.pow(num(SAR.s) * (Math.floor(num(SAR.n) / 2) + 1), 2) : Math.PI * num(SAR.r) ** 2;
+  return { len, h, fuel: burn * h, area };
+}
+function renderSarMap() {
+  L_sar.clearLayers(); if (FM.layers.sar) FM.layers.sar.clearLayers();
+  const d = SAR.datum; if (!d) return;
+  const pts = sarPattern(), ll = pts.map(p => [p.lat, p.lon]);
+  const add = l => { l.addTo(L_sar); };
+  const datumIcon = L.divIcon({ className: "", html: `<div style="width:30px;height:30px;transform:translate(-15px,-15px)"><svg viewBox="0 0 30 30" width="30" height="30"><circle cx="15" cy="15" r="10" fill="none" stroke="#ef4444" stroke-width="2.5"/><path d="M15 0v9M15 21v9M0 15h9M21 15h9" stroke="#ef4444" stroke-width="2.5"/><circle cx="15" cy="15" r="2.5" fill="#ef4444"/></svg></div><span class="lbl-tag" style="position:absolute;left:14px;top:-22px;color:#fecaca;border:1px solid #ef4444">DATUM</span>`, iconSize: [0, 0] });
+  add(L.marker([d.lat, d.lon], { icon: datumIcon, zIndexOffset: 800 }).bindPopup(`<div class="text-xs"><b class="text-rose-300">SAR DATUM</b><div class="mono text-cyan-300">${fmtLL(d.lat, d.lon)}</div>${SAR.lkp ? `<div class="mono">LKP ${esc(SAR.lkp.replace("T", " "))} ICT</div>` : ""}<button onclick="dtoKey('LL:${d.lat},${d.lon},DATUM')" class="btn btn-sm dto-btn w-full mt-1">D→ DATUM</button></div>`));
+  if (SAR.type === "PS") { const a = num(SAR.dir), L2 = num(SAR.l) / 2, W2 = num(SAR.w) / 2, c = [[-W2, -L2], [W2, -L2], [W2, L2], [-W2, L2]].map(([x, y]) => { const r = toRad(a); const p = offsetLL(d, x * Math.cos(r) + y * Math.sin(r), -x * Math.sin(r) + y * Math.cos(r)); return [p.lat, p.lon]; }); add(L.polygon(c, { color: "#fb923c", weight: 1.5, dashArray: "6,5", fillOpacity: .06, interactive: false })); }
+  if (SAR.type === "VS") add(L.circle([d.lat, d.lon], { radius: num(SAR.r) * 1852, color: "#fb923c", weight: 1, dashArray: "4,5", fillOpacity: .04, interactive: false }));
+  if (ll.length > 1) add(L.polyline(ll, { color: "#fb923c", weight: 3, opacity: .95, interactive: false }));
+  if (pts[0]) add(L.marker(ll[0], { icon: L.divIcon({ className: "", html: `<span class="lbl-tag" style="color:#fed7aa;border:1px solid #fb923c;transform:translate(8px,-8px);display:inline-block">CSP</span>`, iconSize: [0, 0] }) }));
+  SAR.marks.forEach((m, i) => add(L.marker([m.lat, m.lon], { zIndexOffset: 850, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-11px,-26px);display:flex;align-items:flex-end;gap:2px"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M11 25C11 25 2 15 2 9a9 9 0 0118 0c0 6-9 16-9 16z" fill="#dc2626" stroke="#fff" stroke-width="2"/><text x="11" y="12" text-anchor="middle" fill="#fff" font-size="9" font-weight="700" font-family="IBM Plex Mono">${i + 1}</text></svg><span class="lbl-tag" style="color:#fecaca;border:1px solid #dc2626">${esc(m.id)}</span></div>`, iconSize: [0, 0] }) }).bindPopup(`<div class="text-xs"><b class="text-rose-300">${esc(m.id)}</b><div class="mono text-cyan-300">${fmtLL(m.lat, m.lon)}</div><div class="mono">${esc(m.utc)}</div><button onclick="dtoKey('LL:${m.lat},${m.lon},${esc(m.id)}')" class="btn btn-sm dto-btn w-full mt-1">D→ ${esc(m.id)}</button></div>`)));
+  if (FM.map && FM.layers.sar) L_sar.eachLayer(l => { try { const c = l instanceof L.Marker ? L.marker(l.getLatLng(), { icon: l.options.icon, interactive: false }) : l instanceof L.Circle ? L.circle(l.getLatLng(), { ...l.options }) : l instanceof L.Polygon ? L.polygon(l.getLatLngs(), { ...l.options }) : L.polyline(l.getLatLngs(), { ...l.options }); c.addTo(FM.layers.sar); } catch (_) {} });
+}
+function renderSar() {
+  const d = SAR.datum;
+  document.querySelectorAll("[data-sar]").forEach(b => b.classList.toggle("on", b.dataset.sar === SAR.type));
+  $("sar-help").textContent = SAR_HELP[SAR.type];
+  document.querySelectorAll("#sar-params [data-p]").forEach(el => el.style.display = SAR_PARAMS[SAR.type].includes(el.dataset.p) ? "" : "none");
+  if (d && !$("sar-datum").matches(":focus")) $("sar-datum").value = `${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}`;
+  const base = sarBaseAp(); if (base && !SAR.base) $("sar-base").value = base.icao;
+  if (!d) { $("sar-datum-info").textContent = "ยังไม่ได้ตั้ง Datum"; $("sar-sum").innerHTML = ""; $("sar-endur").innerHTML = `<p class="text-[12px] text-slate-400">ตั้ง Datum ก่อน</p>`; $("sar-route").disabled = $("sar-fly").disabled = true; renderSarMap(); renderMarks(); return; }
+  $("sar-route").disabled = $("sar-fly").disabled = false;
+  const ageH = SAR.lkp ? (Date.now() - new Date(SAR.lkp + ":00+07:00")) / 3600e3 : null;
+  $("sar-datum-info").innerHTML = `${fmtLL(d.lat, d.lon)} • ${vorFixStr(d.lat, d.lon)}${base ? ` • จาก ${base.icao} ${pad3(toMag(brgT(base.lat, base.lon, d.lat, d.lon)))}°M ${distNM(base.lat, base.lon, d.lat, d.lon).toFixed(1)} NM` : ""}${ageH != null && isFinite(ageH) ? ` • LKP ผ่านมา ${hhmm(Math.max(0, ageH))}` : ""}`;
+  const pts = sarPattern(), st = sarStats(pts);
+  $("sar-sum").innerHTML = `<div class="stat"><span>ระยะค้นหา</span><b>${st.len.toFixed(1)}</b></div><div class="stat"><span>เวลา @${num(SAR.v)}kt</span><b class="!text-emerald-300">${hhmm(st.h)}</b></div><div class="stat"><span>น้ำมัน</span><b class="!text-sky-300">${num(S.burn) ? fmt(st.fuel) : "--"}</b></div><div class="stat"><span>พื้นที่ NM²</span><b>${st.area.toFixed(1)}</b></div>`;
+  // on-scene endurance
+  const burn = num(S.burn), fob = num(S.fob), tas = num(S.tas), res = burn * num(S.res) / 60;
+  if (base && burn > 0 && fob > 0 && tas > 0) {
+    const dist = distNM(base.lat, base.lon, d.lat, d.lon), transit = dist / tas, need = num(S.taxi) + 2 * transit * burn + res, onScene = (fob - need) / burn;
+    $("sar-endur").innerHTML = `<div class="grid grid-cols-3 gap-1.5"><div class="stat"><span>${esc(base.icao)} ↔ Datum</span><b>${dist.toFixed(0)} NM</b></div><div class="stat"><span>บินไป-กลับ</span><b>${hhmm(2 * transit)}</b></div><div class="stat"><span>ค้นหาได้ ณ พื้นที่</span><b class="${onScene < st.h ? "!text-rose-300" : "!text-emerald-300"}">${onScene > 0 ? hhmm(onScene) : "0:00"}</b></div></div>
+      <p class="mt-2 text-[12px] ${onScene < st.h ? "text-rose-300" : "text-slate-300"}">${onScene <= 0 ? "เชื้อเพลิงไม่พอไป-กลับพร้อม reserve" : onScene < st.h ? `ไม่พอทำรูปแบบนี้ครบ (ต้องใช้ ${hhmm(st.h)}) — ลดขนาดพื้นที่หรือวางแผนเติมน้ำมัน` : `ทำรูปแบบนี้ได้ครบ และเหลือเวลาค้นหาเพิ่ม ${hhmm(onScene - st.h)}`} • คำนวณจาก FOB ${fmt(fob)} lb, ${fmt(burn)} lb/hr, TAS ${tas} kt, reserve ${num(S.res)} นาที (ไม่รวมผลของลม)</p>`;
+  } else $("sar-endur").innerHTML = `<p class="text-[12px] text-amber-300">ใส่ TAS / อัตราสิ้นเปลือง (แท็บแผนบิน) และ FOB (แท็บน้ำมัน) เพื่อคำนวณ</p>`;
+  renderSarMap(); renderMarks();
+}
+function renderMarks() {
+  $("sar-marks").innerHTML = SAR.marks.length ? SAR.marks.map((m, i) => `<div class="rounded-xl p-2 flex items-center gap-2" style="background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.35)"><span class="w-6 h-6 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">${i + 1}</span><div class="min-w-0 flex-1"><div class="mono text-[12.5px] text-white">${esc(m.id)} <span class="text-slate-400">${esc(m.utc)}</span></div><div class="mono text-[11px] text-cyan-300">${fmtLL(m.lat, m.lon)}</div><div class="mono text-[10.5px] text-slate-400">${vorFixStr(m.lat, m.lon)}</div></div><div class="flex flex-col gap-1"><button class="btn btn-sm dto-btn !min-h-[28px]" data-mdto="${i}">D→</button><button class="btn btn-sm !min-h-[28px]" data-mcopy="${i}" title="คัดลอกข้อความรายงาน"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button></div><button class="btn btn-sm btn-red !px-2" data-mdel="${i}" aria-label="ลบ"><i data-lucide="x" class="w-3.5 h-3.5"></i></button></div>`).join("") : `<p class="text-[12px] text-slate-500">กด MARK (หรือปุ่ม MK บนแผนที่โหมดบิน) เมื่อพบเป้าหมาย เพื่อบันทึกตำแหน่งและเวลา</p>`;
+  lucide.createIcons();
+}
+function sarMark() {
+  const g = state.gps; if (!g) return toast("ยังไม่มีสัญญาณ GPS — MARK ไม่ได้");
+  const now = new Date(), id = `MK${SAR.marks.length + 1}`;
+  SAR.marks.push({ id, lat: g.lat, lon: g.lon, alt: g.alt, t: now.getTime(), utc: utc(now) + " / " + ict(now) + " ICT" }); saveSar(); renderSar();
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  toast(`MARK ${id} • ${fmtLL(g.lat, g.lon)} • ${utc(now)}`);
+}
+function sarReport(m) { return `${m.id} ${fmtLL(m.lat, m.lon)} (${vorFixStr(m.lat, m.lon)}) TIME ${m.utc}`; }
+function setDatum(p, how) { SAR.datum = { lat: p.lat, lon: p.lon }; if (!SAR.lkp) SAR.lkp = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16); $("sar-lkp").value = SAR.lkp; if (!SAR.base) SAR.base = ""; saveSar(); renderSar(); map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 11)); toast(`ตั้ง Datum จาก${how}`); }
+function sarToRoute() {
+  const pts = sarPattern(), base = sarBaseAp(); if (!pts.length) return false;
+  const tag = { SS: "SS", VS: "VS", PS: "PS" }[SAR.type];
+  const r = pts.map((p, i) => ({ id: i === 0 ? "SAR-CSP" : `${tag}${String(i).padStart(2, "0")}`, name: i === 0 ? "Commence Search Point" : `SAR ${tag} leg ${i}`, lat: p.lat, lon: p.lon, elev: 0, kind: "SAR" }));
+  if (base) { const b = resolveKey("AP:" + base.icao); r.unshift(b); r.push({ ...b }); }
+  if (state.route.length && !confirm(`แทนที่เส้นทางปัจจุบันด้วยเส้นทางค้นหา ${r.length} จุด?`)) return false;
+  state.route = r; S.tas = S.tas || 0; afterRouteChange(); fitRoute(); return true;
+}
+// ---- bindings ----
+$("sar-base").innerHTML = `<option value="">ใกล้ Datum ที่สุด (อัตโนมัติ)</option>` + AIRPORTS.map(a => `<option value="${a.icao}">${a.icao} ${esc(a.nameTh)}</option>`).join("");
+$("sar-base").value = SAR.base; $("sar-lkp").value = SAR.lkp || "";
+document.querySelectorAll("[data-sar]").forEach(b => b.onclick = () => { SAR.type = b.dataset.sar; saveSar(); renderSar(); });
+[["sar-s", "s"], ["sar-r", "r"], ["sar-n", "n"], ["sar-l", "l"], ["sar-w", "w"], ["sar-dir", "dir"], ["sar-v", "v"], ["sar-h", "h"]].forEach(([id, k]) => { $(id).value = SAR[k]; $(id).addEventListener("input", e => { SAR[k] = num(e.target.value); saveSar(); renderSar(); }); });
+$("sar-turn").value = SAR.turn; $("sar-turn").onchange = e => { SAR.turn = e.target.value; saveSar(); renderSar(); };
+$("sar-base").onchange = e => { SAR.base = e.target.value; saveSar(); renderSar(); };
+$("sar-lkp").onchange = e => { SAR.lkp = e.target.value; saveSar(); renderSar(); };
+$("sar-datum-set").onclick = () => { const c = parseUserCoords($("sar-datum").value); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); setDatum(c, "พิกัดที่ใส่"); };
+$("sar-datum").addEventListener("keydown", e => { if (e.key === "Enter") $("sar-datum-set").click(); });
+$("sar-from-gps").onclick = () => { if (!state.gps) { startGps(false); return toast("กำลังหาตำแหน่ง GPS — ลองอีกครั้งในไม่กี่วินาที"); } setDatum(state.gps, "ตำแหน่ง GPS"); };
+$("sar-from-center").onclick = () => { const c = map.getCenter(); setDatum({ lat: c.lat, lon: c.lng }, "กลางแผนที่"); };
+$("sar-from-map").onclick = () => { state.sarPick = true; if (!isLg()) setSheet("peek"); toast("แตะแผนที่ตรงตำแหน่ง Datum"); map.getContainer().style.cursor = "crosshair"; };
+$("sar-clear").onclick = () => { if (!confirm("ล้าง Datum, รูปแบบค้นหา และจุด MARK ทั้งหมด?")) return; SAR.datum = null; SAR.lkp = ""; SAR.marks = []; $("sar-datum").value = ""; $("sar-lkp").value = ""; saveSar(); renderSar(); };
+$("sar-route").onclick = () => { if (sarToRoute()) { switchTab("plan"); toast("โหลดเส้นทางค้นหาแล้ว — ตรวจน้ำมันในแท็บน้ำมัน/บรีฟ"); } };
+$("sar-fly").onclick = () => { if (sarToRoute()) { state.fly.target = state.route[0] && state.route[0].kind === "AP" ? 1 : 1; saveFly(); openFly(); toast("เริ่มค้นหา: มุ่งหน้า SAR-CSP"); } };
+$("sar-mark").onclick = sarMark; $("fm-mark").onclick = sarMark;
+$("sar-marks").addEventListener("click", async e => {
+  const t = e.target.closest("[data-mdto],[data-mcopy],[data-mdel]"); if (!t) return;
+  if (t.dataset.mdto != null) { const m = SAR.marks[+t.dataset.mdto]; window.dtoKey(`LL:${m.lat},${m.lon},${m.id}`); }
+  if (t.dataset.mcopy != null) { const txt = sarReport(SAR.marks[+t.dataset.mcopy]); try { await navigator.clipboard.writeText(txt); toast("คัดลอกแล้ว: " + txt); } catch (_) { prompt("คัดลอกข้อความรายงาน", txt); } }
+  if (t.dataset.mdel != null && confirm("ลบจุด MARK นี้?")) { SAR.marks.splice(+t.dataset.mdel, 1); saveSar(); renderSar(); }
+});
+// live BINGO in FLY mode: time left before you must turn for base (fuel to base + final reserve)
+function updateBingo(g, fuelRem) {
+  const tile = $("t-bingo-tile"), base = SAR.datum ? sarBaseAp() : null, burn = num(S.burn);
+  if (!base || !SAR.datum || burn <= 0 || !num(S.fob)) { tile.style.display = "none"; return; }
+  tile.style.display = ""; $("t-bingo-base").textContent = base.icao;
+  if (!g) { $("t-bingo").textContent = "--"; $("t-bingo-s").textContent = "รอ GPS"; return; }
+  const dist = distNM(g.lat, g.lon, base.lat, base.lon), gs = num(S.tas) || g.gs || 60, need = burn * dist / gs + burn * num(S.res) / 60, left = (fuelRem - need) / burn;
+  $("t-bingo").textContent = left > 0 ? hhmm(left) : "BINGO";
+  $("t-bingo").style.color = left < 1 / 6 ? "#ef4444" : left < .5 ? "#f5a524" : "#22c55e";
+  $("t-bingo-s").textContent = `${base.icao} ${pad3(toMag(brgT(g.lat, g.lon, base.lat, base.lon)))}°M ${dist.toFixed(0)} NM • ใช้ ${fmt(need)} lb รวม reserve`;
+  if (left <= 0 && !updateBingo._warned) { updateBingo._warned = true; toast(`BINGO FUEL — กลับ ${base.icao} ทันที`); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); }
+  if (left > 0) updateBingo._warned = false;
+}
+
 // ---- automatic Series J update: data/notam-j.json is produced by the "Update NOTAM" GitHub Action ----
 async function updateNotamsFromServer(manual) {
   const btn = $("btn-notam-update"); if (manual) { btn.disabled = true; toast("กำลังตรวจ NOTAM ล่าสุด..."); }
@@ -2094,7 +2381,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
