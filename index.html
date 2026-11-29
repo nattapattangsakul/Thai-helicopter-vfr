@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="5b49b11de8">
+<html lang="th" data-build="4aeea29671">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -94,7 +94,9 @@
 
       <div class="sec-t pt-3">อากาศ (สด)</div>
       <label class="sw"><input type="checkbox" id="tg-metar" checked/><span class="tr" style="--c:#22c55e"></span><span class="tx">METAR สนามบิน<small>METAR จริงจาก NOAA ผ่าน metar.vatsim.net</small></span></label>
-      <label class="sw"><input type="checkbox" id="tg-radar" checked/><span class="tr" style="--c:#818cf8"></span><span class="tx">เรดาร์ฝน<small>RainViewer — ย้อนหลัง 2 ชม.</small></span></label>
+      <label class="sw"><input type="checkbox" id="tg-radar" checked/><span class="tr" style="--c:#818cf8"></span><span class="tx">เมฆฝน / พายุฝนฟ้าคะนอง<small>ภาพเคลื่อนไหวย้อนหลัง 2 ชม.</small></span></label>
+      <div class="pl-[52px] pr-1 -mt-1"><select id="wx-src" class="sel !py-1 !text-[12px]"><option value="hima" selected>ดาวเทียม Himawari-9 อินฟราเรด (แนะนำ)</option><option value="rv">เรดาร์ RainViewer (ไทยมีสัญญาณรบกวนบ่อย)</option></select></div>
+      <p class="pl-[52px] pr-1 text-[10.5px] text-slate-500 leading-snug">Himawari: เทาอ่อน = เมฆชั้นสูง • ฟ้า→เขียว→เหลือง→แดง = ยอดเมฆเย็นจัด (พายุฝนฟ้าคะนอง / CB) • ช้ากว่าเวลาจริง ~30–50 นาที</p>
       <label class="sw"><input type="checkbox" id="tg-wind"/><span class="tr" style="--c:#38bdf8"></span><span class="tx">ลมพยากรณ์ (wind barbs)<small>Open-Meteo ณ ETD</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1"><select id="wind-level" class="sel !py-1 !text-[12px]"><option value="10m">ผิวพื้น 10 m</option><option value="925hPa">925 hPa (~2,500 ft)</option><option value="850hPa" selected>850 hPa (~5,000 ft)</option><option value="700hPa">700 hPa (~10,000 ft)</option></select></div>
       <label class="sw"><input type="checkbox" id="tg-sat"/><span class="tr" style="--c:#a3e635"></span><span class="tx">ภาพดาวเทียมรายวัน (เมฆ/หมอกควัน)<small>NASA GIBS — VIIRS / MODIS</small></span></label>
@@ -496,7 +498,7 @@
           </div>
           <div class="space-y-1 text-[12px]">
             <div class="flex justify-between gap-2"><span class="text-slate-400">METAR / TAF</span><span id="metar-status" class="text-right text-slate-300">กำลังเชื่อมต่อ...</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-400">เรดาร์ฝน</span><span id="radar-detail-status" class="text-right text-slate-300">กำลังเชื่อมต่อ...</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-400">ภาพเมฆฝน</span><span id="radar-detail-status" class="text-right text-slate-300">กำลังเชื่อมต่อ...</span></div>
           </div>
           <p class="text-[11px] text-slate-500">METAR จริงจาก NOAA (ผ่าน metar.vatsim.net — AviationWeather.gov ไม่อนุญาตให้เบราว์เซอร์อ่านโดยตรง จึงไม่มี TAF) • สนามบินที่ไม่มี METAR จะแสดงค่าโมเดล Open-Meteo (ระบุไว้) — ตรวจสอบกับ TMD/AEROTHAI ก่อนบิน</p>
         </div>
@@ -742,6 +744,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.9311b308fe.js"></script>
+<script src="./assets/app.cf439e0d23.js"></script>
 </body>
 </html>

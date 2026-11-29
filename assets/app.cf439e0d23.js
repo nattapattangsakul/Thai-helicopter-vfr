@@ -1061,20 +1061,63 @@ async function fetchWindsAloft() {
 }
 $("btn-fetch-wind").onclick = fetchWindsAloft;
 
+// ---- Weather animation: Himawari-9 infrared (NASA GIBS, every 10 min) or RainViewer radar ----
+// RainViewer's composite over Thailand often contains clutter and horizontal bands from the source
+// radars, so the default is Himawari-9 Band 13 "clean infrared" with warm (cloud-free) areas made
+// transparent: colours = cold cloud tops (thunderstorms), light grey = high cloud.
+const HIMA_URL = t => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/${t}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
+const wxSrc = () => $("wx-src").value;
+const HimaLayer = L.GridLayer.extend({
+  createTile(c, done) {
+    const tile = document.createElement("canvas"); tile.width = tile.height = 256;
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const ctx = tile.getContext("2d", { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+      try {
+        const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
+        for (let i = 0; i < p.length; i += 4) {
+          const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          p[i + 3] = mx - mn > 28 ? 225 : Math.max(0, Math.min(150, ((r + g + b) / 3 - 150) * 2.4));
+        }
+        ctx.putImageData(d, 0, 0);
+      } catch (_) {}
+      done(null, tile);
+    };
+    img.onerror = () => { if (this.options.fallback && !img._fb) { img._fb = true; img.src = L.Util.template(this.options.fallback, { z: c.z, x: c.x, y: c.y }); } else done(null, tile); };
+    img.src = L.Util.template(this.options.url, { z: c.z, x: c.x, y: c.y });
+    return tile;
+  }
+});
+async function himawariFrames() {
+  const step = 600e3, now = Math.floor(Date.now() / step) * step;
+  for (let k = 2; k <= 15; k++) {   // newest frame is usually 30–50 min old: probe backwards until one exists
+    const t = new Date(now - k * step).toISOString().slice(0, 19) + "Z";
+    try { const r = await fetch(L.Util.template(HIMA_URL(t), { z: 0, x: 0, y: 0 }), { cache: "no-store" }); if (r.ok) { k++; return Array.from({ length: 12 }, (_, i) => { const ms = now - (k + 11 - i) * step; return { time: ms / 1000, t: new Date(ms).toISOString().slice(0, 19) + "Z", fb: new Date(ms - step).toISOString().slice(0, 19) + "Z" }; }); }   /* newest frame is often only partly published: use the one before it */ } catch (_) { throw new Error("offline"); }
+  }
+  throw new Error("no frame");
+}
 async function loadRadar() {
+  const src = wxSrc();
   try {
-    const d = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json();
-    state.radar.host = d.host; state.radar.frames = d.radar.past || []; state.radar.index = state.radar.frames.length - 1;
+    if (src === "hima") { state.radar.frames = await himawariFrames(); state.radar.host = ""; }
+    else { const d = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json(); state.radar.host = d.host; state.radar.frames = d.radar.past || []; }
+    state.radar.index = state.radar.frames.length - 1;
     $("radar-slider").max = state.radar.frames.length - 1; applyRadar(state.radar.index);
-    $("radar-dot").className = "w-2 h-2 rounded-full bg-emerald-400"; $("radar-detail-status").textContent = `${state.radar.frames.length} เฟรม (ทุก 10 นาที) • รีเฟรชทุก 5 นาที`;
-    setSrc("RainViewer", `${state.radar.frames.length} เฟรม`, true);
-  } catch (e) { $("radar-dot").className = "w-2 h-2 rounded-full bg-rose-500"; $("radar-time").textContent = "ออฟไลน์"; $("radar-detail-status").textContent = "โหลดเรดาร์ไม่ได้"; setSrc("RainViewer", "ออฟไลน์", false); }
+    $("radar-dot").className = "w-2 h-2 rounded-full bg-emerald-400";
+    $("radar-detail-status").textContent = src === "hima" ? `Himawari-9 อินฟราเรด • ${state.radar.frames.length} เฟรม ทุก 10 นาที (ช้ากว่าเวลาจริง ~30–50 นาที)` : `RainViewer • ${state.radar.frames.length} เฟรม (ทุก 10 นาที)`;
+    setSrc("WX", src === "hima" ? "Himawari-9" : "RainViewer", true);
+  } catch (e) { $("radar-dot").className = "w-2 h-2 rounded-full bg-rose-500"; $("radar-time").textContent = "ออฟไลน์"; $("radar-detail-status").textContent = "โหลดภาพอากาศไม่ได้"; setSrc("WX", "ออฟไลน์", false); }
 }
 function applyRadar(i) {
   const f = state.radar.frames[i]; $("radar-bar").classList.toggle("hidden", !$("tg-radar").checked); if (!f) { if (radarLayer) { map.removeLayer(radarLayer); radarLayer = null; } return; } state.radar.index = i; $("radar-slider").value = i;
   $("radar-time").textContent = ict(new Date(f.time * 1000)) + " ICT";
-  if (radarLayer) { map.removeLayer(radarLayer); radarLayer = null; }
-  if ($("tg-radar").checked) radarLayer = L.tileLayer(`${state.radar.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: state.radar.opacity, maxNativeZoom: 7, maxZoom: 18, zIndex: 10, attribution: "RainViewer" }).addTo(map);
+  const old = radarLayer; radarLayer = null;
+  if ($("tg-radar").checked) {
+    radarLayer = f.t ? new HimaLayer({ url: HIMA_URL(f.t), fallback: HIMA_URL(f.fb), opacity: state.radar.opacity, maxNativeZoom: 6, maxZoom: 18, zIndex: 10, attribution: "Himawari-9 / NASA GIBS" })
+      : L.tileLayer(`${state.radar.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: state.radar.opacity, maxNativeZoom: 7, maxZoom: 18, zIndex: 10, attribution: "RainViewer" });
+    radarLayer.addTo(map);
+  }
+  if (old) setTimeout(() => map.removeLayer(old), 250);   // brief overlap avoids flicker while animating
 }
 $("btn-radar-play").onclick = () => {
   const r = state.radar;
@@ -1161,7 +1204,7 @@ $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pa
 $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[data-bm]"); if (b) setBasemap(b.dataset.bm); });
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
 const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst"];
-function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
+function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.wxSrc = $("wx-src").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
 const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
 tg("tg-terrain", L_terr, scheduleTerrainOverlay);
@@ -1169,6 +1212,7 @@ tg("tg-metar", L_metar, on => on && !Object.keys(state.metar).length && loadMeta
 tg("tg-wind", L_wind, on => on ? scheduleWind(0) : setSrc("ลม", null));
 tg("tg-osm-heli", L_osmHeli, () => scheduleOsm(0)); tg("tg-osm-power", L_osmPower, () => scheduleOsm(0)); tg("tg-osm-obst", L_osmObst, () => scheduleOsm(0));
 $("tg-radar").addEventListener("change", () => { applyRadar(state.radar.index); saveLayers(); });
+$("wx-src").addEventListener("change", () => { const r = state.radar; if (r.playing) $("btn-radar-play").click(); saveLayers(); loadRadar(); });
 $("tg-sat").addEventListener("change", () => { applySat(); saveLayers(); });
 ["sat-layer", "sat-day"].forEach(id => $(id).addEventListener("change", () => { if (!$("tg-sat").checked) $("tg-sat").checked = true; applySat(); saveLayers(); }));
 $("wind-level").addEventListener("change", () => { if (!$("tg-wind").checked) { $("tg-wind").checked = true; L_wind.addTo(map); } scheduleWind(0); saveLayers(); });
@@ -2360,6 +2404,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   try { const t = localStorage.getItem("thv2_tab"); if (t && $("tab-" + t)) switchTab(t); } catch (_) {}
   // restore layer preferences, then sync every toggle with the map
   const lp = LS.get(K.layers, null) || {};
+  if (lp.wxSrc) $("wx-src").value = lp.wxSrc;
   if (lp.windLevel) $("wind-level").value = lp.windLevel; if (lp.satLayer) $("sat-layer").value = lp.satLayer; if (lp.satDay != null) $("sat-day").value = lp.satDay;
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
