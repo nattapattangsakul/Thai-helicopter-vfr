@@ -1336,7 +1336,7 @@ function openFly() {
     else { FM.map.fitBounds(L.latLngBounds(state.route.map(w => [w.lat, w.lon])), { padding: [40, 40] }); FM.follow = true; }
     drawFlyDynamic(); flyRange();
   }, 30);
-  startGps(false); setWake(true); renderRoute(); updateFly(); lucide.createIcons();
+  startGps(false); setWake(true); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
 }
 function closeFly() { state.fly.on = false; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.add("hidden"); document.body.classList.remove("night-dim"); setWake(false); renderRoute(); }
 $("btn-fly").onclick = openFly; $("fly-exit").onclick = () => { if (state.fly.takeoff && !state.fly.landed && !confirm("ยังไม่ได้กด Landing — ออกจากโหมดบิน?")) return; closeFly(); };
@@ -1378,7 +1378,7 @@ function updateFly() {
   // daylight
   if (dest) { const st = sunTimes(new Date(), dest.lat, dest.lon, 90.833), m = st.set ? (st.set - Date.now()) / 6e4 : null; set("t-sun", m == null ? "--" : m > 0 ? hhmm(m / 60) : "หลังตะวันตก"); set("t-sun-s", st.set ? `ตก ${ict(st.set)} ICT ที่ ${dest.id}` : "--"); $("t-sun").style.color = m != null && m < 30 ? "#ef4444" : ""; }
   $("fly-nogps").style.display = g ? "none" : "";
-  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); return; }
+  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); updateInstruments({ hdg: null, dtk: leg ? leg.mc : null, wp: tgt && tgt.id }); return; }
   const age = (Date.now() - g.t) / 1000; $("fly-gps").className = `pill ${age < 10 && g.acc < 100 ? "pill-go" : "pill-warn"} !text-[10.5px] !py-1`; $("fly-gps").textContent = `GPS ±${Math.round(g.acc)}m${age > 10 ? " เก่า" : ""}`;
   set("t-gs", Math.round(g.gs)); set("t-alt", g.alt != null ? fmt(g.alt) : "--"); set("t-trk", g.gs > 3 ? pad3(toMag(g.trk)) + "°" : "---");
   if (!tgt) return;
@@ -1386,6 +1386,9 @@ function updateFly() {
   set("t-dist", d < 10 ? d.toFixed(1) : Math.round(d)); set("t-brg", pad3(b) + "°");
   const gs = g.gs > 10 ? g.gs : (leg?.gs || num(S.tas));
   set("t-ete", gs > 0 ? hhmm(d / gs) : "--"); set("t-eta", gs > 0 ? `ETA ${ict(new Date(Date.now() + d / gs * 3600e3))}` : "ETA --");
+  { const hdgM = g.gs > 3 ? toMag(g.trk) : (f._lastHdg ?? (leg ? leg.mc : 0)); if (g.gs > 3) f._lastHdg = hdgM;
+    const x = prev ? xteNM(g, prev, tgt) : null, at = prev ? alongTrackNM(g, prev, tgt) : null;
+    updateInstruments({ hdg: hdgM, dtk: prev ? toMag(brgT(prev.lat, prev.lon, tgt.lat, tgt.lon)) : b, xte: x, toFrom: prev ? (at <= distNM(prev.lat, prev.lon, tgt.lat, tgt.lon) ? "TO" : "FROM") : "TO", brg: b, dis: d, wp: tgt.id }); }
   if (prev) {
     const x = xteNM(g, prev, tgt), ax = Math.abs(x), dots = Math.max(-1, Math.min(1, x / 2));
     $("cdi-needle").style.left = `${50 - dots * 48}%`;   // needle shows where the course is: right of track → course line to the left
@@ -1402,6 +1405,71 @@ function updateFly() {
   if ((d < .5 || passed) && f.target < r.length - 1 && !f._seq) { f._seq = true; const from = tgt.id; flyTarget(f.target + 1); toast(`ผ่าน ${from} → มุ่งหน้า ${r[f.target].id}`); if (navigator.vibrate) navigator.vibrate(200); setTimeout(() => f._seq = false, 4000); }
 }
 setInterval(() => { if (state.fly.on) updateFly(); }, 1000);
+// ---- HSI / RMI (GPS-derived). Heading reference = GPS track (°M) while moving: a GPS cannot sense
+// the nose heading, so the card is "track-up". Course, bearing and deviation come from the active leg.
+const INST = { mode: LS.get("thv6_inst", "hsi"), vor: LS.get("thv6_rmivor", "AUTO"), built: "" };
+function compassCard() {
+  let t = "";
+  for (let d = 0; d < 360; d += 5) { const big = d % 10 === 0, r1 = 86, r2 = big ? 76 : 81; const a = toRad(d); t += `<line x1="${100 + r1 * Math.sin(a)}" y1="${100 - r1 * Math.cos(a)}" x2="${100 + r2 * Math.sin(a)}" y2="${100 - r2 * Math.cos(a)}" stroke="#e2e8f0" stroke-width="${big ? 1.6 : 1}"/>`; }
+  for (let d = 0; d < 360; d += 30) { const lbl = { 0: "N", 90: "E", 180: "S", 270: "W" }[d] || String(d / 10); t += `<text x="100" y="${100 - 64}" transform="rotate(${d} 100 100)" text-anchor="middle" dominant-baseline="middle" fill="${d % 90 ? "#e2e8f0" : "#fbbf24"}" font-size="${d % 90 ? 11 : 13}" font-weight="700" font-family="IBM Plex Mono,monospace">${lbl}</text>`; }
+  return t;
+}
+const INST_FRAME = `<circle cx="100" cy="100" r="98" fill="#0b1222" stroke="#334155" stroke-width="2"/><circle cx="100" cy="100" r="88" fill="#050a16"/>`;
+const INST_TOP = `<path d="M100 8 l-6 -6 h12 z" fill="#fbbf24"/><rect x="82" y="0" width="36" height="0" fill="none"/>
+  <g stroke="#94a3b8" stroke-width="1.4">${[45, 90, 135, 225, 270, 315].map(a => `<line x1="${100 + 92 * Math.sin(toRad(a))}" y1="${100 - 92 * Math.cos(toRad(a))}" x2="${100 + 97 * Math.sin(toRad(a))}" y2="${100 - 97 * Math.cos(toRad(a))}"/>`).join("")}</g>
+  <path d="M100 88 l3 7 h9 v3 h-9 v6 l4 3 v2 h-14 v-2 l4 -3 v-6 h-9 v-3 h9 z" fill="#fbbf24" stroke="#1a1205" stroke-width=".6"/>`;
+function buildHsi() {
+  const dots = [-2, -1, 1, 2].map(i => `<circle cx="${100 + i * 22}" cy="100" r="3.2" fill="none" stroke="#e2e8f0" stroke-width="1.4"/>`).join("");
+  return `<svg viewBox="0 0 200 200" aria-label="HSI">${INST_FRAME}
+    <g id="hsi-card" class="rot">${compassCard()}</g>
+    <g id="hsi-brg" class="rot"><path d="M100 14 l5 9 h-10 z" fill="#22d3ee"/></g>
+    <g id="hsi-crs" class="rot">${dots}
+      <path d="M100 18 l7 12 h-4 v18 h-6 v-18 h-4 z" fill="#e879f9"/><rect x="97" y="152" width="6" height="30" fill="#e879f9"/>
+      <rect id="hsi-cdi" x="97" y="52" width="6" height="96" rx="2" fill="#e879f9" style="transition:transform .6s"/>
+      <path id="hsi-tofr" d="M100 66 l8 12 h-16 z" fill="#f8fafc"/></g>
+    ${INST_TOP}
+    <rect x="76" y="-1" width="48" height="0" />
+  </svg>`;
+}
+function buildRmi() {
+  return `<svg viewBox="0 0 200 200" aria-label="RMI">${INST_FRAME}
+    <g id="rmi-card" class="rot">${compassCard()}</g>
+    <g id="rmi-n2" class="rot"><line x1="96" y1="22" x2="96" y2="178" stroke="#22d3ee" stroke-width="2.4"/><line x1="104" y1="22" x2="104" y2="178" stroke="#22d3ee" stroke-width="2.4"/><path d="M100 14 l9 14 h-18 z" fill="#22d3ee"/><path d="M92 178 h16 l-8 10 z" fill="none" stroke="#22d3ee" stroke-width="2"/></g>
+    <g id="rmi-n1" class="rot"><line x1="100" y1="28" x2="100" y2="180" stroke="#e879f9" stroke-width="4"/><path d="M100 14 l10 16 h-20 z" fill="#e879f9"/><path d="M93 180 h14 l-7 8 z" fill="#e879f9"/></g>
+    ${INST_TOP}
+  </svg>`;
+}
+function setInstMode(m) {
+  INST.mode = m; LS.set("thv6_inst", m);
+  ["hsi", "rmi", "off"].forEach(k => $("inst-" + k).classList.toggle("on", k === m));
+  $("rmi-vor").style.display = m === "rmi" ? "" : "none";
+  const box = $("inst-box"); box.style.display = m === "off" ? "none" : ""; $("inst-legend").style.display = m === "off" ? "none" : "";
+  if (m !== "off" && INST.built !== m) { box.innerHTML = m === "hsi" ? buildHsi() : buildRmi(); INST.built = m; }
+  updateFly();
+}
+["hsi", "rmi", "off"].forEach(k => $("inst-" + k).onclick = () => setInstMode(k));
+$("rmi-vor").innerHTML = `<option value="AUTO">VOR ใกล้สุด (อัตโนมัติ)</option>` + VOR_STATIONS.map(v => `<option value="${v.id}">${v.id} ${esc(v.name)} ${v.freq}</option>`).join("");
+$("rmi-vor").value = INST.vor; $("rmi-vor").onchange = e => { INST.vor = e.target.value; LS.set("thv6_rmivor", INST.vor); updateFly(); };
+const rot = (id, deg) => { const el = document.getElementById(id); if (!el) return; const prev = el._deg ?? deg; let d = deg; while (d - prev > 180) d -= 360; while (d - prev < -180) d += 360; el._deg = d; el.style.transform = `rotate(${d}deg)`; };
+// n: { hdg, dtk, xte, toFrom, brg, dis, wp }  (all °M / NM; nulls allowed)
+function updateInstruments(n) {
+  if (INST.mode === "off" || !state.fly.on || INST.built !== INST.mode) return;
+  const hdg = n.hdg ?? 0, lg = $("inst-legend");
+  if (INST.mode === "hsi") {
+    rot("hsi-card", -hdg); rot("hsi-crs", (n.dtk ?? hdg) - hdg); rot("hsi-brg", n.brg != null ? n.brg - hdg : 0);
+    document.getElementById("hsi-brg").style.opacity = n.brg != null ? 1 : 0;
+    const dev = n.xte != null ? Math.max(-2.2, Math.min(2.2, n.xte)) : 0;   // full scale 2 NM = 2 dots
+    document.getElementById("hsi-cdi").style.transform = `translateX(${-dev * 22}px)`;
+    const tf = document.getElementById("hsi-tofr"); tf.style.opacity = n.toFrom ? 1 : 0; tf.setAttribute("d", n.toFrom === "FROM" ? "M100 134 l8 -12 h-16 z" : "M100 66 l8 12 h-16 z");
+    lg.innerHTML = `<span>TRK <b>${n.hdg != null ? pad3(n.hdg) + "°" : "---"}</b></span><span style="color:#e879f9">DTK <b style="color:#f5d0fe">${n.dtk != null ? pad3(n.dtk) + "°" : "---"}</b></span><span style="color:#22d3ee">BRG <b style="color:#cffafe">${n.brg != null ? pad3(n.brg) + "°" : "---"}</b></span><span>XTE <b>${n.xte != null ? Math.abs(n.xte).toFixed(2) + (Math.abs(n.xte) < .05 ? "" : n.xte > 0 ? " R" : " L") : "--"}</b></span><span>${n.toFrom || ""} <b>${esc(n.wp || "")}</b> ${n.dis != null ? n.dis.toFixed(1) + " NM" : ""}</span>`;
+  } else {
+    const g = state.gps; let v = null;
+    if (g) v = INST.vor === "AUTO" ? findNearestVor(g.lat, g.lon) : (() => { const s = VOR_STATIONS.find(x => x.id === INST.vor); return s && { ...s, dist: distNM(g.lat, g.lon, s.lat, s.lon), radial: toMag(brgT(s.lat, s.lon, g.lat, g.lon)) }; })();
+    rot("rmi-card", -hdg); rot("rmi-n1", n.brg != null ? n.brg - hdg : 0); document.getElementById("rmi-n1").style.opacity = n.brg != null ? 1 : .15;
+    const vb = v ? (v.radial + 180) % 360 : null; rot("rmi-n2", vb != null ? vb - hdg : 0); document.getElementById("rmi-n2").style.opacity = v ? 1 : .15;
+    lg.innerHTML = `<span>TRK <b>${n.hdg != null ? pad3(n.hdg) + "°" : "---"}</b></span><span style="color:#e879f9">① ${esc(n.wp || "WPT")} <b style="color:#f5d0fe">${n.brg != null ? pad3(n.brg) + "°" : "---"}</b> ${n.dis != null ? n.dis.toFixed(1) + " NM" : ""}</span><span style="color:#22d3ee">② ${v ? `${v.id} ${v.freq}` : "VOR"} <b style="color:#cffafe">${vb != null ? pad3(vb) + "°" : "---"}</b> ${v ? `R-${pad3(v.radial)} • DME ${v.dist.toFixed(1)}` : ""}</span>`;
+  }
+}
 
 // =========================================================================
 // 13. TOOLS
