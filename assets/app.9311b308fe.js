@@ -433,7 +433,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -1160,7 +1160,7 @@ $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pa
 // =========================================================================
 $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[data-bm]"); if (b) setBasemap(b.dataset.bm); });
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
-const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-openaip"];
+const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst"];
 function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
 const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
@@ -1172,8 +1172,6 @@ $("tg-radar").addEventListener("change", () => { applyRadar(state.radar.index); 
 $("tg-sat").addEventListener("change", () => { applySat(); saveLayers(); });
 ["sat-layer", "sat-day"].forEach(id => $(id).addEventListener("change", () => { if (!$("tg-sat").checked) $("tg-sat").checked = true; applySat(); saveLayers(); }));
 $("wind-level").addEventListener("change", () => { if (!$("tg-wind").checked) { $("tg-wind").checked = true; L_wind.addTo(map); } scheduleWind(0); saveLayers(); });
-$("tg-openaip").addEventListener("change", () => { applyOaip(); saveLayers(); });
-$("oaip-key").addEventListener("change", e => { try { localStorage.setItem(K.oaip, e.target.value.trim()); } catch (_) {} if ($("tg-openaip").checked) applyOaip(); });
 
 function setAddMode(on) {
   state.addWpMode = on; $("add-wp-label").textContent = `แตะแผนที่เพิ่มจุด: ${on ? "เปิด" : "ปิด"}`;
@@ -1751,19 +1749,6 @@ function applySat() {
   setSrc("NASA GIBS", `${lyr.split("_")[0]} ${day}`, true);
 }
 
-// ---- 15d. openAIP aeronautical overlay (user API key) ----
-let oaipLayer = null;
-function applyOaip() {
-  if (oaipLayer) { map.removeLayer(oaipLayer); oaipLayer = null; }
-  if (!$("tg-openaip").checked) { setSrc("openAIP", null); return; }
-  const key = $("oaip-key").value.trim();
-  if (!key) { $("tg-openaip").checked = false; setSrc("openAIP", null); toast("ใส่ openAIP API key ก่อน (สมัครฟรีที่ openaip.net)"); return; }
-  let errs = 0;
-  oaipLayer = L.tileLayer(`https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(key)}`, { maxZoom: 18, minZoom: 4, zIndex: 30, attribution: "© openAIP" });
-  oaipLayer.on("tileerror", () => { if (++errs === 3) setSrc("openAIP", "key ไม่ถูกต้อง/โหลดไม่ได้", false); });
-  oaipLayer.on("load", () => { if (!errs) setSrc("openAIP", "ห้วงอากาศ", true); });
-  oaipLayer.addTo(map);
-}
 
 // ---- 15e. OpenStreetMap (Overpass) — helipads, power lines, tall obstacles ----
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
@@ -2086,7 +2071,6 @@ const stamp = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Bangkok
 $("btn-backup").onclick = () => {
   const data = { app: "thai-heli-vfr-efb", version: APP_VERSION, exported: new Date().toISOString(), data: {} };
   Object.values(K).forEach(k => { try { const v = localStorage.getItem(k); if (v != null) data.data[k] = JSON.parse(v); } catch (_) {} });
-  try { data.data[K.oaip] = localStorage.getItem(K.oaip) || ""; } catch (_) {}
   shareOrDownload(`heli-vfr-backup-${stamp()}.json`, JSON.stringify(data, null, 1), "application/json");
 };
 $("btn-restore").onclick = () => $("file-restore").click();
@@ -2095,7 +2079,7 @@ $("file-restore").onchange = async e => {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== "thai-heli-vfr-efb" || !j.data) throw new Error("ไม่ใช่ไฟล์สำรองของแอปนี้");
     if (!confirm(`กู้คืนข้อมูลจากไฟล์ (${(j.exported || "").slice(0, 10)})? ข้อมูลปัจจุบันจะถูกแทนที่`)) return;
-    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; if (k === K.oaip) localStorage.setItem(k, v); else LS.set(k, v); }
+    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; LS.set(k, v); }
     toast("กู้คืนข้อมูลแล้ว — กำลังโหลดใหม่"); setTimeout(() => location.reload(), 800);
   } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
 };
@@ -2375,7 +2359,6 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   if (state.route.length >= 2) { fitRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
   try { const t = localStorage.getItem("thv2_tab"); if (t && $("tab-" + t)) switchTab(t); } catch (_) {}
   // restore layer preferences, then sync every toggle with the map
-  try { $("oaip-key").value = localStorage.getItem(K.oaip) || ""; } catch (_) {}
   const lp = LS.get(K.layers, null) || {};
   if (lp.windLevel) $("wind-level").value = lp.windLevel; if (lp.satLayer) $("sat-layer").value = lp.satLayer; if (lp.satDay != null) $("sat-day").value = lp.satDay;
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
@@ -2386,3 +2369,5 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
 })();
+
+try { localStorage.removeItem("thv3_oaip_key"); } catch (_) {}   // openAIP airspace layer removed
