@@ -122,6 +122,9 @@
   /* declutter: hide text labels when zoomed out */
   #map.z-lo .lbl-tag { display:none !important; }
   #map.z-vlo .ntm-tag { display:none !important; }
+  #map.z-lo .wp-name, #fly-map.z-lo .wp-name, #fly-map.z-lo .fwp:not(.tgt), #fly-map.z-lo .lbl-tag { display:none !important; }
+  #map.z-min .ap-badge, #map.z-min .nav-badge, #fly-map.z-min .ap-badge { width:12px !important; height:12px !important; font-size:0 !important; border-radius:99px !important; border-width:2px !important; }
+  #map.z-min .ap-badge { margin:4px 0 0 13px; } #map.z-min .nav-badge { margin:4px 0 0 8px; } #fly-map.z-min .ap-badge { margin:3px 0 0 12px; }
   @media (min-width:1024px) { #tabs .tab-btn { flex:1 1 0; min-width:0; padding-left:1px; padding-right:1px; font-size:10.5px; } #tabs { gap:2px; } #tabs .tab-btn[data-tab=brief] { flex-grow:1.6; } }
   #app-modal .card { background:rgba(255,255,255,.035); }
   @supports (height:100dvh) { #app-modal > .glass { max-height:92dvh; } }

@@ -1135,7 +1135,7 @@ $("btn-refresh-weather").onclick = () => { loadRadar(); loadWeather(); loadMetar
 function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) { ex.lat = lat; ex.lon = lon; } else state.cwps.push({ id: name, name, lat, lon, elev: 0 }); LS.set(K.wps, state.cwps); renderCwps(); }
 function renderCwps() {
   L_cwp.clearLayers();
-  state.cwps.forEach((c, i) => L.marker([c.lat, c.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", html: `<div style="display:inline-flex;padding:1px 6px;border-radius:6px;background:#083344;border:1.5px solid #22d3ee;color:#cffafe;font:700 10px 'IBM Plex Mono',monospace;white-space:nowrap">◆ ${esc(c.id)}</div>`, iconSize: [80, 18], iconAnchor: [10, 9] }) })
+  state.cwps.forEach((c, i) => L.marker([c.lat, c.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-7px,-7px)"><span style="width:12px;height:12px;transform:rotate(45deg);background:#22d3ee;border:2px solid #083344;box-shadow:0 0 0 1px #cffafe;flex:none"></span><span class="wp-name" style="padding:1px 6px;border-radius:6px;background:#083344;border:1.5px solid #22d3ee;color:#cffafe;font:700 10px 'IBM Plex Mono',monospace">${esc(c.id)}</span></div>`, iconSize: [14, 14], iconAnchor: [0, 0] }) })
     .bindPopup(`<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`).addTo(L_cwp));
   $("saved-wp-count").textContent = state.cwps.length;
   $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] text-cyan-300 font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
@@ -1347,6 +1347,8 @@ function initFlyMap() {
   setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat");
   FM.map.on("dragstart", () => setFollow(false));
   FM.map.on("zoomend moveend", flyRange);
+  const fmDeclutter = () => { const z = FM.map.getZoom(), c = FM.map.getContainer().classList; c.toggle("z-lo", z < 10); c.toggle("z-min", z < 8); };
+  FM.map.on("zoomend", fmDeclutter); fmDeclutter();
 }
 function setFollow(on) { FM.follow = on; $("fm-follow").classList.toggle("on", on); if (on) centerFly(true); }
 function centerFly(force) {
@@ -2187,7 +2189,9 @@ $("file-gpx").onchange = async e => {
 };
 
 // ---- map label declutter by zoom ----
-function declutter() { const z = map.getZoom(), c = map.getContainer().classList; c.toggle("z-lo", z < 10); c.toggle("z-vlo", z < 9); }
+// Hide text labels as the map zooms out so names don't pile up: waypoint / VFR / METAR names below
+// zoom 10, NOTAM ids below 9, and airport / VOR badges shrink to dots below 8.
+function declutter() { const z = map.getZoom(), c = map.getContainer().classList; c.toggle("z-lo", z < 10); c.toggle("z-vlo", z < 9); c.toggle("z-min", z < 8); }
 map.on("zoomend", declutter);
 
 // ---- deep links from manifest shortcuts: ?tab=brief, ?action=fly ----
