@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="01ee6f446b">
+<html lang="th" data-build="1d5269415f">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -90,7 +90,7 @@
       <label class="sw"><input type="checkbox" id="tg-vfr" checked/><span class="tr" style="--c:#f97316"></span><span class="tx">VFR Reporting Points</span></label>
       <label class="sw"><input type="checkbox" id="tg-cwp" checked/><span class="tr" style="--c:#22d3ee"></span><span class="tx">Waypoint ที่บันทึก</span></label>
       <label class="sw"><input type="checkbox" id="tg-notams" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">NOTAM<small>Series J ชุดที่บรรจุไว้ + ที่เพิ่มเอง</small></span></label>
-      <label class="sw"><input type="checkbox" id="tg-terrain" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">ภูมิประเทศสูงกว่าเพดานบิน<small>Open-Meteo DEM</small></span></label>
+      <label class="sw"><input type="checkbox" id="tg-terrain" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">ภูมิประเทศใกล้ความสูงบิน<small><b style="color:#f87171">แดง</b> ห่าง &lt; 500 ft • <b style="color:#facc15">เหลือง</b> 500–1,000 ft • SRTM ~30 m</small></span></label>
 
       <div class="sec-t pt-3">อากาศ (สด)</div>
       <label class="sw"><input type="checkbox" id="tg-metar" checked/><span class="tr" style="--c:#22c55e"></span><span class="tx">METAR สนามบิน<small>METAR จริงจาก NOAA ผ่าน metar.vatsim.net</small></span></label>
@@ -267,7 +267,7 @@
             <div class="stat"><span>ระยะห่างต่ำสุด</span><b id="pf-clear">--</b></div>
             <div class="stat"><span>แนะนำความสูง ≥</span><b id="pf-msa" class="!text-amber-300">--</b></div>
           </div>
-          <p class="text-[11px] text-slate-500">DEM Open-Meteo (~90 m) ไม่รวมเสา/อาคาร/สายไฟ — ใช้ "สแกนสิ่งกีดขวาง" ในแท็บบรีฟ • MSA = สูงสุดของขา + 1,000 ft</p>
+          <p class="text-[11px] text-slate-500">DEM SRTM ~30 m (สุ่มทุก ~90 m ตามเส้นทาง) • แดง = ห่างภูมิประเทศ &lt; 500 ft, เหลือง = 500–1,000 ft • ไม่รวมเสา/อาคาร/สายไฟ — ใช้ "สแกนสิ่งกีดขวาง" ในแท็บบรีฟ • MSA = สูงสุดของขา + 1,000 ft</p>
         </div>
 
         <div class="card">
@@ -763,6 +763,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.8a06a9730a.js"></script>
+<script src="./assets/app.42f643309b.js"></script>
 </body>
 </html>
