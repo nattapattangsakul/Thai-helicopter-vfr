@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="5620314e5a">
+<html lang="th" data-build="69da314abe">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.1714fce6f7.css" />
+<link rel="stylesheet" href="./assets/app.e2af1150fc.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -66,6 +66,7 @@
     <button id="btn-layers" class="rail-btn" title="ชั้นข้อมูล & แผนที่ฐาน"><i data-lucide="layers" class="w-[18px] h-[18px]"></i></button>
     <button id="btn-add-wp-mode" class="rail-btn" title="แตะแผนที่เพิ่มจุด"><i data-lucide="map-pin-plus" class="w-[18px] h-[18px]"></i><span id="add-wp-label" class="sr-only">แตะแผนที่เพิ่มจุด: ปิด</span></button>
     <button id="btn-my-gps" class="rail-btn text-sky-300" title="ตำแหน่งฉัน"><i data-lucide="locate-fixed" class="w-[18px] h-[18px]"></i><span id="gps-btn-label" class="sr-only">ตำแหน่งฉัน</span></button>
+    <button id="btn-dto" class="rail-btn dto-btn !w-10 !h-10" title="Direct-To (D→): บินตรงไปจุดที่เลือก">D<span>→</span></button>
     <button id="btn-fit-route" class="rail-btn" title="ซูมให้เห็นเส้นทางทั้งหมด" aria-label="ซูมให้เห็นเส้นทางทั้งหมด"><i data-lucide="scan" class="w-[18px] h-[18px]"></i></button>
     <a id="btn-google-earth" href="https://earth.google.com/web/" target="_blank" rel="noopener" class="rail-btn text-cyan-200" title="เปิด Google Earth"><i data-lucide="globe" class="w-[18px] h-[18px]"></i></a>
     <div class="h-px bg-white/10 mx-1.5 my-0.5"></div>
@@ -506,9 +507,10 @@
       <select id="fly-wp" class="fly-wp-sel"></select>
     </label>
     <button id="fly-next" class="fbtn" title="จุดถัดไป" aria-label="จุดถัดไป"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+    <button id="fly-dto" class="fbtn dto-btn" title="Direct-To: บินตรงไปจุดที่เลือก" aria-label="Direct-To">D<span>→</span></button>
     <div class="hidden md:flex flex-col leading-none mono ml-2"><span class="text-[10px] text-slate-400">FLT</span><b id="fly-timer" class="text-emerald-300 text-[17px]">00:00:00</b></div>
     <div class="ml-auto flex items-center gap-1.5">
-      <span id="fly-gps" class="pill pill-warn !text-[10.5px] !py-1">GPS --</span>
+      <span id="fly-gps" class="pill pill-warn !text-[10.5px] !py-1 hidden sm:inline-flex">GPS --</span>
       <button id="fly-takeoff" class="btn btn-go !min-h-[40px] !px-3">Takeoff</button>
       <button id="fly-night" class="fbtn hidden sm:flex" title="หรี่จอกลางคืน" aria-label="หรี่จอกลางคืน"><i data-lucide="moon" class="w-5 h-5"></i></button>
       <button id="fly-min" class="fbtn" title="กลับหน้าวางแผน (โหมดบินทำงานต่อ)" aria-label="กลับหน้าวางแผน"><i data-lucide="panel-bottom-open" class="w-5 h-5"></i></button>
@@ -574,6 +576,23 @@
       </div>
       <p class="px-3 pb-3 text-[10.5px] text-slate-500 leading-relaxed">ใช้ประกอบการเดินอากาศ VFR เท่านั้น — ไม่ใช่อุปกรณ์นำร่องหลัก/ระบบหลีกเลี่ยงการชน • น้ำมันคำนวณจากเวลาบิน × อัตราสิ้นเปลือง ตรวจเกจจริงเสมอ</p>
     </div>
+  </div>
+</div>
+
+<!-- ================= DIRECT-TO SHEET ================= -->
+<div id="dto-sheet" class="no-print hidden fixed inset-0 z-[2600] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="dto-title">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
+  <div class="glass relative w-full sm:w-[min(480px,calc(100vw-24px))] max-h-[88vh] flex flex-col rounded-t-[22px] sm:rounded-[22px]" style="padding-bottom:env(safe-area-inset-bottom)">
+    <div class="flex items-center gap-2 px-4 pt-4 pb-2">
+      <span class="dto-btn !w-10 !h-10 rounded-xl flex items-center justify-center">D<span>→</span></span>
+      <div class="flex-1"><h2 id="dto-title" class="text-[15px] font-bold text-white leading-tight">Direct-To</h2><p class="text-[11.5px] text-slate-400">บินตรงจากตำแหน่งปัจจุบันไปยังจุดที่เลือก</p></div>
+      <button class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="px-4 pb-2 space-y-2">
+      <div class="relative"><i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i><input id="dto-q" class="inp !pl-9 !text-[15px]" placeholder="ICAO / VOR / VFR point / พิกัด" autocomplete="off" /></div>
+      <button id="dto-cancel" class="btn btn-sm btn-red w-full hidden">ยกเลิก D→</button>
+    </div>
+    <div id="dto-list" class="overflow-y-auto px-3 pb-3 space-y-1 overscroll-contain"></div>
   </div>
 </div>
 
@@ -644,7 +663,7 @@
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
           <span><b class="text-amber-300">F</b> โหมดบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span>
-          <span><b class="text-amber-300">1–7</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
+          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">1–7</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
         </div>
       </div>
     </div>
@@ -661,6 +680,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.ef7156fc85.js"></script>
+<script src="./assets/app.07f60d9054.js"></script>
 </body>
 </html>
