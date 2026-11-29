@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="1d5269415f">
+<html lang="th" data-build="396cdd40ed">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.20052e7475.css" />
+<link rel="stylesheet" href="./assets/app.4e678c274d.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -66,6 +66,7 @@
     <button id="btn-layers" class="rail-btn" title="ชั้นข้อมูล & แผนที่ฐาน"><i data-lucide="layers" class="w-[18px] h-[18px]"></i></button>
     <button id="btn-add-wp-mode" class="rail-btn" title="แตะแผนที่เพิ่มจุด"><i data-lucide="map-pin-plus" class="w-[18px] h-[18px]"></i><span id="add-wp-label" class="sr-only">แตะแผนที่เพิ่มจุด: ปิด</span></button>
     <button id="btn-my-gps" class="rail-btn text-sky-300" title="ตำแหน่งฉัน"><i data-lucide="locate-fixed" class="w-[18px] h-[18px]"></i><span id="gps-btn-label" class="sr-only">ตำแหน่งฉัน</span></button>
+    <button id="btn-pos" class="rail-btn pos-btn !w-10 !h-10" title="รายงานตำแหน่ง (Position Report) ให้ ATC">POS</button>
     <button id="btn-dto" class="rail-btn dto-btn !w-10 !h-10" title="Direct-To (D→): บินตรงไปจุดที่เลือก">D<span>→</span></button>
     <button id="btn-fit-route" class="rail-btn" title="ซูมให้เห็นเส้นทางทั้งหมด" aria-label="ซูมให้เห็นเส้นทางทั้งหมด"><i data-lucide="scan" class="w-[18px] h-[18px]"></i></button>
     <a id="btn-google-earth" href="https://earth.google.com/web/" target="_blank" rel="noopener" class="rail-btn text-cyan-200" title="เปิด Google Earth"><i data-lucide="globe" class="w-[18px] h-[18px]"></i></a>
@@ -213,7 +214,8 @@
         <div class="card">
           <div class="h2"><i data-lucide="gauge" class="text-amber-300"></i>เฮลิคอปเตอร์ &amp; สมรรถนะ</div>
           <div class="grid grid-cols-2 gap-2">
-            <div class="col-span-2"><label class="lbl">แบบเฮลิคอปเตอร์</label><select id="s-preset" class="sel"></select></div>
+            <div><label class="lbl">นามเรียกขาน (Callsign)</label><input id="s-callsign" class="inp !text-[14px] uppercase" placeholder="HS-HTA" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" /></div>
+            <div><label class="lbl">แบบเฮลิคอปเตอร์</label><select id="s-preset" class="sel"></select></div>
             <div><label class="lbl">TAS (kt)</label><input id="s-tas" type="number" inputmode="decimal" class="inp" placeholder="120"/></div>
             <div><label class="lbl">อัตราสิ้นเปลือง (lbs/hr)</label><input id="s-burn" type="number" inputmode="decimal" class="inp" placeholder="500"/></div>
             <div><label class="lbl">ความสูงบิน (ft MSL)</label><input id="s-alt" type="number" inputmode="decimal" step="100" class="inp" placeholder="1500"/></div>
@@ -606,6 +608,7 @@
         <button id="fm-zout" class="fbtn" aria-label="ซูมออก"><i data-lucide="minus" class="w-5 h-5"></i></button>
         <button id="fm-follow" class="fbtn on" title="ติดตามตำแหน่ง" aria-label="ติดตามตำแหน่ง"><i data-lucide="locate-fixed" class="w-5 h-5"></i></button>
         <button id="fm-base" class="fbtn" title="เปลี่ยนแผนที่" aria-label="เปลี่ยนแผนที่"><i data-lucide="layers" class="w-5 h-5"></i></button>
+        <button id="fm-pos" class="fbtn pos-btn" title="รายงานตำแหน่ง (Position Report) ให้ ATC" aria-label="รายงานตำแหน่ง">POS</button>
         <button id="fm-mark" class="fbtn mark-btn" title="MARK: บันทึกตำแหน่งปัจจุบัน (พบเป้าหมาย)" aria-label="MARK">MK</button>
       </div>
       <div id="fm-range" class="fly-range mono">-- NM</div>
@@ -660,6 +663,39 @@
       <button type="button" class="btn btn-sm btn-go" data-act="route">บันทึก + เส้นทาง</button>
     </div>
   </form>
+</div>
+
+<!-- ================= POSITION REPORT SHEET ================= -->
+<div id="pos-sheet" class="no-print hidden fixed inset-0 z-[2600] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="pos-title">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
+  <div class="glass relative w-full sm:w-[min(560px,calc(100vw-24px))] max-h-[92vh] flex flex-col rounded-t-[22px] sm:rounded-[22px]" style="padding-bottom:env(safe-area-inset-bottom)">
+    <div class="flex items-center gap-2 px-4 pt-4 pb-2">
+      <span class="pos-btn w-10 h-10 rounded-xl flex items-center justify-center text-[12px]">POS</span>
+      <div class="flex-1 min-w-0"><h2 id="pos-title" class="text-[15px] font-bold text-white leading-tight">รายงานตำแหน่ง (Position Report)</h2><p class="text-[11.5px] text-slate-400">ข้อความวิทยุสร้างจาก GPS — ตรวจทานก่อนอ่าน</p></div>
+      <button class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="overflow-y-auto px-4 pb-4 space-y-3 overscroll-contain">
+      <div id="pos-text" class="pos-text" aria-live="polite">—</div>
+      <div id="pos-th" class="text-[12.5px] text-slate-300 leading-relaxed"></div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button id="pos-refresh" class="btn btn-sm"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>อัปเดต</button>
+        <button id="pos-copy" class="btn btn-sm"><i data-lucide="copy" class="w-3.5 h-3.5"></i>คัดลอก</button>
+        <button id="pos-log" class="btn btn-sm btn-go"><i data-lucide="check" class="w-3.5 h-3.5"></i>รายงานแล้ว</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="col-span-2"><label class="lbl">เรียกสถานี</label><select id="pos-station" class="sel !text-[13px]"></select></div>
+        <div><label class="lbl">นามเรียกขาน</label><input id="pos-cs" class="inp !text-[14px] uppercase" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HS-HTA" /></div>
+        <div><label class="lbl">อ้างอิงตำแหน่งจาก</label><select id="pos-ref" class="sel !text-[13px]"><option value="auto">อัตโนมัติ (ใกล้สุด)</option><option value="vfr">VFR reporting point</option><option value="ap">สนามบิน</option><option value="vor">VOR radial / DME</option><option value="ll">พิกัด</option></select></div>
+        <div><label class="lbl">ความสูง (ft)</label><input id="pos-alt" type="number" inputmode="numeric" step="100" class="inp !text-[14px]" /></div>
+        <div class="flex items-end gap-1.5"><button id="pos-alt-plan" class="btn btn-sm flex-1">ตามแผน</button><button id="pos-alt-gps" class="btn btn-sm flex-1">GPS</button></div>
+      </div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-slate-300">
+        <label class="flex items-center gap-2"><input id="pos-trk" type="checkbox" class="accent-amber-400 w-4 h-4" />รวม track / ความเร็ว</label>
+        <label class="flex items-center gap-2"><input id="pos-next" type="checkbox" checked class="accent-amber-400 w-4 h-4" />รวมจุดถัดไป + ETA</label>
+      </div>
+      <div><div class="sec-t !px-0">ประวัติการรายงาน</div><div id="pos-hist" class="space-y-1"></div></div>
+    </div>
+  </div>
 </div>
 
 <!-- ================= DIRECT-TO SHEET ================= -->
@@ -746,7 +782,7 @@
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
           <span><b class="text-amber-300">F</b> โหมดบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span>
-          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
+          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
         </div>
       </div>
     </div>
@@ -763,6 +799,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.42f643309b.js"></script>
+<script src="./assets/app.5b5b487bb9.js"></script>
 </body>
 </html>

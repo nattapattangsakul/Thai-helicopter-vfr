@@ -8,6 +8,7 @@ Electronic Flight Bag สำหรับวางแผนและบิน VFR
 - **บรีฟ Go/No-Go** — เชื้อเพลิง, น้ำหนัก, ภูมิประเทศ, อากาศ, NOTAM ตามเส้นทาง, แสงกลางวัน, สแกนสิ่งกีดขวาง OSM, Checklist
 - **ข้อมูลสด** — METAR/TAF (NOAA), ลมพยากรณ์ (Open-Meteo), ภาพเมฆฝนดาวเทียม Himawari-9 (NASA GIBS) / เรดาร์ RainViewer, ภาพดาวเทียม (NASA GIBS)
 - **โหมดบิน** — moving map, HSI / RMI, Direct-To (D→), GPS: ระยะ/BRG/ETE/GS/XTE/น้ำมันคงเหลือ, หรี่จอกลางคืน, กันจอดับ
+- **รายงานตำแหน่ง (POS)** — สร้างข้อความรายงาน ATC จาก GPS (ตำแหน่งเทียบ VFR point / สนามบิน / VOR radial-DME / พิกัด, เวลา UTC, ความสูง, จุดถัดไป + ETA) พร้อมประวัติการรายงาน
 - **SAR** — Datum/LKP, รูปแบบค้นหา IAMSAR (Expanding Square / Sector / Parallel Track), เวลาค้นหาได้ ณ พื้นที่, BINGO, MARK พร้อมข้อความรายงาน
 - **แอป** — ติดตั้งได้, ทำงานออฟไลน์, ดาวน์โหลดแผนที่ตามเส้นทาง, สำรอง/กู้คืนข้อมูล, ส่งออก/นำเข้า GPX, แจ้งเวอร์ชันใหม่, shortcut บนไอคอนแอป
 
