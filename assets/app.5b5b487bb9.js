@@ -433,7 +433,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar", posrep:"thv7_posrep" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -2024,7 +2024,7 @@ $("btn-toggle-drawer").onclick = () => {
 window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if (e.key === "Escape") { if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
@@ -2033,6 +2033,7 @@ document.addEventListener("keydown", e => {
   else if (k === "f") state.fly.on ? closeFly() : openFly();
   else if (k === "a") setAddMode(!state.addWpMode);
   else if (k === "d") openDtoSheet();
+  else if (k === "p") openPosSheet();
   else if (/^[1-8]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
 });
 function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }) + " ICT"; $("clock-utc").textContent = utc(n); }
@@ -2450,6 +2451,96 @@ function updateBingo(g, fuelRem) {
   if (left <= 0 && !updateBingo._warned) { updateBingo._warned = true; toast(`BINGO FUEL — กลับ ${base.icao} ทันที`); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); }
   if (left > 0) updateBingo._warned = false;
 }
+
+// =========================================================================
+// 21. POSITION REPORT — ICAO-style radio report built from GPS (Doc 4444 order: identification,
+//     position, time, level, next position + ETA, ensuing point). Text for the pilot to read; verify.
+// =========================================================================
+const DIR8 = [["north", "เหนือ"], ["north-east", "ตะวันออกเฉียงเหนือ"], ["east", "ตะวันออก"], ["south-east", "ตะวันออกเฉียงใต้"], ["south", "ใต้"], ["south-west", "ตะวันตกเฉียงใต้"], ["west", "ตะวันตก"], ["north-west", "ตะวันตกเฉียงเหนือ"]];
+const dir8 = brg => DIR8[Math.round(((brg % 360) + 360) % 360 / 45) % 8];
+const apSpoken = a => a.name.replace(/\b(Intl|International|Airport|Airfield|AFB|RTAFB|Airpark)\b/gi, "").replace(/\s+/g, " ").trim();
+const wpSpoken = w => { if (!w) return ""; const ap = AIRPORTS.find(a => a.icao === w.id); return ap ? apSpoken(ap) : w.kind === "VFR" ? w.name : w.id; };
+const POS = { hist: LS.get(K.posrep, []), timer: null, ref: LS.get("thv7_posref", "auto"), station: LS.get("thv7_posstation", "") };
+function posStations(o) {
+  const near = AIRPORTS.map(a => ({ a, d: distNM(o.lat, o.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d).slice(0, 6), out = [];
+  near.forEach(({ a, d }) => Object.entries(a.atc).forEach(([k, v]) => {
+    if (/^(ATIS|CDC|DEL|SMC|GND)$/.test(k)) return;
+    const freq = (String(v).match(/\d{3}\.\d{1,3}/) || [""])[0];
+    const call = freq ? `${apSpoken(a)} ${atcName(k)}` : String(v).replace(/\(.*?\)/g, "").trim();
+    if (!call || /^(NIL|Uncontrolled)/i.test(call)) return;
+    out.push({ key: `${a.icao}|${k}`, call, label: `${a.icao} ${atcName(k)} ${esc(String(v))} • ${d.toFixed(0)} NM` });
+  }));
+  return out;
+}
+function posPosition(g, ref) {
+  const pick = [];
+  const vfr = VFR_REPORTING_POINTS.map(p => ({ p, d: distNM(p.lat, p.lon, g.lat, g.lon) })).sort((a, b) => a.d - b.d)[0];
+  const ap = AIRPORTS.map(a => ({ a, d: distNM(a.lat, a.lon, g.lat, g.lon) })).sort((a, b) => a.d - b.d)[0];
+  const vor = findNearestVor(g.lat, g.lon);
+  const rel = (name, lat, lon, d, isAp) => {
+    if (d < (isAp ? 1 : .5)) return { en: `${isAp ? "overhead" : "over"} ${name}`, th: `${isAp ? "เหนือสนามบิน" : "เหนือจุด"} ${name}` };
+    const [en, th] = dir8(brgT(lat, lon, g.lat, g.lon)), n = d < 10 ? Math.max(1, Math.round(d * 2) / 2) : Math.round(d);
+    return { en: `${n} miles ${en} of ${name}`, th: `${n} ไมล์ทะเล ทิศ${th}ของ ${name}` };
+  };
+  if (ref === "vfr" || (ref === "auto" && vfr && vfr.d <= 3)) return rel(vfr.p.name, vfr.p.lat, vfr.p.lon, vfr.d, false);
+  if (ref === "ap" || (ref === "auto" && ap && ap.d <= 20)) return rel(apSpoken(ap.a), ap.a.lat, ap.a.lon, ap.d, true);
+  if (ref === "vor" || (ref === "auto" && vor && vor.dist <= 60)) return { en: `${vor.id} radial ${pad3(vor.radial)}, ${Math.round(vor.dist)} DME`, th: `บน radial ${pad3(vor.radial)} ของ VOR ${vor.id} ระยะ ${Math.round(vor.dist)} DME` };
+  const dm = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60); return `${d} ${String(m).padStart(2, "0")} ${v >= 0 ? p : n}`; };
+  return { en: `position ${dm(g.lat, "north", "south")} ${dm(g.lon, "east", "west")}`, th: `พิกัด ${fmtLL(g.lat, g.lon)}` };
+}
+function buildPosReport() {
+  const g = state.gps;
+  if (!g) { $("pos-text").textContent = "ยังไม่มีสัญญาณ GPS — อนุญาตการเข้าถึงตำแหน่ง แล้วรอสักครู่"; $("pos-th").textContent = ""; startGps(false); return null; }
+  const st = posStations(g), sel = $("pos-station"), prev = sel.value || POS.station;
+  sel.innerHTML = `<option value="">— ไม่ระบุสถานี —</option>` + st.map(s => `<option value="${s.key}">${s.label}</option>`).join("");
+  sel.value = st.some(s => s.key === prev) ? prev : ((st.find(s => /\|APP$/.test(s.key)) || st[0] || { key: "" }).key);
+  const station = (st.find(s => s.key === sel.value) || {}).call || "";
+  const cs = ($("pos-cs").value || S.callsign || "").trim().toUpperCase() || "[CALLSIGN]";
+  const pos = posPosition(g, $("pos-ref").value), now = new Date(), z = utc(now).replace(/[:Z]/g, "");
+  const alt = num($("pos-alt").value), lvl = alt >= 11000 ? `flight level ${Math.round(alt / 100)}` : `${fmt(Math.round(alt / 100) * 100)} feet`;
+  const parts = [`${station ? station + ", " : ""}${cs}`, /^(over|overhead|position)/.test(pos.en) ? pos.en : `position ${pos.en}`, `at ${z}`];
+  const th = [`เรียก ${station || "(สถานี)"}`, cs, `ตำแหน่ง ${pos.th}`, `เวลา ${z} UTC (${ict(now)} น.)`];
+  if (alt > 0) { parts.push(lvl); th.push(`ความสูง ${alt >= 11000 ? "FL" + Math.round(alt / 100) : fmt(Math.round(alt / 100) * 100) + " ft"}`); }
+  if ($("pos-trk").checked && g.gs > 3) { parts.push(`tracking ${pad3(toMag(g.trk))}, ${Math.round(g.gs)} knots`); th.push(`track ${pad3(toMag(g.trk))}°M ${Math.round(g.gs)} kt`); }
+  const nav = (state.route.length > 1 || state.fly.dto) ? navLeg() : null;
+  if ($("pos-next").checked && nav && nav.to) {
+    const d = distNM(g.lat, g.lon, nav.to.lat, nav.to.lon), gs = g.gs > 10 ? g.gs : num(S.tas);
+    const eta = gs > 0 ? utc(new Date(Date.now() + d / gs * 3600e3)).replace(/[:Z]/g, "") : null;
+    const nxt = nav.dto ? nav.to.id : wpSpoken(nav.to), after = nav.idx != null ? state.route[(nav.dto ? nav.idx : nav.idx) + 1] : null;
+    parts.push(`estimating ${nxt}${eta ? " at " + eta : ""}`); th.push(`คาดว่าถึง ${nxt}${eta ? " เวลา " + eta + " UTC" : ""}`);
+    if (after) { parts.push(`next ${wpSpoken(after)}`); th.push(`จุดถัดไป ${wpSpoken(after)}`); }
+  }
+  const text = parts.join(", ") + ".";
+  $("pos-text").innerHTML = esc(text).replace(esc(cs), `<b>${esc(cs)}</b>`);
+  $("pos-th").textContent = th.join(" • ");
+  POS.last = { text, t: now.getTime(), lat: g.lat, lon: g.lon };
+  return POS.last;
+}
+function renderPosHist() {
+  $("pos-hist").innerHTML = POS.hist.length ? POS.hist.slice(0, 12).map((h, i) => `<button class="dto-row !py-2" data-ph="${i}"><span class="min-w-0 text-[12.5px] leading-snug"><span class="mono text-cyan-300">${utc(new Date(h.t))}</span> ${esc(h.text)}</span><i data-lucide="copy" class="w-3.5 h-3.5 shrink-0 text-slate-400"></i></button>`).join("")
+    : `<p class="text-[12px] text-slate-500">กด "รายงานแล้ว" หลังอ่านรายงานทางวิทยุ เพื่อเก็บเวลาและตำแหน่งไว้</p>`;
+  lucide.createIcons();
+}
+function openPosSheet() {
+  $("pos-cs").value = S.callsign || ""; $("pos-ref").value = POS.ref;
+  if (!$("pos-alt").value) $("pos-alt").value = num(S.alt) > 0 ? num(S.alt) : (state.gps && state.gps.alt != null ? Math.round(state.gps.alt / 100) * 100 : "");
+  $("pos-sheet").classList.remove("hidden"); buildPosReport(); renderPosHist(); lucide.createIcons();
+  clearInterval(POS.timer); POS.timer = setInterval(() => { if (!$("pos-sheet").classList.contains("hidden")) buildPosReport(); }, 5000);
+}
+function closePosSheet() { $("pos-sheet").classList.add("hidden"); clearInterval(POS.timer); }
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast("คัดลอกแล้ว"); } catch (_) { prompt("คัดลอกข้อความ", t); } }
+$("pos-sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closePosSheet(); const h = e.target.closest("[data-ph]"); if (h) copyText(POS.hist[+h.dataset.ph].text); });
+$("pos-refresh").onclick = () => { buildPosReport(); toast("อัปเดตตำแหน่งแล้ว"); };
+$("pos-copy").onclick = () => { const r = buildPosReport(); if (r) copyText(r.text); };
+$("pos-log").onclick = () => { const r = buildPosReport(); if (!r) return; POS.hist.unshift(r); POS.hist = POS.hist.slice(0, 50); LS.set(K.posrep, POS.hist); renderPosHist(); toast(`บันทึกการรายงาน ${utc(new Date(r.t))}`); };
+$("pos-station").onchange = e => { POS.station = e.target.value; LS.set("thv7_posstation", POS.station); buildPosReport(); };
+$("pos-ref").onchange = e => { POS.ref = e.target.value; LS.set("thv7_posref", POS.ref); buildPosReport(); };
+$("pos-cs").addEventListener("input", e => { S.callsign = e.target.value.trim().toUpperCase(); $("s-callsign").value = S.callsign; saveS(); buildPosReport(); });
+$("s-callsign").value = S.callsign || ""; $("s-callsign").addEventListener("input", e => { S.callsign = e.target.value.trim().toUpperCase(); saveS(); });
+["pos-alt", "pos-trk", "pos-next"].forEach(id => $(id).addEventListener(id === "pos-alt" ? "input" : "change", buildPosReport));
+$("pos-alt-plan").onclick = () => { $("pos-alt").value = num(S.alt) || ""; buildPosReport(); };
+$("pos-alt-gps").onclick = () => { const g = state.gps; if (!g || g.alt == null) return toast("GPS ยังไม่มีค่าความสูง"); $("pos-alt").value = Math.round(g.alt / 100) * 100; buildPosReport(); toast("ความสูง GPS คลาดเคลื่อนได้มาก — ตรวจกับ altimeter"); };
+$("fm-pos").onclick = openPosSheet; $("btn-pos").onclick = openPosSheet;
 
 // ---- automatic Series J update: data/notam-j.json is produced by the "Update NOTAM" GitHub Action ----
 async function updateNotamsFromServer(manual) {
