@@ -1149,6 +1149,23 @@ $("btn-cwp-cancel").onclick = () => $("cwp-form").classList.add("hidden");
 function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = parseUserCoords($("cwp-coords").value); if (!n) return toast("ใส่ชื่อ Waypoint"); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
 $("btn-cwp-pin").onclick = () => cwpFromForm(false);
 $("cwp-form").addEventListener("submit", e => { e.preventDefault(); cwpFromForm(true); });
+// ---- save-waypoint dialog: the name is typed in a dialog pinned to the top of the screen, so the
+// on-screen keyboard cannot cover it, and the map popup closes to leave the map free ----
+let wpDlg = null;
+window.openWpDlg = (lat, lon) => {
+  wpDlg = { lat, lon }; map.closePopup();
+  $("wp-dlg-ll").textContent = fmtLL(lat, lon); $("wp-dlg-info").textContent = `${vorFixStr(lat, lon)} • ELEV ${$("hud-elev").textContent}`;
+  const n = $("wp-dlg-name"); n.value = `WP${state.cwps.length + 1}`;
+  $("wp-dlg").classList.remove("hidden"); lucide.createIcons();
+  setTimeout(() => { n.focus(); n.select(); }, 60);
+};
+function closeWpDlg() { $("wp-dlg").classList.add("hidden"); wpDlg = null; document.activeElement && document.activeElement.blur && document.activeElement.blur(); }
+function wpDlgCommit(addRoute) {
+  if (!wpDlg) return; const n = $("wp-dlg-name").value.trim().toUpperCase().slice(0, 24) || `WP${state.cwps.length + 1}`, { lat, lon } = wpDlg;
+  upsertCwp(n, lat, lon); if (addRoute) window.addLL(lat, lon, n); closeWpDlg(); toast(addRoute ? `บันทึก ${n} และเพิ่มเข้าเส้นทางแล้ว` : `บันทึก ${n} แล้ว`);
+}
+$("wp-dlg-form").addEventListener("submit", e => { e.preventDefault(); wpDlgCommit(false); });
+$("wp-dlg").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeWpDlg(); else if (e.target.closest('[data-act="route"]')) wpDlgCommit(true); });
 window.saveMapWp = (lat, lon, inputId) => { const n = ($(inputId)?.value || "").trim() || `WP-${lat.toFixed(2)}-${lon.toFixed(2)}`; upsertCwp(n, lat, lon); map.closePopup(); toast(`บันทึก ${n} แล้ว`); };
 
 function renderSavedRoutes() {
@@ -1239,7 +1256,7 @@ map.on("click", async e => {
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
-    <input id="${nid}" value="${def}" class="inp !text-[13px] !py-1"/><div class="flex gap-1"><button onclick="saveMapWp(${lat},${lng},'${nid}')" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="addLL(${lat},${lng},document.getElementById('${nid}').value)" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng},'+document.getElementById('${nid}').value.replace(/,/g,' '))" class="btn btn-sm dto-btn">D→</button></div>
+    <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>
     <a href="${geUrl(lat, lng)}" target="_blank" rel="noopener" class="btn btn-sm w-full text-cyan-200">Google Earth ↗</a></div>`).openOn(map);
   try { const m = await elevAt(lat, lng); const ft = Math.max(0, Math.round(m * 3.28084)); const el = $(pid); if (el) el.textContent = `ELEV ${fmt(ft)} ft (${Math.round(m)} m)`; $("hud-elev").textContent = `${fmt(ft)} ft`; } catch (_) { const el = $(pid); if (el) el.textContent = "ELEV —"; }
 });
@@ -1943,7 +1960,7 @@ $("btn-toggle-drawer").onclick = () => {
 window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if (e.key === "Escape") { if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
