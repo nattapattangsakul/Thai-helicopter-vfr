@@ -740,21 +740,27 @@ function scheduleProfile() { clearTimeout(profTimer); if (state.route.length < 2
 async function loadProfile() {
   const r = state.route; if (r.length < 2) return; const id = ++profReq;
   const legD = []; let tot = 0; for (let i = 0; i < r.length - 1; i++) { const d = distNM(r[i].lat, r[i].lon, r[i + 1].lat, r[i + 1].lon); legD.push(d); tot += d; }
-  const N = 100, samples = [];
+  // sample every ~0.05 NM (≈90 m) along the route on 38 m DEM pixels; Open-Meteo (90 m) as fallback
+  const N = Math.max(100, Math.min(2500, Math.ceil(tot / .05))), samples = [];
   for (let k = 0; k < N; k++) {
     let d = tot * k / (N - 1), i = 0, acc = 0; while (i < legD.length - 1 && acc + legD[i] < d) { acc += legD[i]; i++; }
     const f = legD[i] ? Math.min(1, (d - acc) / legD[i]) : 0;
     samples.push({ d, leg: i, lat: r[i].lat + (r[i + 1].lat - r[i].lat) * f, lon: r[i].lon + (r[i + 1].lon - r[i].lon) * f });
   }
   try {
-    const url = `https://api.open-meteo.com/v1/elevation?latitude=${samples.map(s => s.lat.toFixed(4)).join(",")}&longitude=${samples.map(s => s.lon.toFixed(4)).join(",")}`;
-    const res = await fetch(url); if (!res.ok) throw new Error(res.status); const data = await res.json();
-    if (id !== profReq) return;
-    samples.forEach((s, k) => s.elev = Math.max(0, Math.round((data.elevation[k] || 0) * 3.28084)));
+    let src = "SRTM 30 m";
+    try { const el = await Promise.all(samples.map(s => demElevFt(s.lat, s.lon, 12))); if (id !== profReq) return; samples.forEach((s, k) => s.elev = Math.max(0, Math.round(el[k]))); }
+    catch (_) {
+      src = "Open-Meteo 90 m"; const step = Math.ceil(N / 100), sub = samples.filter((_, k) => k % step === 0);
+      const url = `https://api.open-meteo.com/v1/elevation?latitude=${sub.map(s => s.lat.toFixed(4)).join(",")}&longitude=${sub.map(s => s.lon.toFixed(4)).join(",")}`;
+      const res = await fetch(url); if (!res.ok) throw new Error(res.status); const data = await res.json(); if (id !== profReq) return;
+      samples.forEach((s, k) => s.elev = Math.max(0, Math.round((data.elevation[Math.min(data.elevation.length - 1, Math.floor(k / step))] || 0) * 3.28084)));
+    }
+    state.profileSrc = src;
     const legMax = legD.map((_, i) => Math.max(0, ...samples.filter(s => s.leg === i).map(s => s.elev)));
     r.forEach(w => { if (w.kind === "USR" || w.kind === "CW" || w.kind === "VFR") { const s = samples.reduce((b, x) => Math.abs(x.lat - w.lat) + Math.abs(x.lon - w.lon) < Math.abs(b.lat - w.lat) + Math.abs(b.lon - w.lon) ? x : b); w.elev = s.elev; } });
     state.profile = { samples, legMax, tot };
-    $("profile-status").textContent = "";
+    $("profile-status").textContent = `${state.profileSrc} • ${N} จุด`;
     renderRoute();
   } catch (e) { if (id === profReq) $("profile-status").textContent = "โหลดข้อมูลความสูงไม่ได้ (ออฟไลน์?)"; }
 }
@@ -772,7 +778,8 @@ function drawProfile() {
   g.beginPath(); g.moveTo(x(0), y(0)); P.samples.forEach(s => g.lineTo(x(s.d), y(s.elev))); g.lineTo(x(P.tot), y(0)); g.closePath();
   const grad = g.createLinearGradient(0, pt, 0, H - pb); grad.addColorStop(0, "#b45309"); grad.addColorStop(1, "#1a2e05"); g.fillStyle = grad; g.fill();
   g.strokeStyle = "#fbbf24"; g.lineWidth = 1.2; g.beginPath(); P.samples.forEach((s, i) => i ? g.lineTo(x(s.d), y(s.elev)) : g.moveTo(x(s.d), y(s.elev))); g.stroke(); g.lineWidth = 1;
-  if (alt > 0) { P.samples.forEach(s => { if (s.elev > alt - 500) { g.fillStyle = s.elev >= alt ? "rgba(239,68,68,.85)" : "rgba(245,165,36,.6)"; g.fillRect(x(s.d) - 2, y(s.elev), 4, y(0) - y(s.elev)); } });
+  if (alt > 0) { const bw = Math.max(1, (W - pl - pr) / P.samples.length + .5);
+    P.samples.forEach(s => { if (s.elev > alt - 1000) { g.fillStyle = s.elev > alt - 500 ? "rgba(239,68,68,.85)" : "rgba(250,204,21,.7)"; g.fillRect(x(s.d) - bw / 2, y(s.elev), bw, y(0) - y(s.elev)); } });
     g.strokeStyle = "#38bdf8"; g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(pl, y(alt)); g.lineTo(W - pr, y(alt)); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
     g.fillStyle = "#7dd3fc"; g.textAlign = "left"; g.fillText(`${fmt(alt)} ft`, pl + 4, y(alt) - 4); }
   let acc = 0; g.textAlign = "center"; g.fillStyle = "#fde68a";
@@ -784,17 +791,57 @@ function drawProfile() {
 new ResizeObserver(() => drawProfile()).observe($("profile-canvas"));
 
 // ---- terrain hazard overlay ----
-let terrTimer = null, terrReq = 0;
-function scheduleTerrainOverlay() { clearTimeout(terrTimer); L_terr.clearLayers(); if (state.route.length < 2 || !$("tg-terrain").checked || num(S.alt) <= 0) return; terrTimer = setTimeout(loadTerrainOverlay, 700); }
-async function loadTerrainOverlay() {
-  const id = ++terrReq, la = state.route.map(w => w.lat), lo = state.route.map(w => w.lon), pd = .3;
-  const a0 = Math.min(...la) - pd, a1 = Math.max(...la) + pd, o0 = Math.min(...lo) - pd, o1 = Math.max(...lo) + pd, N = 10, dA = (a1 - a0) / N, dO = (o1 - o0) / N, A = [], O = [];
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { A.push((a0 + (i + .5) * dA).toFixed(4)); O.push((o0 + (j + .5) * dO).toFixed(4)); }
-  try {
-    const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${A.join(",")}&longitude=${O.join(",")}`)).json(); if (id !== terrReq) return;
-    L_terr.clearLayers(); let k = 0;
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const ft = Math.round((d.elevation[k++] || 0) * 3.28084); if (ft > num(S.alt) - 500) L.rectangle([[a0 + i * dA, o0 + j * dO], [a0 + (i + 1) * dA, o0 + (j + 1) * dO]], { pane: "terrainPane", color: ft > num(S.alt) ? "#ef4444" : "#f5a524", weight: .4, fillOpacity: ft > num(S.alt) ? .28 : .14 }).bindPopup(`<div class="text-xs"><b class="text-rose-400">ภูมิประเทศ ${fmt(ft)} ft</b><br/>ความสูงบิน ${fmt(num(S.alt))} ft</div>`).addTo(L_terr); }
-  } catch (_) {}
+// ---- Terrain clearance (AWS Terrain Tiles, "terrarium" PNG = SRTM ~30 m over Thailand) ----
+// Elevation is decoded on the device per pixel: elev_m = R*256 + G + B/256 - 32768. Areas where
+// (planned cruise altitude - terrain) < 500 ft are shaded red, 500–1,000 ft yellow.
+const DEM_URL = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
+const DEM_CACHE = new Map();
+function demTile(z, x, y) {
+  const n = 2 ** z; x = ((x % n) + n) % n; const key = `${z}/${x}/${y}`;
+  if (DEM_CACHE.has(key)) return DEM_CACHE.get(key);
+  const p = new Promise((res, rej) => {
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(65536); for (let i = 0, j = 0; i < d.length; i += 4, j++) e[j] = Math.max(0, d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768); res(e); } catch (err) { rej(err); } };
+    img.onerror = () => rej(new Error("dem"));
+    img.src = DEM_URL(z, x, y);
+  });
+  p.catch(() => DEM_CACHE.delete(key));
+  DEM_CACHE.set(key, p); if (DEM_CACHE.size > 400) DEM_CACHE.delete(DEM_CACHE.keys().next().value);
+  return p;
+}
+async function demElevFt(lat, lon, z = 12) {   // nearest-pixel elevation in feet (≈38 m pixels at z12)
+  const n = 2 ** z, xf = (lon + 180) / 360 * n, r = toRad(lat), yf = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+  const e = await demTile(z, Math.floor(xf), Math.floor(yf));
+  const px = Math.min(255, Math.floor((xf % 1) * 256)), py = Math.min(255, Math.floor((yf % 1) * 256));
+  return e[py * 256 + px] * 3.28084;
+}
+const TerrainLayer = L.GridLayer.extend({
+  createTile(c, done) {
+    const tile = document.createElement("canvas"); tile.width = tile.height = 256;
+    demTile(c.z, c.x, c.y).then(src => {
+      const alt = num(S.alt); if (alt <= 0) return done(null, tile);
+      // at low zoom each pixel averages a large area and smooths peaks away: take the local maximum
+      // (3x3 below zoom 11, 5x5 below zoom 9) so a ridge is never shown greener than it is
+      const rad = c.z < 9 ? 2 : c.z < 11 ? 1 : 0; let e = src;
+      if (rad) { e = new Float32Array(65536); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let m = 0; for (let dy = -rad; dy <= rad; dy++) { const yy = Math.min(255, Math.max(0, y + dy)); for (let dx = -rad; dx <= rad; dx++) { const v = src[yy * 256 + Math.min(255, Math.max(0, x + dx))]; if (v > m) m = v; } } e[y * 256 + x] = m; } }
+      const g = tile.getContext("2d"), img = g.createImageData(256, 256), p = img.data, red = alt - 500, yel = alt - 1000;
+      for (let i = 0; i < 65536; i++) { const ft = e[i] * 3.28084, o = i * 4; if (ft > red) { p[o] = 239; p[o + 1] = 68; p[o + 2] = 68; p[o + 3] = 135; } else if (ft > yel) { p[o] = 250; p[o + 1] = 204; p[o + 2] = 21; p[o + 3] = 105; } }
+      g.putImageData(img, 0, 0); done(null, tile);
+    }).catch(() => done(null, tile));
+    return tile;
+  }
+});
+const terrOpts = () => ({ pane: "terrainPane", maxNativeZoom: 13, minZoom: 5, maxZoom: 19, opacity: 1, attribution: "Terrain: AWS Terrain Tiles (SRTM)" });
+let terrLayer = null, terrRedrawT = null;
+function scheduleTerrainOverlay() {
+  clearTimeout(terrRedrawT);
+  terrRedrawT = setTimeout(() => {
+    const on = $("tg-terrain").checked && num(S.alt) > 0;
+    if (!on) { if (terrLayer) { map.removeLayer(terrLayer); terrLayer = null; } if (FM.terr) { FM.map && FM.map.removeLayer(FM.terr); FM.terr = null; } return; }
+    const altChanged = scheduleTerrainOverlay.alt !== num(S.alt); scheduleTerrainOverlay.alt = num(S.alt);
+    if (!terrLayer) terrLayer = new TerrainLayer(terrOpts()).addTo(map); else if (altChanged) terrLayer.redraw();
+    if (FM.map) { if (!FM.terr) { if (!FM.map.getPane("terrainPane")) FM.map.createPane("terrainPane").style.zIndex = 350; FM.terr = new TerrainLayer(terrOpts()).addTo(FM.map); } else if (altChanged) FM.terr.redraw(); }
+  }, 400);
 }
 
 // =========================================================================
@@ -1344,7 +1391,7 @@ function initFlyMap() {
   FM.map.attributionControl.setPrefix(false);
   FM.map.createPane("fmRoute").style.zIndex = 640; FM.map.createPane("fmOwn").style.zIndex = 700;
   ["notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
-  setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat");
+  setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat"); scheduleTerrainOverlay();
   FM.map.on("dragstart", () => setFollow(false));
   FM.map.on("zoomend moveend", flyRange);
   const fmDeclutter = () => { const z = FM.map.getZoom(), c = FM.map.getContainer().classList; c.toggle("z-lo", z < 10); c.toggle("z-min", z < 8); };

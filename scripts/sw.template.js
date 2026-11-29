@@ -8,7 +8,7 @@ const MAX_TILES = 8000;           // CORS tiles (Esri, CARTO, OSM, OpenTopoMap, 
 const MAX_OPAQUE = 600;           // no-CORS tiles (Google) are counted heavily against quota — keep few
 const PRECACHE = __PRECACHE__;
 
-const TILE_HOSTS = /(^|\.)(mt\d\.google\.com|server\.arcgisonline\.com|basemaps\.cartocdn\.com|tile\.opentopomap\.org|tile\.openstreetmap\.org|gibs\.earthdata\.nasa\.gov)$/;
+const TILE_HOSTS = /(^|\.)(mt\d\.google\.com|server\.arcgisonline\.com|basemaps\.cartocdn\.com|tile\.opentopomap\.org|tile\.openstreetmap\.org|gibs\.earthdata\.nasa\.gov|elevation-tiles-prod\.s3\.amazonaws\.com)$/;
 const DATA_HOSTS = /(^|\.)(api\.open-meteo\.com|aviationweather\.gov|metar\.vatsim\.net|api\.rainviewer\.com)$/;
 const NO_CACHE_HOSTS = /(^|\.)(tilecache\.rainviewer\.com)$/;
 
