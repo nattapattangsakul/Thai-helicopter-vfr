@@ -353,7 +353,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check", lock:"thv5_lock" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -1729,7 +1729,7 @@ window.addEventListener("appinstalled", () => { installEvt = null; renderInstall
 $("btn-install-pwa").onclick = doInstall; $("btn-install-2").onclick = doInstall;
 
 // ---- modal ----
-function openAppModal() { renderInstall(); renderOffline(); renderLockSettings(); $("app-modal").classList.remove("hidden"); lucide.createIcons(); }
+function openAppModal() { renderInstall(); renderOffline(); $("app-modal").classList.remove("hidden"); lucide.createIcons(); }
 function closeAppModal() { $("app-modal").classList.add("hidden"); offlineAbort && offlineAbort.abort(); }
 $("btn-app").onclick = openAppModal;
 $("app-modal").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeAppModal(); });
@@ -1853,7 +1853,7 @@ async function shareOrDownload(name, text, type) {
 const stamp = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Bangkok" }).slice(0, 16).replace(/[-: ]/g, "");
 $("btn-backup").onclick = () => {
   const data = { app: "thai-heli-vfr-efb", version: APP_VERSION, exported: new Date().toISOString(), data: {} };
-  Object.values(K).filter(k => k !== K.lock).forEach(k => { try { const v = localStorage.getItem(k); if (v != null) data.data[k] = JSON.parse(v); } catch (_) {} });
+  Object.values(K).forEach(k => { try { const v = localStorage.getItem(k); if (v != null) data.data[k] = JSON.parse(v); } catch (_) {} });
   try { data.data[K.oaip] = localStorage.getItem(K.oaip) || ""; } catch (_) {}
   shareOrDownload(`heli-vfr-backup-${stamp()}.json`, JSON.stringify(data, null, 1), "application/json");
 };
@@ -1863,7 +1863,7 @@ $("file-restore").onchange = async e => {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== "thai-heli-vfr-efb" || !j.data) throw new Error("ไม่ใช่ไฟล์สำรองของแอปนี้");
     if (!confirm(`กู้คืนข้อมูลจากไฟล์ (${(j.exported || "").slice(0, 10)})? ข้อมูลปัจจุบันจะถูกแทนที่`)) return;
-    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k) || k === K.lock) continue; if (k === K.oaip) localStorage.setItem(k, v); else LS.set(k, v); }
+    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; if (k === K.oaip) localStorage.setItem(k, v); else LS.set(k, v); }
     toast("กู้คืนข้อมูลแล้ว — กำลังโหลดใหม่"); setTimeout(() => location.reload(), 800);
   } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
 };
@@ -1970,133 +1970,8 @@ $("btn-notam-reset").onclick = () => {
   rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); notamSetLabel(); toast("กลับไปใช้ชุด NOTAM ที่มากับแอปแล้ว");
 };
 
-// =========================================================================
-// 19. SIGN-IN / APP LOCK — PIN (PBKDF2-SHA-256) + optional platform biometrics (WebAuthn)
-// The app has no server, so this protects access on the device: the app opens to a sign-in
-// screen and re-locks after being in the background. Never locks while FLY mode is open.
-// =========================================================================
-const LOCK = { cfg: LS.get(K.lock, null), pin: "", fails: 0, until: 0, hiddenAt: 0, mode: "unlock", first: "" };
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
-const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function pinHash(pin, salt) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
-  return b64(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 210000 }, key, 256));
-}
-const isLocked = () => document.documentElement.classList.contains("locked");
-const bioAvailable = async () => { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (_) { return false; } };
-function lockDots() { $("lock-dots").innerHTML = Array.from({ length: Math.max(4, LOCK.pin.length) }, (_, i) => `<span class="${i < LOCK.pin.length ? "on" : ""}"></span>`).join(""); }
-function lockMode(mode) {
-  LOCK.mode = mode; LOCK.pin = ""; lockDots();
-  const setup = mode !== "unlock";
-  $("lock-pad").classList.toggle("hidden", mode === "bio"); $("lock-dots").classList.toggle("hidden", mode === "bio");
-  $("lock-ok").classList.toggle("hidden", mode === "bio"); $("lock-biostep").classList.toggle("hidden", mode !== "bio");
-  $("lock-forgot").classList.toggle("hidden", setup);
-  $("lock-ok").textContent = mode === "setup1" ? "ถัดไป" : mode === "setup2" ? "ยืนยัน PIN" : "เข้าสู่ระบบ";
-  $("lock-bio").style.visibility = mode === "unlock" && LOCK.cfg && LOCK.cfg.cred ? "visible" : "hidden";
-  $("lock-msg").textContent = { setup1: "ตั้ง PIN 4–8 หลัก สำหรับเข้าสู่ระบบ", setup2: "ใส่ PIN อีกครั้งเพื่อยืนยัน", bio: "เปิดใช้สแกนนิ้ว/ใบหน้าเพื่อเข้าสู่ระบบเร็วขึ้นไหม?", unlock: "ใส่ PIN เพื่อเข้าสู่ระบบ" }[mode];
-  lucide.createIcons();
-}
-async function setupStep() {
-  if (LOCK.mode === "setup1") {
-    const p = LOCK.pin;
-    if (!/^\d{4,8}$/.test(p)) { $("lock-msg").textContent = "PIN ต้องเป็นตัวเลข 4–8 หลัก"; return; }
-    if (/^(\d)\1+$/.test(p) || "0123456789".includes(p) || "9876543210".includes(p)) { LOCK.pin = ""; lockDots(); $("lock-msg").textContent = "PIN เดาง่ายเกินไป — ห้ามเลขซ้ำหรือเรียงกัน"; return; }
-    LOCK.first = p; lockMode("setup2"); return;
-  }
-  if (LOCK.mode === "setup2") {
-    if (LOCK.pin !== LOCK.first) { LOCK.first = ""; lockMode("setup1"); $("lock-msg").textContent = "PIN ไม่ตรงกัน — ตั้งใหม่อีกครั้ง"; return; }
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    LOCK.cfg = { salt: b64(salt), hash: await pinHash(LOCK.first, salt), len: LOCK.first.length, auto: 5 }; LOCK.first = "";
-    LS.set(K.lock, LOCK.cfg);
-    if (await bioAvailable()) lockMode("bio"); else { unlock(); toast("ตั้งค่าเข้าสู่ระบบเรียบร้อย ✓"); }
-  }
-}
-$("lock-bio-yes").onclick = async () => { try { LOCK.cfg.cred = await registerBio(); LS.set(K.lock, LOCK.cfg); toast("เปิดใช้สแกนนิ้ว/ใบหน้าแล้ว ✓"); } catch (_) { toast("ตั้งค่าสแกนไม่สำเร็จ — ใช้ PIN แทน"); } unlock(); };
-$("lock-bio-no").onclick = () => { unlock(); toast("ตั้งค่าเข้าสู่ระบบเรียบร้อย ✓"); };
-function showLock() {
-  document.documentElement.classList.add("locked");
-  if (!LOCK.cfg) return lockMode("setup1");
-  lockMode("unlock");
-  if (LOCK.cfg.cred && document.visibilityState === "visible") setTimeout(bioUnlock, 350);
-}
-function unlock() { document.documentElement.classList.remove("locked"); LOCK.pin = ""; LOCK.fails = 0; setTimeout(() => { map.invalidateSize(); FM.map && FM.map.invalidateSize(); }, 50); }
-async function tryPin() {
-  if (LOCK.mode !== "unlock") return setupStep();
-  if (!LOCK.cfg || !LOCK.pin) return;
-  if (Date.now() < LOCK.until) { $("lock-msg").textContent = `ลองใหม่ใน ${Math.ceil((LOCK.until - Date.now()) / 1000)} วินาที`; return; }
-  const ok = await pinHash(LOCK.pin, unb64(LOCK.cfg.salt)) === LOCK.cfg.hash;
-  if (ok) return unlock();
-  LOCK.fails++; LOCK.pin = ""; lockDots();
-  const dots = $("lock-dots"); dots.classList.remove("lk-shake"); void dots.offsetWidth; dots.classList.add("lk-shake"); if (navigator.vibrate) navigator.vibrate(120);
-  if (LOCK.fails >= 5) { LOCK.until = Date.now() + 30e3 * 2 ** Math.min(4, LOCK.fails - 5); $("lock-msg").textContent = `PIN ผิด ${LOCK.fails} ครั้ง — รอ ${Math.round((LOCK.until - Date.now()) / 1000)} วินาที`; }
-  else $("lock-msg").textContent = `PIN ไม่ถูกต้อง (${LOCK.fails}/5)`;
-}
-async function bioUnlock() {
-  if (!LOCK.cfg || !LOCK.cfg.cred || !isLocked()) return;
-  try {
-    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id: unb64(LOCK.cfg.cred) }], userVerification: "required", timeout: 60000 } });
-    unlock();
-  } catch (_) { $("lock-msg").textContent = "ใช้ PIN แทน หรือแตะ 👆 เพื่อสแกนอีกครั้ง"; }
-}
-async function registerBio() {
-  const cred = await navigator.credentials.create({ publicKey: {
-    challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "THAI HELI-VFR EFB" },
-    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "pilot", displayName: "THAI HELI-VFR" },
-    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
-  return b64(cred.rawId);
-}
-$("lock-pad").addEventListener("click", e => {
-  const k = e.target.closest("[data-k]"); if (!k) return; const v = k.dataset.k;
-  if (v === "del") LOCK.pin = LOCK.pin.slice(0, -1); else if (LOCK.pin.length < 8) LOCK.pin += v;
-  lockDots(); if (LOCK.mode === "unlock" && LOCK.cfg && LOCK.pin.length === LOCK.cfg.len) tryPin();
-});
-$("lock-ok").onclick = tryPin; $("lock-bio").onclick = bioUnlock;
-document.addEventListener("keydown", e => {
-  if (!isLocked()) return; e.stopImmediatePropagation();
-  if (/^\d$/.test(e.key) && LOCK.pin.length < 8) { LOCK.pin += e.key; lockDots(); if (LOCK.mode === "unlock" && LOCK.cfg && LOCK.pin.length === LOCK.cfg.len) tryPin(); }
-  else if (e.key === "Backspace") { LOCK.pin = LOCK.pin.slice(0, -1); lockDots(); } else if (e.key === "Enter") tryPin();
-}, true);
-$("lock-forgot").onclick = async () => {
-  if (!confirm("ลืม PIN: ต้องล้างข้อมูลทั้งหมดในแอปบนเครื่องนี้ (เส้นทาง, Waypoint, ค่าเครื่อง, NOTAM ที่นำเข้า) เพื่อเข้าใช้งานใหม่\n\nถ้ามีไฟล์สำรองข้อมูล (.json) สามารถกู้คืนได้ภายหลัง — ล้างข้อมูลเลยไหม?")) return;
-  try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
-  try { indexedDB.deleteDatabase("ThaiHeliVfrDB"); } catch (_) {}
-  location.reload();
-};
-document.addEventListener("visibilitychange", () => {
-  if (!LOCK.cfg) return;
-  if (document.visibilityState === "hidden") LOCK.hiddenAt = Date.now();
-  else if (LOCK.hiddenAt && !isLocked() && !(state.fly.on && !state.fly.min) && Date.now() - LOCK.hiddenAt > (LOCK.cfg.auto || 5) * 60e3) showLock();
-});
-// ---- settings card ----
-async function renderLockSettings() {
-  const on = !!LOCK.cfg;
-  $("lock-state").className = `pill ${on ? "pill-go" : "pill-warn"}`; $("lock-state").textContent = on ? "เปิดใช้งาน" : "ยังไม่ตั้งค่า";
-  $("lk-cur-wrap").classList.toggle("hidden", !on); $("btn-lock-now").classList.toggle("hidden", !on);
-  $("btn-lock-save").textContent = on ? "เปลี่ยน PIN / บันทึกการตั้งค่า" : "ตั้ง PIN และเปิดการล็อก";
-  $("lk-auto").value = String(on ? LOCK.cfg.auto || 5 : 5); $("lk-bio").checked = on && !!LOCK.cfg.cred;
-  $("lk-bio").disabled = !(await bioAvailable()); if ($("lk-bio").disabled) $("lk-bio").parentElement.title = "อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับ";
-}
-$("btn-lock-save").onclick = async () => {
-  const n1 = $("lk-new").value.trim(), n2 = $("lk-new2").value.trim(), cur = $("lk-cur").value.trim();
-  if (LOCK.cfg && await pinHash(cur, unb64(LOCK.cfg.salt)) !== LOCK.cfg.hash) return toast("PIN ปัจจุบันไม่ถูกต้อง");
-  let cfg = LOCK.cfg ? { ...LOCK.cfg } : null;
-  if (n1 || !cfg) {
-    if (!/^\d{4,8}$/.test(n1)) return toast("PIN ต้องเป็นตัวเลข 4–8 หลัก");
-    if (n1 !== n2) return toast("PIN ยืนยันไม่ตรงกัน");
-    if (/^(\d)\1+$/.test(n1) || "0123456789".includes(n1) || "9876543210".includes(n1)) return toast("PIN เดาง่ายเกินไป — ใช้ตัวเลขที่ไม่เรียงหรือซ้ำกัน");
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    cfg = { ...(cfg || {}), salt: b64(salt), hash: await pinHash(n1, salt), len: n1.length };
-  }
-  cfg.auto = +$("lk-auto").value;
-  if ($("lk-bio").checked && !cfg.cred) { try { cfg.cred = await registerBio(); } catch (err) { $("lk-bio").checked = false; toast("ตั้งค่าสแกนนิ้ว/ใบหน้าไม่สำเร็จ — ใช้ PIN อย่างเดียว"); } }
-  if (!$("lk-bio").checked) delete cfg.cred;
-  LOCK.cfg = cfg; LS.set(K.lock, cfg); ["lk-new", "lk-new2", "lk-cur"].forEach(id => $(id).value = "");
-  renderLockSettings(); toast("บันทึกการเข้าสู่ระบบแล้ว ✓ ครั้งต่อไปที่เปิดแอปจะต้องใส่ PIN");
-};
-$("btn-lock-now").onclick = () => { closeAppModal(); showLock(); };
-if (!window.crypto || !crypto.subtle) { $("btn-lock-save").disabled = true; $("lock-setup").insertAdjacentHTML("afterbegin", `<p class="text-[12px] text-amber-300">ต้องเปิดแอปผ่าน https จึงจะใช้การล็อกได้</p>`); }
-if (window.crypto && crypto.subtle) showLock(); else document.documentElement.classList.remove("locked");
+// sign-in / app lock removed for now (to be added once the app is complete); clear any PIN set earlier
+try { localStorage.removeItem("thv5_lock"); } catch (_) {} idbSet("thv5_lock", null);
 
 // ---- automatic Series J update: data/notam-j.json is produced by the "Update NOTAM" GitHub Action ----
 async function updateNotamsFromServer(manual) {
