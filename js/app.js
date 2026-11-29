@@ -1849,21 +1849,36 @@ $("btn-scan-obst").onclick = scanRouteObstacles;
 // 16. UI SHELL: TABS, BOTTOM SHEET, CLOCKS & BOOT
 // =========================================================================
 let sheetState = "half";
-const sheetPx = s => s === "peek" ? 162 : s === "half" ? Math.round(window.innerHeight * .5) : window.innerHeight - 70;
+const sheetPx = s => s === "peek" ? 178 : s === "half" ? Math.round(window.innerHeight * .5) : window.innerHeight - 70;
 function setSheet(s) {
   sheetState = s; document.documentElement.style.setProperty("--sheet-h", isLg() ? "0px" : sheetPx(s) + "px");
   $("side-drawer").dataset.state = s; setTimeout(() => { map.invalidateSize(); drawProfile(); }, 320);
 }
 (() => {
-  const h = $("sheet-handle"), dr = $("side-drawer"); let y0 = null, h0 = 0, moved = false;
-  h.addEventListener("pointerdown", e => { if (isLg()) return; y0 = e.clientY; h0 = dr.getBoundingClientRect().height; moved = false; dr.classList.add("dragging"); h.setPointerCapture(e.pointerId); });
-  h.addEventListener("pointermove", e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 4) moved = true; const nh = Math.max(120, Math.min(window.innerHeight - 56, h0 - dy)); document.documentElement.style.setProperty("--sheet-h", nh + "px"); });
-  h.addEventListener("pointerup", () => {
-    if (y0 == null) return; dr.classList.remove("dragging"); y0 = null;
-    if (!moved) { setSheet(sheetState === "peek" ? "half" : sheetState === "half" ? "full" : "peek"); return; }
-    const cur = dr.getBoundingClientRect().height; const best = ["peek", "half", "full"].reduce((a, b) => Math.abs(sheetPx(b) - cur) < Math.abs(sheetPx(a) - cur) ? b : a);
+  // Drag from the handle or the flight-summary strip; tap the handle to step peek → half → full → peek.
+  // Release picks the nearest stop, or the next stop in the swipe direction for a quick flick.
+  const h = $("sheet-handle"), sum = $("sheet-sum"), dr = $("side-drawer"), ORDER = ["peek", "half", "full"];
+  let y0 = null, h0 = 0, moved = false, src = null, trail = [], t0 = 0, lastY = 0;
+  const start = (e, el) => { if (isLg() || (el === sum && e.target.closest("button,a,input,select"))) return; y0 = e.clientY; h0 = dr.getBoundingClientRect().height; moved = false; src = el; trail = [[e.clientY, e.timeStamp]]; t0 = performance.now(); lastY = e.clientY; try { el.setPointerCapture(e.pointerId); } catch (_) {} };
+  const move = e => {
+    if (y0 == null) return; const dy = e.clientY - y0;
+    if (!moved && Math.abs(dy) < 6) return;
+    if (!moved) { moved = true; dr.classList.add("dragging"); }
+    trail.push([e.clientY, e.timeStamp]); if (trail.length > 6) trail.shift(); lastY = e.clientY;
+    document.documentElement.style.setProperty("--sheet-h", Math.max(110, Math.min(window.innerHeight - 56, h0 - dy)) + "px");
+  };
+  const end = () => {
+    if (y0 == null) return; const el = src, total = lastY - y0, dur = performance.now() - t0; y0 = null; src = null; dr.classList.remove("dragging");
+    if (!moved) { if (el === h) setSheet(sheetState === "peek" ? "half" : sheetState === "half" ? "full" : "peek"); else if (sheetState === "peek") setSheet("half"); return; }
+    const [a, b] = [trail[0], trail[trail.length - 1]], v = b && a && b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;   // px/ms, + = downward
+    const cur = dr.getBoundingClientRect().height;
+    let best = ORDER.reduce((x, y) => Math.abs(sheetPx(y) - cur) < Math.abs(sheetPx(x) - cur) ? y : x);
+    const flick = Math.abs(v) > .45 ? v : (Math.abs(total) > 40 && dur < 300 ? total : 0);
+    if (flick) { const v = flick; const above = ORDER.filter(k => sheetPx(k) > cur + 4), below = ORDER.filter(k => sheetPx(k) < cur - 4); best = v < 0 ? (above[0] || "full") : (below[below.length - 1] || "peek"); }
     setSheet(best);
-  });
+  };
+  [h, sum].forEach(el => { el.addEventListener("pointerdown", e => start(e, el)); el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); });
+  h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSheet(sheetState === "peek" ? "half" : sheetState === "half" ? "full" : "peek"); } });
 })();
 function switchTab(t) {
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === t));

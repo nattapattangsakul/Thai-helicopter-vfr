@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="dd14ee18db">
+<html lang="th" data-build="43bb5d71d9">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.48660aa467.css" />
+<link rel="stylesheet" href="./assets/app.c26e0c83de.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -153,9 +153,9 @@
 
   <!-- ================= SIDE PANEL / BOTTOM SHEET ================= -->
   <aside id="side-drawer" class="glass flex flex-col">
-    <div id="sheet-handle" class="pt-2 pb-1 flex justify-center cursor-grab touch-none"><span class="w-10 h-1.5 rounded-full bg-slate-500/60"></span></div>
+    <div id="sheet-handle" role="button" tabindex="0" aria-label="ลากหรือแตะเพื่อยืด/ย่อแผง"><span class="grip"></span><i id="sheet-chev" data-lucide="chevron-up" class="w-4 h-4"></i></div>
     <!-- flight summary -->
-    <div class="px-3 pt-1 lg:pt-3">
+    <div id="sheet-sum" class="px-3 pt-0.5 lg:pt-3">
       <div class="rounded-2xl p-2.5 flex items-center gap-2" style="background:linear-gradient(135deg,rgba(245,165,36,.12),rgba(56,189,248,.06));border:1px solid rgba(245,165,36,.25)">
         <div class="grid grid-cols-4 gap-1 flex-1 sum text-center">
           <div><span>ระยะ</span><b id="sum-dist">0</b></div>
@@ -166,7 +166,7 @@
         <button id="sum-go" class="pill pill-info !text-[11px] !px-2 !py-1.5 shrink-0" title="ดูบรีฟฟิ่ง">—</button>
       </div>
     </div>
-    <nav class="flex gap-1 overflow-x-auto no-scrollbar px-3 pt-2 pb-2" id="tabs">
+    <nav class="flex flex-none gap-1 overflow-x-auto no-scrollbar px-3 pt-2 pb-2" id="tabs">
       <button data-tab="plan" class="tab-btn active"><i data-lucide="route" class="w-[18px] h-[18px]"></i>แผนบิน</button>
       <button data-tab="fuel" class="tab-btn" title="น้ำมัน / น้ำหนัก"><i data-lucide="fuel" class="w-[18px] h-[18px]"></i>น้ำมัน</button>
       <button data-tab="brief" class="tab-btn"><i data-lucide="clipboard-check" class="w-[18px] h-[18px]"></i><span class="flex items-center gap-1">บรีฟ <span id="brief-badge" class="pill pill-info !text-[8.5px] !px-1">—</span></span></button>
@@ -763,6 +763,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.e60604a287.js"></script>
+<script src="./assets/app.eba501579b.js"></script>
 </body>
 </html>

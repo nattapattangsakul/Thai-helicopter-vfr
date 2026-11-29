@@ -95,6 +95,13 @@
   /* layout: side panel = bottom sheet on phones, floating glass column on desktop */
   #side-drawer { position:fixed; left:0; right:0; bottom:0; height:var(--sheet-h); z-index:1000; border-radius:22px 22px 0 0; border-bottom:0; transition:height .3s cubic-bezier(.2,.8,.2,1), transform .3s; padding-bottom:env(safe-area-inset-bottom); }
   #side-drawer.dragging { transition:none; }
+  /* bottom-sheet grab area: big touch target (whole strip), visible grip, direction hint */
+  #sheet-handle { height:32px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:none; -webkit-tap-highlight-color:transparent; color:#64748b; }
+  #sheet-handle .grip { width:56px; height:6px; border-radius:6px; background:rgba(148,163,184,.65); transition:background .15s, width .15s; }
+  #sheet-handle:active .grip, #side-drawer.dragging #sheet-handle .grip { background:#fbbf24; width:72px; }
+  #sheet-handle svg { height:12px; transition:transform .25s; }
+  #side-drawer[data-state="full"] #sheet-handle svg { transform:rotate(180deg); }
+  @media (max-width:1023px) { #sheet-sum { touch-action:none; } }
   .ui-right { right:12px; }
   #hud { bottom:calc(var(--sheet-h) + 10px); }
   /* keep every rail button reachable above the bottom sheet (scrolls when space is short) */
