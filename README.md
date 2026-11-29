@@ -7,7 +7,8 @@ Electronic Flight Bag สำหรับวางแผนและบิน VFR
 - **น้ำมัน/น้ำหนัก** — Fuel plan ตาม ICAO Annex 6 Pt III, Weight vs MTOW, preset เฮลิคอปเตอร์
 - **บรีฟ Go/No-Go** — เชื้อเพลิง, น้ำหนัก, ภูมิประเทศ, อากาศ, NOTAM ตามเส้นทาง, แสงกลางวัน, สแกนสิ่งกีดขวาง OSM, Checklist
 - **ข้อมูลสด** — METAR/TAF (NOAA), ลมพยากรณ์ (Open-Meteo), เรดาร์ฝน (RainViewer), ภาพดาวเทียม (NASA GIBS), openAIP
-- **โหมดบิน** — GPS: ระยะ/BRG/ETE/GS/XTE/น้ำมันคงเหลือ, หรี่จอกลางคืน, กันจอดับ
+- **โหมดบิน** — moving map, HSI / RMI, Direct-To (D→), GPS: ระยะ/BRG/ETE/GS/XTE/น้ำมันคงเหลือ, หรี่จอกลางคืน, กันจอดับ
+- **SAR** — Datum/LKP, รูปแบบค้นหา IAMSAR (Expanding Square / Sector / Parallel Track), เวลาค้นหาได้ ณ พื้นที่, BINGO, MARK พร้อมข้อความรายงาน
 - **แอป** — ติดตั้งได้, ทำงานออฟไลน์, ดาวน์โหลดแผนที่ตามเส้นทาง, สำรอง/กู้คืนข้อมูล, ส่งออก/นำเข้า GPX, แจ้งเวอร์ชันใหม่, shortcut บนไอคอนแอป
 
 ## NOTAM อัตโนมัติ

@@ -353,7 +353,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", oaip:"thv3_oaip_key", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -1112,6 +1112,7 @@ map.on("moveend", () => { const c = map.getCenter(); $("btn-google-earth").href 
 async function elevAt(lat, lon) { const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`)).json(); return d.elevation[0]; }
 map.on("click", async e => {
   const { lat, lng } = e.latlng;
+  if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
@@ -1203,7 +1204,7 @@ function initFlyMap() {
   FM.map = L.map("fly-map", { zoomControl: false, attributionControl: true, worldCopyJump: true, zoomSnap: .5, inertia: true }).setView([13.75, 100.5], 10);
   FM.map.attributionControl.setPrefix(false);
   FM.map.createPane("fmRoute").style.zIndex = 640; FM.map.createPane("fmOwn").style.zIndex = 700;
-  ["notam", "ap", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
+  ["notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
   setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat");
   FM.map.on("dragstart", () => setFollow(false));
   FM.map.on("zoomend moveend", flyRange);
@@ -1229,7 +1230,7 @@ function drawFlyStatic() {
   state.notams.forEach(n => { const v = notamValidity(n); if (v && (v.from > new Date(now.getTime() + 6 * 3600e3))) return; const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info;
     const o = { color: st.s, weight: 1.4, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op, interactive: false };
     if (g.type === "poly") L.polygon(g.pts, o).addTo(FM.layers.notam); else if (g.type === "line") g.pts.forEach(p => L.circle(p, { ...o, radius: g.r * 1852 }).addTo(FM.layers.notam)); else L.circle(g.center, { ...o, radius: Math.max(.05, g.r) * 1852 }).addTo(FM.layers.notam); });
-  FM.lastRouteKey = routeKey() + "|" + t + "|" + (dto ? dto.id + dto.at : "");
+  FM.lastRouteKey = routeKey() + "|" + t + "|" + (dto ? dto.id + dto.at : ""); renderSarMap();
 }
 function drawFlyDynamic() {
   if (!FM.map) return; const g = state.gps, tgt = navLeg().to;
@@ -1293,6 +1294,7 @@ function updateFly() {
   set("t-fuel", fob ? fmt(fuelRem) : "--"); set("t-fuel-s", burn > 0 ? `lbs • endurance ${hhmm(Math.max(0, fuelRem) / burn)} • reserve ${fmt(resLb)}` : "lbs");
   $("t-fuel").style.color = burn > 0 && fuelRem < resLb + burn / 6 ? "#ef4444" : ""; $("t-fuel-bar").style.width = num(S.cap) > 0 ? Math.max(0, Math.min(100, fuelRem / num(S.cap) * 100)) + "%" : "0";
   $("t-fuel-bar").style.background = burn > 0 && fuelRem < resLb + burn / 6 ? "#ef4444" : "#38bdf8";
+  updateBingo(g, fuelRem);
   set("t-wpname", tgt ? (nav.dto ? "D→ " : "") + tgt.id : ""); set("t-destname", dest ? dest.id : "");
   set("t-mh", leg ? pad3(leg.mh) + "°" : "--"); set("t-mh-s", leg ? `TC ${pad3(leg.tc)}° • WCA ${leg.wca >= 0 ? "+" : ""}${leg.wca.toFixed(0)}°` : "--");
   set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--"); set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
@@ -1830,9 +1832,9 @@ $("btn-toggle-drawer").onclick = () => {
   else setSheet(sheetState === "peek" ? "half" : "peek");
 };
 window.addEventListener("resize", () => setSheet(sheetState));
-const TAB_ORDER = ["plan", "fuel", "brief", "airports", "notams", "weather", "tools"];
+const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); return; }
+  if (e.key === "Escape") { if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
@@ -1841,7 +1843,7 @@ document.addEventListener("keydown", e => {
   else if (k === "f") state.fly.on ? closeFly() : openFly();
   else if (k === "a") setAddMode(!state.addWpMode);
   else if (k === "d") openDtoSheet();
-  else if (/^[1-7]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
+  else if (/^[1-8]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
 });
 function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }) + " ICT"; $("clock-utc").textContent = utc(n); }
 
@@ -2123,6 +2125,141 @@ $("btn-notam-reset").onclick = () => {
 // sign-in / app lock removed for now (to be added once the app is complete); clear any PIN set earlier
 try { localStorage.removeItem("thv5_lock"); } catch (_) {} idbSet("thv5_lock", null);
 
+// =========================================================================
+// 20. SAR — datum, IAMSAR search patterns (SS / VS / PS), on-scene endurance, BINGO, MARK
+// =========================================================================
+const SAR = Object.assign({ datum: null, lkp: "", type: "SS", s: .5, r: 2, n: 12, l: 6, w: 4, dir: 0, turn: "R", v: 60, h: 500, base: "", marks: [] }, LS.get(K.sar, {}));
+const L_sar = L.layerGroup().addTo(map);
+const saveSar = () => LS.set(K.sar, SAR);
+const SAR_HELP = {
+  SS: "Expanding Square — เริ่มที่ Datum บินขาสั้นแล้วขยายเป็นสี่เหลี่ยมออกไป (S, S, 2S, 2S, 3S…) เหมาะเมื่อทราบตำแหน่งค่อนข้างแน่นอนและพื้นที่เล็ก",
+  VS: "Sector Search — บินผ่าน Datum ทุกขา 3 สามเหลี่ยม (9 ขา ยาวขาละ R เลี้ยว 120°) ครอบคลุมใกล้ Datum หนาแน่นที่สุด เหมาะกับคนตกน้ำ/เป้าหมายเล็ก",
+  PS: "Parallel Track — กวาดพื้นที่สี่เหลี่ยมเป็นแนวขนาน (กว้าง × ยาว, ระยะห่าง S) โดยมี Datum เป็นศูนย์กลาง เหมาะกับพื้นที่ใหญ่ที่ตำแหน่งไม่แน่นอน"
+};
+const SAR_PARAMS = { SS: "SNDTVH", VS: "RDTVH", PS: "SLWDTVH" };
+function offsetLL(p, eNm, nNm) { return { lat: p.lat + nNm / 60, lon: p.lon + eNm / (60 * Math.cos(toRad(p.lat))) }; }
+function moveLL(p, brgDeg, dNm) { const a = toRad(brgDeg); return offsetLL(p, dNm * Math.sin(a), dNm * Math.cos(a)); }
+function sarPattern() {
+  const d = SAR.datum; if (!d) return [];
+  const sgn = SAR.turn === "L" ? -1 : 1, dir = num(SAR.dir), pts = [{ ...d }];
+  if (SAR.type === "SS") {
+    const S = Math.max(.05, num(SAR.s)), n = Math.max(2, Math.min(60, Math.round(num(SAR.n)))); let p = d, h = dir;
+    for (let i = 0; i < n; i++) { p = moveLL(p, h, S * (Math.floor(i / 2) + 1)); pts.push(p); h += 90 * sgn; }
+  } else if (SAR.type === "VS") {
+    const R = Math.max(.1, num(SAR.r)), hs = [0, 120, 240, 240, 0, 120, 120, 240, 0].map(x => dir + x * sgn); let p = d;
+    hs.forEach(h => { p = moveLL(p, h, R); pts.push(p); });
+  } else {
+    const S = Math.max(.05, num(SAR.s)), L2 = Math.max(.5, num(SAR.l)) / 2, W = Math.max(S, num(SAR.w)), n = Math.max(1, Math.ceil(W / S));
+    pts.length = 0;
+    for (let i = 0; i < n; i++) {
+      const x = (-W / 2 + S / 2 + i * S) * sgn, a = toRad(dir), ax = { e: Math.cos(a), n: -Math.sin(a) }, al = { e: Math.sin(a), n: Math.cos(a) };
+      const ends = i % 2 ? [L2, -L2] : [-L2, L2];
+      ends.forEach(y => pts.push(offsetLL(d, x * ax.e + y * al.e, x * ax.n + y * al.n)));
+    }
+  }
+  return pts;
+}
+function sarBaseAp() { return AIRPORTS.find(a => a.icao === SAR.base) || (SAR.datum ? AIRPORTS.map(a => ({ a, d: distNM(SAR.datum.lat, SAR.datum.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d)[0].a : null); }
+function sarStats(pts) {
+  let len = 0; for (let i = 1; i < pts.length; i++) len += distNM(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+  const v = Math.max(1, num(SAR.v)), burn = num(S.burn), h = len / v;
+  const area = SAR.type === "PS" ? num(SAR.l) * num(SAR.w) : SAR.type === "SS" ? Math.pow(num(SAR.s) * (Math.floor(num(SAR.n) / 2) + 1), 2) : Math.PI * num(SAR.r) ** 2;
+  return { len, h, fuel: burn * h, area };
+}
+function renderSarMap() {
+  L_sar.clearLayers(); if (FM.layers.sar) FM.layers.sar.clearLayers();
+  const d = SAR.datum; if (!d) return;
+  const pts = sarPattern(), ll = pts.map(p => [p.lat, p.lon]);
+  const add = l => { l.addTo(L_sar); };
+  const datumIcon = L.divIcon({ className: "", html: `<div style="width:30px;height:30px;transform:translate(-15px,-15px)"><svg viewBox="0 0 30 30" width="30" height="30"><circle cx="15" cy="15" r="10" fill="none" stroke="#ef4444" stroke-width="2.5"/><path d="M15 0v9M15 21v9M0 15h9M21 15h9" stroke="#ef4444" stroke-width="2.5"/><circle cx="15" cy="15" r="2.5" fill="#ef4444"/></svg></div><span class="lbl-tag" style="position:absolute;left:14px;top:-22px;color:#fecaca;border:1px solid #ef4444">DATUM</span>`, iconSize: [0, 0] });
+  add(L.marker([d.lat, d.lon], { icon: datumIcon, zIndexOffset: 800 }).bindPopup(`<div class="text-xs"><b class="text-rose-300">SAR DATUM</b><div class="mono text-cyan-300">${fmtLL(d.lat, d.lon)}</div>${SAR.lkp ? `<div class="mono">LKP ${esc(SAR.lkp.replace("T", " "))} ICT</div>` : ""}<button onclick="dtoKey('LL:${d.lat},${d.lon},DATUM')" class="btn btn-sm dto-btn w-full mt-1">D→ DATUM</button></div>`));
+  if (SAR.type === "PS") { const a = num(SAR.dir), L2 = num(SAR.l) / 2, W2 = num(SAR.w) / 2, c = [[-W2, -L2], [W2, -L2], [W2, L2], [-W2, L2]].map(([x, y]) => { const r = toRad(a); const p = offsetLL(d, x * Math.cos(r) + y * Math.sin(r), -x * Math.sin(r) + y * Math.cos(r)); return [p.lat, p.lon]; }); add(L.polygon(c, { color: "#fb923c", weight: 1.5, dashArray: "6,5", fillOpacity: .06, interactive: false })); }
+  if (SAR.type === "VS") add(L.circle([d.lat, d.lon], { radius: num(SAR.r) * 1852, color: "#fb923c", weight: 1, dashArray: "4,5", fillOpacity: .04, interactive: false }));
+  if (ll.length > 1) add(L.polyline(ll, { color: "#fb923c", weight: 3, opacity: .95, interactive: false }));
+  if (pts[0]) add(L.marker(ll[0], { icon: L.divIcon({ className: "", html: `<span class="lbl-tag" style="color:#fed7aa;border:1px solid #fb923c;transform:translate(8px,-8px);display:inline-block">CSP</span>`, iconSize: [0, 0] }) }));
+  SAR.marks.forEach((m, i) => add(L.marker([m.lat, m.lon], { zIndexOffset: 850, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-11px,-26px);display:flex;align-items:flex-end;gap:2px"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M11 25C11 25 2 15 2 9a9 9 0 0118 0c0 6-9 16-9 16z" fill="#dc2626" stroke="#fff" stroke-width="2"/><text x="11" y="12" text-anchor="middle" fill="#fff" font-size="9" font-weight="700" font-family="IBM Plex Mono">${i + 1}</text></svg><span class="lbl-tag" style="color:#fecaca;border:1px solid #dc2626">${esc(m.id)}</span></div>`, iconSize: [0, 0] }) }).bindPopup(`<div class="text-xs"><b class="text-rose-300">${esc(m.id)}</b><div class="mono text-cyan-300">${fmtLL(m.lat, m.lon)}</div><div class="mono">${esc(m.utc)}</div><button onclick="dtoKey('LL:${m.lat},${m.lon},${esc(m.id)}')" class="btn btn-sm dto-btn w-full mt-1">D→ ${esc(m.id)}</button></div>`)));
+  if (FM.map && FM.layers.sar) L_sar.eachLayer(l => { try { const c = l instanceof L.Marker ? L.marker(l.getLatLng(), { icon: l.options.icon, interactive: false }) : l instanceof L.Circle ? L.circle(l.getLatLng(), { ...l.options }) : l instanceof L.Polygon ? L.polygon(l.getLatLngs(), { ...l.options }) : L.polyline(l.getLatLngs(), { ...l.options }); c.addTo(FM.layers.sar); } catch (_) {} });
+}
+function renderSar() {
+  const d = SAR.datum;
+  document.querySelectorAll("[data-sar]").forEach(b => b.classList.toggle("on", b.dataset.sar === SAR.type));
+  $("sar-help").textContent = SAR_HELP[SAR.type];
+  document.querySelectorAll("#sar-params [data-p]").forEach(el => el.style.display = SAR_PARAMS[SAR.type].includes(el.dataset.p) ? "" : "none");
+  if (d && !$("sar-datum").matches(":focus")) $("sar-datum").value = `${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}`;
+  const base = sarBaseAp(); if (base && !SAR.base) $("sar-base").value = base.icao;
+  if (!d) { $("sar-datum-info").textContent = "ยังไม่ได้ตั้ง Datum"; $("sar-sum").innerHTML = ""; $("sar-endur").innerHTML = `<p class="text-[12px] text-slate-400">ตั้ง Datum ก่อน</p>`; $("sar-route").disabled = $("sar-fly").disabled = true; renderSarMap(); renderMarks(); return; }
+  $("sar-route").disabled = $("sar-fly").disabled = false;
+  const ageH = SAR.lkp ? (Date.now() - new Date(SAR.lkp + ":00+07:00")) / 3600e3 : null;
+  $("sar-datum-info").innerHTML = `${fmtLL(d.lat, d.lon)} • ${vorFixStr(d.lat, d.lon)}${base ? ` • จาก ${base.icao} ${pad3(toMag(brgT(base.lat, base.lon, d.lat, d.lon)))}°M ${distNM(base.lat, base.lon, d.lat, d.lon).toFixed(1)} NM` : ""}${ageH != null && isFinite(ageH) ? ` • LKP ผ่านมา ${hhmm(Math.max(0, ageH))}` : ""}`;
+  const pts = sarPattern(), st = sarStats(pts);
+  $("sar-sum").innerHTML = `<div class="stat"><span>ระยะค้นหา</span><b>${st.len.toFixed(1)}</b></div><div class="stat"><span>เวลา @${num(SAR.v)}kt</span><b class="!text-emerald-300">${hhmm(st.h)}</b></div><div class="stat"><span>น้ำมัน</span><b class="!text-sky-300">${num(S.burn) ? fmt(st.fuel) : "--"}</b></div><div class="stat"><span>พื้นที่ NM²</span><b>${st.area.toFixed(1)}</b></div>`;
+  // on-scene endurance
+  const burn = num(S.burn), fob = num(S.fob), tas = num(S.tas), res = burn * num(S.res) / 60;
+  if (base && burn > 0 && fob > 0 && tas > 0) {
+    const dist = distNM(base.lat, base.lon, d.lat, d.lon), transit = dist / tas, need = num(S.taxi) + 2 * transit * burn + res, onScene = (fob - need) / burn;
+    $("sar-endur").innerHTML = `<div class="grid grid-cols-3 gap-1.5"><div class="stat"><span>${esc(base.icao)} ↔ Datum</span><b>${dist.toFixed(0)} NM</b></div><div class="stat"><span>บินไป-กลับ</span><b>${hhmm(2 * transit)}</b></div><div class="stat"><span>ค้นหาได้ ณ พื้นที่</span><b class="${onScene < st.h ? "!text-rose-300" : "!text-emerald-300"}">${onScene > 0 ? hhmm(onScene) : "0:00"}</b></div></div>
+      <p class="mt-2 text-[12px] ${onScene < st.h ? "text-rose-300" : "text-slate-300"}">${onScene <= 0 ? "เชื้อเพลิงไม่พอไป-กลับพร้อม reserve" : onScene < st.h ? `ไม่พอทำรูปแบบนี้ครบ (ต้องใช้ ${hhmm(st.h)}) — ลดขนาดพื้นที่หรือวางแผนเติมน้ำมัน` : `ทำรูปแบบนี้ได้ครบ และเหลือเวลาค้นหาเพิ่ม ${hhmm(onScene - st.h)}`} • คำนวณจาก FOB ${fmt(fob)} lb, ${fmt(burn)} lb/hr, TAS ${tas} kt, reserve ${num(S.res)} นาที (ไม่รวมผลของลม)</p>`;
+  } else $("sar-endur").innerHTML = `<p class="text-[12px] text-amber-300">ใส่ TAS / อัตราสิ้นเปลือง (แท็บแผนบิน) และ FOB (แท็บน้ำมัน) เพื่อคำนวณ</p>`;
+  renderSarMap(); renderMarks();
+}
+function renderMarks() {
+  $("sar-marks").innerHTML = SAR.marks.length ? SAR.marks.map((m, i) => `<div class="rounded-xl p-2 flex items-center gap-2" style="background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.35)"><span class="w-6 h-6 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">${i + 1}</span><div class="min-w-0 flex-1"><div class="mono text-[12.5px] text-white">${esc(m.id)} <span class="text-slate-400">${esc(m.utc)}</span></div><div class="mono text-[11px] text-cyan-300">${fmtLL(m.lat, m.lon)}</div><div class="mono text-[10.5px] text-slate-400">${vorFixStr(m.lat, m.lon)}</div></div><div class="flex flex-col gap-1"><button class="btn btn-sm dto-btn !min-h-[28px]" data-mdto="${i}">D→</button><button class="btn btn-sm !min-h-[28px]" data-mcopy="${i}" title="คัดลอกข้อความรายงาน"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button></div><button class="btn btn-sm btn-red !px-2" data-mdel="${i}" aria-label="ลบ"><i data-lucide="x" class="w-3.5 h-3.5"></i></button></div>`).join("") : `<p class="text-[12px] text-slate-500">กด MARK (หรือปุ่ม MK บนแผนที่โหมดบิน) เมื่อพบเป้าหมาย เพื่อบันทึกตำแหน่งและเวลา</p>`;
+  lucide.createIcons();
+}
+function sarMark() {
+  const g = state.gps; if (!g) return toast("ยังไม่มีสัญญาณ GPS — MARK ไม่ได้");
+  const now = new Date(), id = `MK${SAR.marks.length + 1}`;
+  SAR.marks.push({ id, lat: g.lat, lon: g.lon, alt: g.alt, t: now.getTime(), utc: utc(now) + " / " + ict(now) + " ICT" }); saveSar(); renderSar();
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  toast(`MARK ${id} • ${fmtLL(g.lat, g.lon)} • ${utc(now)}`);
+}
+function sarReport(m) { return `${m.id} ${fmtLL(m.lat, m.lon)} (${vorFixStr(m.lat, m.lon)}) TIME ${m.utc}`; }
+function setDatum(p, how) { SAR.datum = { lat: p.lat, lon: p.lon }; if (!SAR.lkp) SAR.lkp = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16); $("sar-lkp").value = SAR.lkp; if (!SAR.base) SAR.base = ""; saveSar(); renderSar(); map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 11)); toast(`ตั้ง Datum จาก${how}`); }
+function sarToRoute() {
+  const pts = sarPattern(), base = sarBaseAp(); if (!pts.length) return false;
+  const tag = { SS: "SS", VS: "VS", PS: "PS" }[SAR.type];
+  const r = pts.map((p, i) => ({ id: i === 0 ? "SAR-CSP" : `${tag}${String(i).padStart(2, "0")}`, name: i === 0 ? "Commence Search Point" : `SAR ${tag} leg ${i}`, lat: p.lat, lon: p.lon, elev: 0, kind: "SAR" }));
+  if (base) { const b = resolveKey("AP:" + base.icao); r.unshift(b); r.push({ ...b }); }
+  if (state.route.length && !confirm(`แทนที่เส้นทางปัจจุบันด้วยเส้นทางค้นหา ${r.length} จุด?`)) return false;
+  state.route = r; S.tas = S.tas || 0; afterRouteChange(); fitRoute(); return true;
+}
+// ---- bindings ----
+$("sar-base").innerHTML = `<option value="">ใกล้ Datum ที่สุด (อัตโนมัติ)</option>` + AIRPORTS.map(a => `<option value="${a.icao}">${a.icao} ${esc(a.nameTh)}</option>`).join("");
+$("sar-base").value = SAR.base; $("sar-lkp").value = SAR.lkp || "";
+document.querySelectorAll("[data-sar]").forEach(b => b.onclick = () => { SAR.type = b.dataset.sar; saveSar(); renderSar(); });
+[["sar-s", "s"], ["sar-r", "r"], ["sar-n", "n"], ["sar-l", "l"], ["sar-w", "w"], ["sar-dir", "dir"], ["sar-v", "v"], ["sar-h", "h"]].forEach(([id, k]) => { $(id).value = SAR[k]; $(id).addEventListener("input", e => { SAR[k] = num(e.target.value); saveSar(); renderSar(); }); });
+$("sar-turn").value = SAR.turn; $("sar-turn").onchange = e => { SAR.turn = e.target.value; saveSar(); renderSar(); };
+$("sar-base").onchange = e => { SAR.base = e.target.value; saveSar(); renderSar(); };
+$("sar-lkp").onchange = e => { SAR.lkp = e.target.value; saveSar(); renderSar(); };
+$("sar-datum-set").onclick = () => { const c = parseUserCoords($("sar-datum").value); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); setDatum(c, "พิกัดที่ใส่"); };
+$("sar-datum").addEventListener("keydown", e => { if (e.key === "Enter") $("sar-datum-set").click(); });
+$("sar-from-gps").onclick = () => { if (!state.gps) { startGps(false); return toast("กำลังหาตำแหน่ง GPS — ลองอีกครั้งในไม่กี่วินาที"); } setDatum(state.gps, "ตำแหน่ง GPS"); };
+$("sar-from-center").onclick = () => { const c = map.getCenter(); setDatum({ lat: c.lat, lon: c.lng }, "กลางแผนที่"); };
+$("sar-from-map").onclick = () => { state.sarPick = true; if (!isLg()) setSheet("peek"); toast("แตะแผนที่ตรงตำแหน่ง Datum"); map.getContainer().style.cursor = "crosshair"; };
+$("sar-clear").onclick = () => { if (!confirm("ล้าง Datum, รูปแบบค้นหา และจุด MARK ทั้งหมด?")) return; SAR.datum = null; SAR.lkp = ""; SAR.marks = []; $("sar-datum").value = ""; $("sar-lkp").value = ""; saveSar(); renderSar(); };
+$("sar-route").onclick = () => { if (sarToRoute()) { switchTab("plan"); toast("โหลดเส้นทางค้นหาแล้ว — ตรวจน้ำมันในแท็บน้ำมัน/บรีฟ"); } };
+$("sar-fly").onclick = () => { if (sarToRoute()) { state.fly.target = state.route[0] && state.route[0].kind === "AP" ? 1 : 1; saveFly(); openFly(); toast("เริ่มค้นหา: มุ่งหน้า SAR-CSP"); } };
+$("sar-mark").onclick = sarMark; $("fm-mark").onclick = sarMark;
+$("sar-marks").addEventListener("click", async e => {
+  const t = e.target.closest("[data-mdto],[data-mcopy],[data-mdel]"); if (!t) return;
+  if (t.dataset.mdto != null) { const m = SAR.marks[+t.dataset.mdto]; window.dtoKey(`LL:${m.lat},${m.lon},${m.id}`); }
+  if (t.dataset.mcopy != null) { const txt = sarReport(SAR.marks[+t.dataset.mcopy]); try { await navigator.clipboard.writeText(txt); toast("คัดลอกแล้ว: " + txt); } catch (_) { prompt("คัดลอกข้อความรายงาน", txt); } }
+  if (t.dataset.mdel != null && confirm("ลบจุด MARK นี้?")) { SAR.marks.splice(+t.dataset.mdel, 1); saveSar(); renderSar(); }
+});
+// live BINGO in FLY mode: time left before you must turn for base (fuel to base + final reserve)
+function updateBingo(g, fuelRem) {
+  const tile = $("t-bingo-tile"), base = SAR.datum ? sarBaseAp() : null, burn = num(S.burn);
+  if (!base || !SAR.datum || burn <= 0 || !num(S.fob)) { tile.style.display = "none"; return; }
+  tile.style.display = ""; $("t-bingo-base").textContent = base.icao;
+  if (!g) { $("t-bingo").textContent = "--"; $("t-bingo-s").textContent = "รอ GPS"; return; }
+  const dist = distNM(g.lat, g.lon, base.lat, base.lon), gs = num(S.tas) || g.gs || 60, need = burn * dist / gs + burn * num(S.res) / 60, left = (fuelRem - need) / burn;
+  $("t-bingo").textContent = left > 0 ? hhmm(left) : "BINGO";
+  $("t-bingo").style.color = left < 1 / 6 ? "#ef4444" : left < .5 ? "#f5a524" : "#22c55e";
+  $("t-bingo-s").textContent = `${base.icao} ${pad3(toMag(brgT(g.lat, g.lon, base.lat, base.lon)))}°M ${dist.toFixed(0)} NM • ใช้ ${fmt(need)} lb รวม reserve`;
+  if (left <= 0 && !updateBingo._warned) { updateBingo._warned = true; toast(`BINGO FUEL — กลับ ${base.icao} ทันที`); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); }
+  if (left > 0) updateBingo._warned = false;
+}
+
 // ---- automatic Series J update: data/notam-j.json is produced by the "Update NOTAM" GitHub Action ----
 async function updateNotamsFromServer(manual) {
   const btn = $("btn-notam-update"); if (manual) { btn.disabled = true; toast("กำลังตรวจ NOTAM ล่าสุด..."); }
@@ -2164,7 +2301,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
