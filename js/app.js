@@ -2380,7 +2380,7 @@ const DIR8 = [["north", "เหนือ"], ["north-east", "ตะวันอ�
 const dir8 = brg => DIR8[Math.round(((brg % 360) + 360) % 360 / 45) % 8];
 const apSpoken = a => a.name.replace(/\b(Intl|International|Airport|Airfield|AFB|RTAFB|Airpark)\b/gi, "").replace(/\s+/g, " ").trim();
 const wpSpoken = w => { if (!w) return ""; const ap = AIRPORTS.find(a => a.icao === w.id); return ap ? apSpoken(ap) : w.kind === "VFR" ? w.name : w.id; };
-const POS = { hist: LS.get(K.posrep, []), timer: null, ref: LS.get("thv7_posref", "auto"), station: LS.get("thv7_posstation", "") };
+const POS = { hist: LS.get(K.posrep, []), timer: null, ref: ["ap", "vor"].includes(LS.get("thv7_posref", "ap")) ? LS.get("thv7_posref", "ap") : "ap", station: LS.get("thv7_posstation", "") };
 function posStations(o) {
   const near = AIRPORTS.map(a => ({ a, d: distNM(o.lat, o.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d).slice(0, 6), out = [];
   near.forEach(({ a, d }) => Object.entries(a.atc).forEach(([k, v]) => {
@@ -2392,22 +2392,14 @@ function posStations(o) {
   }));
   return out;
 }
-function posPosition(g, ref) {
-  const pick = [];
-  const vfr = VFR_REPORTING_POINTS.map(p => ({ p, d: distNM(p.lat, p.lon, g.lat, g.lon) })).sort((a, b) => a.d - b.d)[0];
-  const ap = AIRPORTS.map(a => ({ a, d: distNM(a.lat, a.lon, g.lat, g.lon) })).sort((a, b) => a.d - b.d)[0];
-  const vor = findNearestVor(g.lat, g.lon);
-  const rel = (name, lat, lon, d, isAp) => {
-    if (d < (isAp ? 1 : .5)) return { en: `${isAp ? "overhead" : "over"} ${name}`, th: `${isAp ? "เหนือสนามบิน" : "เหนือจุด"} ${name}` };
-    const [en, th] = dir8(brgT(lat, lon, g.lat, g.lon)), n = d < 10 ? Math.max(1, Math.round(d * 2) / 2) : Math.round(d);
-    return { en: `${n} miles ${en} of ${name}`, th: `${n} ไมล์ทะเล ทิศ${th}ของ ${name}` };
-  };
-  if (ref === "vfr" || (ref === "auto" && vfr && vfr.d <= 3)) return rel(vfr.p.name, vfr.p.lat, vfr.p.lon, vfr.d, false);
-  if (ref === "ap" || (ref === "auto" && ap && ap.d <= 20)) return rel(apSpoken(ap.a), ap.a.lat, ap.a.lon, ap.d, true);
-  if (ref === "vor" || (ref === "auto" && vor && vor.dist <= 60)) return { en: `${vor.id} radial ${pad3(vor.radial)}, ${Math.round(vor.dist)} DME`, th: `บน radial ${pad3(vor.radial)} ของ VOR ${vor.id} ระยะ ${Math.round(vor.dist)} DME` };
-  const dm = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60); return `${d} ${String(m).padStart(2, "0")} ${v >= 0 ? p : n}`; };
-  return { en: `position ${dm(g.lat, "north", "south")} ${dm(g.lon, "east", "west")}`, th: `พิกัด ${fmtLL(g.lat, g.lon)}` };
+function posPosition(g, ref) {   // reference: nearest airport (distance + 8-point direction) or nearest VOR radial / DME
+  if (ref === "vor") { const v = findNearestVor(g.lat, g.lon); return { en: `${v.id} radial ${pad3(v.radial)}, ${Math.round(v.dist)} DME`, th: `บน radial ${pad3(v.radial)} ของ VOR ${v.id} (${v.name}) ระยะ ${Math.round(v.dist)} DME` }; }
+  const { a, d } = AIRPORTS.map(a => ({ a, d: distNM(a.lat, a.lon, g.lat, g.lon) })).sort((x, y) => x.d - y.d)[0], name = apSpoken(a);
+  if (d < 1) return { en: `overhead ${name}`, th: `เหนือสนามบิน ${name} (${a.icao})` };
+  const [en, th] = dir8(brgT(a.lat, a.lon, g.lat, g.lon)), n = d < 10 ? Math.max(1, Math.round(d * 2) / 2) : Math.round(d);
+  return { en: `${n} miles ${en} of ${name}`, th: `${n} ไมล์ทะเล ทิศ${th}ของ ${name} (${a.icao})` };
 }
+
 function buildPosReport() {
   const g = state.gps;
   if (!g) { $("pos-text").textContent = "ยังไม่มีสัญญาณ GPS — อนุญาตการเข้าถึงตำแหน่ง แล้วรอสักครู่"; $("pos-th").textContent = ""; startGps(false); return null; }
@@ -2418,7 +2410,7 @@ function buildPosReport() {
   const cs = ($("pos-cs").value || S.callsign || "").trim().toUpperCase() || "[CALLSIGN]";
   const pos = posPosition(g, $("pos-ref").value), now = new Date(), z = utc(now).replace(/[:Z]/g, "");
   const alt = num($("pos-alt").value), lvl = alt >= 11000 ? `flight level ${Math.round(alt / 100)}` : `${fmt(Math.round(alt / 100) * 100)} feet`;
-  const parts = [`${station ? station + ", " : ""}${cs}`, /^(over|overhead|position)/.test(pos.en) ? pos.en : `position ${pos.en}`, `at ${z}`];
+  const parts = [`${station ? station + ", " : ""}${cs}`, /^overhead/.test(pos.en) ? pos.en : `position ${pos.en}`, `at ${z}`];
   const th = [`เรียก ${station || "(สถานี)"}`, cs, `ตำแหน่ง ${pos.th}`, `เวลา ${z} UTC (${ict(now)} น.)`];
   if (alt > 0) { parts.push(lvl); th.push(`ความสูง ${alt >= 11000 ? "FL" + Math.round(alt / 100) : fmt(Math.round(alt / 100) * 100) + " ft"}`); }
   if ($("pos-trk").checked && g.gs > 3) { parts.push(`tracking ${pad3(toMag(g.trk))}, ${Math.round(g.gs)} knots`); th.push(`track ${pad3(toMag(g.trk))}°M ${Math.round(g.gs)} kt`); }
