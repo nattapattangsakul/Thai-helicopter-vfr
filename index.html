@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="bfabf96b17">
+<html lang="th" data-build="b6e0ca536d">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.7448953abf.css" />
+<link rel="stylesheet" href="./assets/app.aeeadcde94.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -187,6 +187,8 @@
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <div class="h2"><i data-lucide="map-pinned" class="text-amber-300"></i>เส้นทาง</div>
             <div class="flex gap-1.5">
+              <button id="btn-undo" class="btn btn-sm !px-2" title="ย้อนกลับ (Ctrl/⌘+Z)" aria-label="ย้อนกลับ" disabled><i data-lucide="undo-2" class="w-4 h-4"></i></button>
+              <button id="btn-redo" class="btn btn-sm !px-2" title="ทำซ้ำ (Ctrl/⌘+Shift+Z)" aria-label="ทำซ้ำ" disabled><i data-lucide="redo-2" class="w-4 h-4"></i></button>
               <button id="btn-invert-route" class="btn btn-sm"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>กลับทิศ</button>
               <button id="btn-open-save-route" class="btn btn-sm text-emerald-300"><i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>บันทึก</button>
               <button id="btn-export-gpx" class="btn btn-sm text-sky-300" title="ส่งออก GPX (ForeFlight / Garmin / SkyDemon)"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>GPX</button>
@@ -233,6 +235,8 @@
             <div><label class="lbl">ความเร็ว (kt)</label><input id="s-wspd" type="number" inputmode="decimal" class="inp" placeholder="0"/></div>
             <div><label class="lbl">ETD (เวลาไทย)</label><input id="s-etd" type="datetime-local" class="inp !text-[13px] !px-1.5"/></div>
           </div>
+          <label class="flex items-center gap-2 text-[12.5px] text-slate-200"><input id="s-legwind" type="checkbox" class="accent-sky-400 w-4 h-4" />ใช้ลมพยากรณ์แยกแต่ละขา (ตามตำแหน่งและเวลาที่บินผ่าน)</label>
+          <p id="legwind-note" class="text-[11px] text-sky-300/80 -mt-1"></p>
           <p id="wind-src" class="text-[11px] text-slate-500">กรอกลมเอง หรือกดดึงลมพยากรณ์ (Open-Meteo) ที่ระดับใกล้ความสูงบิน ณ กึ่งกลางเส้นทาง</p>
         </div>
 
@@ -632,6 +636,7 @@
       </div>
       <div class="fgrid">
         <div class="ftile wide" id="t-bingo-tile" style="display:none"><span>SAR • BINGO กลับฐาน <b id="t-bingo-base" class="mono text-slate-200"></b></span><b id="t-bingo">--</b><small id="t-bingo-s">--</small></div>
+        <div class="ftile wide" id="t-wind-tile"><span>ลมขานี้ <b id="t-wind-src" class="text-slate-400 font-normal"></b></span><b id="t-wind">--</b><small id="t-wind-s">--</small></div>
         <div class="ftile"><span>MH ตามแผน (แก้ลม)</span><b id="t-mh">--</b><small id="t-mh-s">--</small></div>
         <div class="ftile"><span>GPS ALT</span><b id="t-alt">--</b><small id="t-alt-s">ft MSL</small></div>
         <div class="ftile"><span>MSA ขานี้</span><b id="t-msa">--</b><small>ft MSL</small></div>
@@ -784,7 +789,7 @@
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
           <span><b class="text-amber-300">F</b> โหมดบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span>
-          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">N</b> Nearest</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
+          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">N</b> Nearest</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Ctrl/⌘+Z</b> ย้อนกลับเส้นทาง</span><span><b class="text-amber-300">Esc</b> ปิด</span>
         </div>
       </div>
     </div>
@@ -801,6 +806,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.5991f3443e.js"></script>
+<script src="./assets/app.a4a43d3af5.js"></script>
 </body>
 </html>

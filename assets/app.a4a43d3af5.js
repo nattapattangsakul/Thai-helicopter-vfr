@@ -554,6 +554,76 @@ const L_ap = L.layerGroup().addTo(map), L_nav = L.layerGroup().addTo(map), L_vfr
   L_notam = L.layerGroup().addTo(map), L_terr = L.layerGroup().addTo(map), L_cwp = L.layerGroup().addTo(map), L_route = L.layerGroup().addTo(map), L_gps = L.layerGroup().addTo(map);
 const L_metar = L.layerGroup(), L_wind = L.layerGroup(), L_osmHeli = L.layerGroup(), L_osmPower = L.layerGroup(), L_osmObst = L.layerGroup(), L_scan = L.layerGroup().addTo(map);
 let radarLayer = null;
+// ---- Canvas point layer: airports, VORs, VFR points, saved waypoints and METAR dots are drawn on one
+// canvas instead of ~300 DOM markers (smooth zoom), and labels are placed with collision avoidance
+// (right → left → above → below; a label that fits nowhere is skipped, the symbol stays). Taps are
+// hit-tested on the canvas and open the same popups as before.
+const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
+const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
+const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
+const MONO = "'IBM Plex Mono', ui-monospace, monospace";
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+const PointLayer = L.Layer.extend({
+  options: { pane: "pointsPane", fly: false },
+  onAdd(m) {
+    if (!m.getPane(this.options.pane)) m.createPane(this.options.pane).style.zIndex = 590;
+    this._c = L.DomUtil.create("canvas", "pt-canvas", m.getPane(this.options.pane)); this._c.style.pointerEvents = "none"; this._hits = [];
+    m.on("moveend zoomend resize viewreset", this.redraw, this); m.on("zoomstart", this._hide, this);
+    if (!this.options.fly) { m.on("mousemove", this._hover, this); }
+    this.redraw();
+  },
+  onRemove(m) { L.DomUtil.remove(this._c); m.off("moveend zoomend resize viewreset", this.redraw, this); m.off("zoomstart", this._hide, this); m.off("mousemove", this._hover, this); this._hits = []; },
+  _hide() { if (this._c) this._c.style.visibility = "hidden"; },
+  _hover(e) { const h = this.hit(e.containerPoint); const c = this._map.getContainer(); if (h) { c.style.cursor = "pointer"; this._hov = true; } else if (this._hov) { c.style.cursor = state.addWpMode || state.sarPick ? "crosshair" : ""; this._hov = false; } },
+  hit(cp) { let best = null, bd = 1e9; for (const h of this._hits) { if (cp.x >= h.x0 - 6 && cp.x <= h.x1 + 6 && cp.y >= h.y0 - 6 && cp.y <= h.y1 + 6) { const d = Math.hypot(cp.x - h.cx, cp.y - h.cy) - h.pri * 4; if (d < bd) { bd = d; best = h; } } } return best; },
+  redraw() {
+    if (!this._map || !this._c) return; const m = this._map, z = m.getZoom(), size = m.getSize(), pad = Math.round(Math.max(size.x, size.y) * .25);
+    const tl = m.containerPointToLayerPoint([-pad, -pad]), W = size.x + 2 * pad, H = size.y + 2 * pad, dpr = Math.min(2, window.devicePixelRatio || 1), c = this._c;
+    c.width = W * dpr; c.height = H * dpr; c.style.width = W + "px"; c.style.height = H + "px"; L.DomUtil.setPosition(c, tl); c.style.visibility = "";
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.textBaseline = "middle";
+    const occ = [], hits = [], b = m.getBounds().pad(.3), on = id => this.options.fly ? id === "tg-airports" : $(id).checked;
+    const P = (lat, lon) => { const p = m.latLngToContainerPoint([lat, lon]); return { x: p.x + pad, y: p.y + pad, cx: p.x, cy: p.y }; };
+    const overlap = r => occ.some(o => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0);
+    const reg = (r, item) => { occ.push(r); if (item) hits.push({ x0: r.x0 - pad, x1: r.x1 - pad, y0: r.y0 - pad, y1: r.y1 - pad, cx: (r.x0 + r.x1) / 2 - pad, cy: (r.y0 + r.y1) / 2 - pad, ...item }); };
+    const labels = [];
+    // --- symbols (high priority first; always drawn) ---
+    if (on("tg-airports")) AIRPORTS.forEach(a => { if (!b.contains([a.lat, a.lon])) return; const p = P(a.lat, a.lon), fc = flightCat(a.icao), metar = fc.src === "METAR", bg = metar ? (fc.imc ? "#ef4444" : "#22c55e") : "#64748b";
+      if (z < 8) { g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fillStyle = bg; g.fill(); g.lineWidth = 2; g.strokeStyle = "#f8fafc"; g.stroke(); reg({ x0: p.x - 7, x1: p.x + 7, y0: p.y - 7, y1: p.y + 7 }, { pri: 3, lat: a.lat, lon: a.lon, popup: () => apPopup(a) }); }
+      else { rr(g, p.x - 19, p.y - 10, 38, 20, 6); g.fillStyle = bg; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#f8fafc"; g.stroke(); g.fillStyle = metar && !fc.imc ? "#060a13" : "#fff"; g.font = `700 10px ${MONO}`; g.textAlign = "center"; g.fillText(a.icao, p.x, p.y + .5);
+        if (state.notams.some(n => n.icao === a.icao && n.severity === "critical")) { g.beginPath(); g.arc(p.x + 18, p.y - 9, 4.5, 0, 7); g.fillStyle = "#f5a524"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#fff"; g.stroke(); }
+        reg({ x0: p.x - 20, x1: p.x + 20, y0: p.y - 11, y1: p.y + 11 }, { pri: 3, lat: a.lat, lon: a.lon, popup: () => apPopup(a) }); }
+      const mt = state.metar[a.icao];
+      if (!this.options.fly && on("tg-metar") && mt && z >= 8) { const col = metar ? (fc.imc ? "#ef4444" : "#22c55e") : "#64748b", mx = p.x + 27, my = p.y - 8; g.beginPath(); g.arc(mx, my, 5, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#fff"; g.stroke();
+        if (mt.wdir != null && mt.wspd > 0) { g.save(); g.translate(mx + 13, my); g.rotate(toRad(mt.wdir + 180)); g.beginPath(); g.moveTo(0, -7); g.lineTo(4, 1); g.lineTo(1, 0); g.lineTo(1, 7); g.lineTo(-1, 7); g.lineTo(-1, 0); g.lineTo(-4, 1); g.closePath(); g.fillStyle = "#e2e8f0"; g.fill(); g.restore(); }
+        reg({ x0: mx - 6, x1: mx + 21, y0: my - 8, y1: my + 8 }, { pri: 2, lat: a.lat, lon: a.lon, popup: () => apPopup(a) });
+        if (z >= 9) labels.push({ x: mx + 22, y: my, pri: 1, text: `${mt.wspd > 0 ? `${mt.wdir == null ? "VRB" : pad3(mt.wdir)}/${mt.wspd}${mt.gust ? "G" + mt.gust : ""}` : "CALM"} ${mt.vis >= 10 ? "10+" : mt.vis.toFixed(1)}km${mt.ceil != null ? " " + fmt(mt.ceil) + "ft" : ""}`, fg: "#e2e8f0", bd: col + "aa", side: "right" }); }
+    });
+    if (on("tg-navaids")) VOR_STATIONS.forEach(v => { if (!b.contains([v.lat, v.lon])) return; const p = P(v.lat, v.lon);
+      if (z < 8) { g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.lineTo(p.x + 5 * Math.cos(a), p.y + 5 * Math.sin(a)); } g.closePath(); g.fillStyle = "#0c4a6e"; g.fill(); g.lineWidth = 1.6; g.strokeStyle = "#38bdf8"; g.stroke(); reg({ x0: p.x - 6, x1: p.x + 6, y0: p.y - 6, y1: p.y + 6 }, { pri: 2, lat: v.lat, lon: v.lon, popup: () => vorPopup(v) }); }
+      else { const r = { x0: p.x - 14, x1: p.x + 14, y0: p.y - 9, y1: p.y + 9 }; rr(g, r.x0, r.y0, 28, 18, 5); g.fillStyle = "rgba(6,10,19,.92)"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#38bdf8"; g.stroke(); g.fillStyle = "#7dd3fc"; g.font = `700 9px ${MONO}`; g.textAlign = "center"; g.fillText(v.id, p.x, p.y + .5); reg(r, { pri: 2, lat: v.lat, lon: v.lon, popup: () => vorPopup(v) }); }
+    });
+    if (!this.options.fly && on("tg-cwp")) state.cwps.forEach((w, i) => { if (!b.contains([w.lat, w.lon])) return; const p = P(w.lat, w.lon);
+      g.save(); g.translate(p.x, p.y); g.rotate(Math.PI / 4); g.fillStyle = "#22d3ee"; g.fillRect(-5, -5, 10, 10); g.lineWidth = 2; g.strokeStyle = "#083344"; g.strokeRect(-5, -5, 10, 10); g.restore();
+      reg({ x0: p.x - 8, x1: p.x + 8, y0: p.y - 8, y1: p.y + 8 }, { pri: 2, lat: w.lat, lon: w.lon, popup: () => cwpPopup(w, i) });
+      if (z >= 9) labels.push({ x: p.x + 10, y: p.y, cx: p.x, pri: 3, text: w.id, fg: "#cffafe", bg: "#083344", bd: "#22d3ee" }); });
+    if (!this.options.fly && on("tg-vfr")) VFR_REPORTING_POINTS.forEach(v => { if (!b.contains([v.lat, v.lon])) return; const p = P(v.lat, v.lon), s = z < 8 ? 4 : 6;
+      g.beginPath(); g.moveTo(p.x, p.y - s); g.lineTo(p.x + s, p.y + s * .85); g.lineTo(p.x - s, p.y + s * .85); g.closePath(); g.fillStyle = v.heli ? "#f97316" : "#eab308"; g.fill(); g.lineWidth = 1.2; g.strokeStyle = "#fff"; g.stroke();
+      reg({ x0: p.x - s - 1, x1: p.x + s + 1, y0: p.y - s - 1, y1: p.y + s + 1 }, { pri: 1, lat: v.lat, lon: v.lon, popup: () => vfrPopup(v) });
+      if (z >= 9) labels.push({ x: p.x + 9, y: p.y, cx: p.x, pri: 2, text: v.name, fg: "#fde68a", bd: "#b45309" }); });
+    // --- labels: highest priority first, try right / left / above / below, skip if nothing fits ---
+    g.font = `700 9px ${MONO}`;
+    labels.sort((a, b) => b.pri - a.pri).forEach(l => {
+      const w = Math.ceil(g.measureText(l.text).width) + 10, h = 15, cx = l.cx ?? l.x;
+      const cand = l.side === "right" ? [[l.x, l.y - h / 2]] : [[l.x, l.y - h / 2], [cx - 9 - w, l.y - h / 2], [cx - w / 2, l.y - 9 - h], [cx - w / 2, l.y + 9]];
+      for (const [x, y] of cand) { const r = { x0: x, x1: x + w, y0: y, y1: y + h }; if (x < 0 || y < 0 || x + w > W || y + h > H || overlap(r)) continue;
+        rr(g, x, y, w, h, 4); g.fillStyle = l.bg || "rgba(6,10,19,.9)"; g.fill(); g.lineWidth = 1; g.strokeStyle = l.bd; g.stroke(); g.fillStyle = l.fg; g.textAlign = "left"; g.fillText(l.text, x + 5, y + h / 2 + .5); occ.push(r); break; }
+    });
+    this._hits = hits;
+  }
+});
+const PL = new PointLayer().addTo(map);
+const pointsRedraw = () => { PL.redraw(); if (FM.points) FM.points.redraw(); };
+if (document.fonts && document.fonts.load) Promise.all([document.fonts.load(`700 10px 'IBM Plex Mono'`), document.fonts.load(`700 9px 'IBM Plex Mono'`)]).then(pointsRedraw).catch(() => {});
 
 function apPopup(ap) {
   const fr = flightCat(ap.icao), wx = state.weather[ap.icao], mt = state.metar[ap.icao];
@@ -567,25 +637,10 @@ function apPopup(ap) {
     ${navaidRows(ap, "text-[11px]")}
     <div class="flex gap-1.5 pt-1"><button onclick="addKey('AP:${ap.icao}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('AP:${ap.icao}')" class="btn btn-sm dto-btn">D→</button><button onclick="inspectAirport('${ap.icao}')" class="btn btn-sm">รายละเอียด</button></div></div>`;
 }
-function renderMapMarkers() {
-  L_ap.clearLayers(); L_nav.clearLayers(); L_ring.clearLayers(); L_vfr.clearLayers();
-  AIRPORTS.forEach(ap => {
-    const fc = flightCat(ap.icao), metar = fc.src === "METAR";
-    const bg = metar ? (fc.imc ? "#ef4444" : "#22c55e") : "#64748b", fg = metar && !fc.imc ? "#060a13" : "#fff";
-    const crit = state.notams.some(n => n.icao === ap.icao && n.severity === "critical");
-    const icon = L.divIcon({ className: "", html: `<div class="ap-badge" style="position:relative;width:38px;height:20px;background:${bg};color:${fg}" title="${fc.label}">${ap.icao}${crit ? `<span style="position:absolute;top:-5px;right:-5px;width:9px;height:9px;border-radius:9px;background:#f5a524;border:1.5px solid #fff"></span>` : ""}</div>`, iconSize: [38, 20], iconAnchor: [19, 10] });
-    L.marker([ap.lat, ap.lon], { icon }).bindPopup(() => apPopup(ap)).addTo(L_ap);
-  });
-  VOR_STATIONS.forEach(v => {
-    const icon = L.divIcon({ className: "", html: `<div class="nav-badge">${v.id}</div>`, iconSize: [28, 20], iconAnchor: [14, 10] });
-    L.marker([v.lat, v.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`).addTo(L_nav);
-    L.circle([v.lat, v.lon], { radius: 25 * 1852, color: "#38bdf8", weight: 1, dashArray: "4 4", fillOpacity: .02 }).addTo(L_ring);
-  });
-  VFR_REPORTING_POINTS.forEach(p => {
-    const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-6px,-6px)"><svg width="13" height="12" viewBox="0 0 13 12" style="flex:none"><path d="M6.5 1L12 11H1z" fill="${p.heli ? "#f97316" : "#eab308"}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="lbl-tag" style="color:#fde68a;border:1px solid #b45309">${esc(p.name)}</span></div>`, iconSize: [12, 12], iconAnchor: [6, 6] });
-    L.marker([p.lat, p.lon], { icon }).bindPopup(`<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`).addTo(L_vfr);
-  });
-  renderNotamLayer();
+function renderMapMarkers() {   // airports / VORs / VFR points are drawn by the canvas PointLayer (PL)
+  L_ring.clearLayers();
+  VOR_STATIONS.forEach(v => L.circle([v.lat, v.lon], { radius: 25 * 1852, color: "#38bdf8", weight: 1, dashArray: "4 4", fillOpacity: .02, interactive: false }).addTo(L_ring));
+  renderNotamLayer(); if (typeof PL !== "undefined") pointsRedraw();
 }
 
 // ---- NOTAM geometry ----
@@ -627,17 +682,17 @@ function renderNotamLayer() {
 // 4. ROUTE, NAVLOG (WIND TRIANGLE), PROFILE
 // =========================================================================
 function computeLegs() {
-  const legs = []; const tas = num(S.tas), burn = num(S.burn), wd = num(S.wdir), ws = num(S.wspd);
+  const legs = []; const tas = num(S.tas), burn = num(S.burn), wd0 = num(S.wdir), ws0 = num(S.wspd);
   let t = getEtd().getTime(), cumD = 0, cumH = 0;
   for (let i = 0; i < state.route.length - 1; i++) {
     const a = state.route[i], b = state.route[i + 1];
-    const dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon);
+    const dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon), lw = legWindFor(i), wd = lw ? lw.dir : wd0, ws = lw ? lw.spd : ws0;
     let wca = 0, gs = tas;
     if (tas > 0 && ws > 0) { const ang = toRad(wd - tc); const x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
     const th = (tc + wca + 360) % 360, mh = toMag(th);
     const h = gs > 0 ? dist / gs : 0; cumD += dist; cumH += h; t += h * 3600e3;
     const msa = state.profile && state.profile.legMax[i] != null ? Math.ceil((state.profile.legMax[i] + 1000) / 100) * 100 : null;
-    legs.push({ i, a, b, dist, tc, mc: toMag(tc), wca, th, mh, gs, h, fuel: h * burn, eta: new Date(t), cumD, cumH, msa });
+    legs.push({ i, a, b, dist, tc, mc: toMag(tc), wca, th, mh, gs, h, fuel: h * burn, eta: new Date(t), cumD, cumH, msa, wdir: wd, wspd: ws, wForecast: !!lw });
   }
   const trip = legs.reduce((s, l) => s + l.fuel, 0);
   state.legs = legs; state.totals = { dist: cumD, h: cumH, trip, eta: legs.length ? legs[legs.length - 1].eta : null };
@@ -657,7 +712,24 @@ function weightCalc() {
   return { zfw, tow, lw, mtow, margin: mtow - tow, maxFuel: mtow > 0 ? mtow - zfw + fp.taxi : 0 };
 }
 
-function afterRouteChange() { LS.set(K.route, state.route); state.profile = null; L_scan.clearLayers(); renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
+// ---- route undo / redo: every route change (add, insert, drag, delete, reorder, reverse, clear, import)
+// goes through afterRouteChange, which records a snapshot ----
+const RH = { past: [], future: [], cur: null, busy: false };
+function routeHistRecord() {
+  const snap = JSON.stringify(state.route);
+  if (RH.cur == null) { RH.cur = snap; return; }
+  if (snap === RH.cur || RH.busy) { RH.cur = snap; return; }
+  RH.past.push(RH.cur); if (RH.past.length > 80) RH.past.shift(); RH.cur = snap; RH.future = [];
+}
+function updateUndoBtns() { $("btn-undo").disabled = !RH.past.length; $("btn-redo").disabled = !RH.future.length; }
+function routeUndo(redo) {
+  const from = redo ? RH.future : RH.past, to = redo ? RH.past : RH.future; if (!from.length) return;
+  to.push(RH.cur); RH.cur = from.pop(); RH.busy = true; state.route = JSON.parse(RH.cur);
+  if (state.fly.target > state.route.length - 1) state.fly.target = Math.max(1, state.route.length - 1);
+  afterRouteChange(); RH.busy = false; if (state.fly.on) { fillFlyWp(); drawFlyStatic(); }
+  toast(`${redo ? "ทำซ้ำ" : "ย้อนกลับ"}แล้ว — เส้นทาง ${state.route.length} จุด`);
+}
+function afterRouteChange() { routeHistRecord(); updateUndoBtns(); LS.set(K.route, state.route); state.profile = null; L_scan.clearLayers(); renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
 
 function renderRoute() {
   computeLegs();
@@ -683,7 +755,7 @@ function renderRoute() {
   });
 
   $("route-list").innerHTML = r.length ? r.map((w, i) => { const l = state.legs[i - 1], tas = num(S.tas) > 0;
-      const info = l ? `↳ MH <b>${pad3(l.mh)}°</b> • ${l.dist.toFixed(1)} NM${tas && l.gs > 0 ? ` • ${hhmm(l.h)}` : ""}${num(S.burn) > 0 && l.gs > 0 ? ` • ${fmt(l.fuel)} lb` : ""}${l.msa ? ` • MSA ${fmt(l.msa)}` : ""}` : `จุดเริ่มต้น • ${fmtLL(w.lat, w.lon)}`;
+      const info = l ? `↳ MH <b>${pad3(l.mh)}°</b> • ${l.dist.toFixed(1)} NM${tas && l.gs > 0 ? ` • ${hhmm(l.h)}` : ""}${num(S.burn) > 0 && l.gs > 0 ? ` • ${fmt(l.fuel)} lb` : ""}${l.msa ? ` • MSA ${fmt(l.msa)}` : ""}${l.wForecast ? ` • ลม ${pad3(l.wdir)}/${l.wspd}` : ""}` : `จุดเริ่มต้น • ${fmtLL(w.lat, w.lon)}`;
       return `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5">
       <span class="wp-num !w-6 !h-6 shrink-0">${i + 1}</span>
       <button type="button" class="min-w-0 flex-1 text-left" data-goto="${i}" title="แสดงบนแผนที่"><div class="text-[13px] font-semibold text-white truncate mono">${esc(w.id)} <span class="text-slate-400 font-normal text-[11px]">${esc(w.name && w.name !== w.id ? w.name : "")}</span></div><div class="leg-info leading-snug">${info}</div></button>
@@ -1155,6 +1227,15 @@ async function loadWeather() {
     renderWxCards(); renderAirportsList(); renderBrief();
   } catch (_) { setSrc("Open-Meteo", "ออฟไลน์", false); renderWxCards(); }
 }
+// fetch with retry on rate-limit / server errors (Open-Meteo answers 429 when its free quota is busy)
+async function fetchRetry(url, tries = 4) {
+  for (let i = 0; ; i++) {
+    let r = null; try { r = await fetch(url); } catch (e) { if (i >= tries - 1) throw e; }
+    if (r && (r.ok || ![429, 500, 502, 503, 504].includes(r.status))) return r;
+    if (i >= tries - 1) return r || Promise.reject(new Error("network"));
+    await new Promise(res => setTimeout(res, 1200 * 2 ** i + Math.random() * 400));
+  }
+}
 function windLevelFor(alt) { return alt < 1200 ? "10m" : alt < 3800 ? "925hPa" : alt < 7500 ? "850hPa" : "700hPa"; }
 async function fetchWindsAloft() {
   const r = state.route; if (r.length < 1) { toast("เพิ่มเส้นทางก่อน"); return; }
@@ -1162,7 +1243,7 @@ async function fetchWindsAloft() {
   const alt = num(S.alt) || 1000, lv = windLevelFor(alt);
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${lo.toFixed(3)}&hourly=wind_speed_${lv},wind_direction_${lv}&wind_speed_unit=kn&forecast_days=3&timezone=GMT`;
-    const d = await (await fetch(url)).json(); const etd = getEtd(); const key = etd.toISOString().slice(0, 13) + ":00";
+    const rr = await fetchRetry(url); if (!rr.ok) throw new Error(rr.status); const d = await rr.json(); const etd = getEtd(); const key = etd.toISOString().slice(0, 13) + ":00";
     let i = d.hourly.time.indexOf(key); if (i < 0) i = 0;
     S.wdir = Math.round(d.hourly[`wind_direction_${lv}`][i]); S.wspd = Math.round(d.hourly[`wind_speed_${lv}`][i]); saveS();
     $("s-wdir").value = S.wdir; $("s-wspd").value = S.wspd;
@@ -1170,7 +1251,36 @@ async function fetchWindsAloft() {
     renderRoute(); toast("อัปเดตลมระดับบินแล้ว");
   } catch (_) { toast("ดึงลมพยากรณ์ไม่ได้"); }
 }
-$("btn-fetch-wind").onclick = fetchWindsAloft;
+$("btn-fetch-wind").onclick = async () => { await fetchWindsAloft(); await fetchLegWinds(true); renderLegWindNote(); };
+// ---- Forecast wind per leg (Open-Meteo, pressure level nearest the planned altitude, at each leg's
+// mid-point and mid-time). When enabled, every navlog leg uses its own wind for WCA / MH / GS / fuel.
+const legWindKey = () => `${routeKey()}|${windLevelFor(num(S.alt) || 1000)}|${S.etd || ""}`;
+function legWindFor(i) { const w = state.legWinds; return S.legWind && w && w.key === legWindKey() ? w.list[i] : null; }
+async function fetchLegWinds(silent) {
+  const r = state.route; if (r.length < 2) { if (!silent) toast("เพิ่มเส้นทางก่อน"); return false; }
+  const lv = windLevelFor(num(S.alt) || 1000), mids = [];
+  for (let i = 0; i < r.length - 1; i++) mids.push({ lat: (r[i].lat + r[i + 1].lat) / 2, lon: (r[i].lon + r[i + 1].lon) / 2 });
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${mids.map(m => m.lat.toFixed(3)).join(",")}&longitude=${mids.map(m => m.lon.toFixed(3)).join(",")}&hourly=wind_speed_${lv},wind_direction_${lv}&wind_speed_unit=kn&forecast_days=3&timezone=GMT`;
+    const res = await fetchRetry(url); if (!res.ok) throw new Error(res.status); let d = await res.json(); if (!Array.isArray(d)) d = [d];
+    const legs = state.legs, t0 = getEtd().getTime();
+    const list = d.map((loc, i) => {   // hour nearest the time the aircraft is half-way along the leg
+      const l = legs[i], tm = l && l.eta ? l.eta.getTime() - l.h * 1800e3 : t0, key = new Date(Math.round(tm / 3600e3) * 3600e3).toISOString().slice(0, 13) + ":00";
+      let k = loc.hourly.time.indexOf(key); if (k < 0) k = 0;
+      return { dir: Math.round(loc.hourly[`wind_direction_${lv}`][k]), spd: Math.round(loc.hourly[`wind_speed_${lv}`][k]), hour: loc.hourly.time[k].slice(11, 16) + "Z" };
+    });
+    state.legWinds = { key: legWindKey(), list, lv, at: Date.now() }; S.legWind = true; saveS(); $("s-legwind").checked = true;
+    renderRoute(); if (!silent) toast(`ลมพยากรณ์แยก ${list.length} ขา (${lv === "10m" ? "ผิวพื้น" : lv}) แล้ว`);
+    return true;
+  } catch (_) { if (!silent) toast("ดึงลมพยากรณ์แยกขาไม่ได้"); return false; }
+}
+function windComp(wd, ws, tc) { const a = toRad(wd - tc); return { head: ws * Math.cos(a), cross: ws * Math.sin(a) }; }   // head > 0 = headwind, cross > 0 = from the right
+function renderLegWindNote() {
+  const w = state.legWinds, ok = w && w.key === legWindKey();
+  $("legwind-note").textContent = ok ? `ลมพยากรณ์แยกขา ${w.list.length} ขา • ${w.lv === "10m" ? "ผิวพื้น 10 m" : w.lv} • ดึงเมื่อ ${ict(new Date(w.at))} น.` : S.legWind ? "ยังไม่มีลมแยกขาสำหรับเส้นทาง/ความสูงนี้ — กด \"ดึงลมพยากรณ์\"" : "ปิดอยู่ — ทุกขาใช้ลมด้านบน";
+}
+$("s-legwind").checked = !!S.legWind;
+$("s-legwind").onchange = e => { S.legWind = e.target.checked; saveS(); renderRoute(); renderLegWindNote(); if (S.legWind && !(state.legWinds && state.legWinds.key === legWindKey())) fetchLegWinds(); };
 
 // ---- Weather animation: Himawari-9 infrared (NASA GIBS, every 10 min) or RainViewer radar ----
 // RainViewer's composite over Thailand often contains clutter and horizontal bands from the source
@@ -1289,8 +1399,7 @@ $("btn-refresh-weather").onclick = () => { loadRadar(); loadWeather(); loadMetar
 function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) { ex.lat = lat; ex.lon = lon; } else state.cwps.push({ id: name, name, lat, lon, elev: 0 }); LS.set(K.wps, state.cwps); renderCwps(); }
 function renderCwps() {
   L_cwp.clearLayers();
-  state.cwps.forEach((c, i) => L.marker([c.lat, c.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-7px,-7px)"><span style="width:12px;height:12px;transform:rotate(45deg);background:#22d3ee;border:2px solid #083344;box-shadow:0 0 0 1px #cffafe;flex:none"></span><span class="wp-name" style="padding:1px 6px;border-radius:6px;background:#083344;border:1.5px solid #22d3ee;color:#cffafe;font:700 10px 'IBM Plex Mono',monospace">${esc(c.id)}</span></div>`, iconSize: [14, 14], iconAnchor: [0, 0] }) })
-    .bindPopup(`<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`).addTo(L_cwp));
+  if (typeof PL !== "undefined") pointsRedraw();
   $("saved-wp-count").textContent = state.cwps.length;
   $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] text-cyan-300 font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
@@ -1342,7 +1451,8 @@ $("save-route-form").addEventListener("submit", e => {
   else state.savedRoutes.unshift({ id: `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
   LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
-$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว"); };
+$("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
+$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
 $("btn-invert-route").onclick = () => { if (state.route.length < 2) return; state.route.reverse(); afterRouteChange(); toast("กลับทิศเส้นทางแล้ว"); };
 function mapPad() {
   const top = 76, sheet = isLg() ? 0 : parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")) || 0;
@@ -1376,7 +1486,7 @@ $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[da
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
 const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst"];
 function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.wxSrc = $("wx-src").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
-const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); });
+const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); if (typeof PL !== "undefined") pointsRedraw(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
 tg("tg-terrain", L_terr, scheduleTerrainOverlay);
 tg("tg-metar", L_metar, on => on && !Object.keys(state.metar).length && loadMetar());
@@ -1408,6 +1518,7 @@ map.on("click", async e => {
   if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
+  { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6] }).setLatLng([h.lat, h.lon]).setContent(h.popup()).openOn(map); return; } }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
     <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>
@@ -1519,8 +1630,7 @@ function drawFlyStatic() {
     if (dto.idx == null) L.marker([dto.lat, dto.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-8px,-8px)"><span style="width:16px;height:16px;transform:rotate(45deg);background:#e879f9;border:2px solid #fff;flex:none"></span><span class="fwp tgt">D→ ${esc(dto.id)}</span></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(FM.layers.wp); }
   else if (r[t - 1] && r[t]) L.polyline([[r[t - 1].lat, r[t - 1].lon], [r[t].lat, r[t].lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
   r.forEach((w, i) => L.marker([w.lat, w.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-7px,-7px)"><span style="width:14px;height:14px;border-radius:99px;background:${i === t ? "#e879f9" : i < t ? "#64748b" : "#f5a524"};border:2px solid #fff;flex:none"></span><span class="fwp ${i === t ? "tgt" : ""}">${esc(w.id)}</span></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(FM.layers.wp));
-  AIRPORTS.forEach(ap => { const fc = flightCat(ap.icao), bg = fc.src === "METAR" ? (fc.imc ? "#ef4444" : "#22c55e") : "#64748b";
-    L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: "", html: `<div class="ap-badge" style="width:36px;height:18px;font-size:9.5px;background:${bg};color:${fc.src === "METAR" && !fc.imc ? "#060a13" : "#fff"}">${ap.icao}</div>`, iconSize: [36, 18], iconAnchor: [18, 9] }) }).addTo(FM.layers.ap); });
+  if (!FM.points) FM.points = new PointLayer({ fly: true, pane: "fmPoints" }).addTo(FM.map); else FM.points.redraw();
   const now = new Date();
   state.notams.forEach(n => { const v = notamValidity(n); if (v && (v.from > new Date(now.getTime() + 6 * 3600e3))) return; const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info;
     const o = { color: st.s, weight: 1.4, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op, interactive: false };
@@ -1556,6 +1666,7 @@ function openFly() {
     drawFlyDynamic(); flyRange();
   }, 30);
   startGps(false); setWake(true); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
+  if (S.legWind && navigator.onLine && state.route.length > 1 && (!state.legWinds || state.legWinds.key !== legWindKey() || Date.now() - state.legWinds.at > 45 * 60e3)) fetchLegWinds(true).then(ok => ok && updateFly());
 }
 function closeFly() { state.fly.on = false; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.add("hidden"); document.body.classList.remove("night-dim"); setWake(false); renderRoute(); }
 $("btn-fly").onclick = openFly; $("fly-exit").onclick = () => { if (state.fly.takeoff && !state.fly.landed && !confirm("ยังไม่ได้กด Landing — ออกจากโหมดบิน?")) return; closeFly(); };
@@ -1592,7 +1703,15 @@ function updateFly() {
   updateBingo(g, fuelRem);
   set("t-wpname", tgt ? (nav.dto ? "D→ " : "") + tgt.id : ""); set("t-destname", dest ? dest.id : "");
   set("t-mh", leg ? pad3(leg.mh) + "°" : "--"); set("t-mh-s", leg ? `TC ${pad3(leg.tc)}° • WCA ${leg.wca >= 0 ? "+" : ""}${leg.wca.toFixed(0)}°` : "--");
-  set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--"); set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
+  set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--");
+  // wind on this leg: per-leg forecast when available, else the planned wind; components vs desired track
+  { const wd = leg && leg.wdir != null ? leg.wdir : num(S.wdir), ws = leg && leg.wspd != null ? leg.wspd : num(S.wspd), tcT = leg ? leg.tc : null;
+    set("t-wind-src", leg && leg.wForecast ? `(พยากรณ์ ${state.legWinds.lv === "10m" ? "ผิวพื้น" : state.legWinds.lv})` : "(ตามที่ใส่ในแผน)");
+    if (ws > 0 && tcT != null) { const c = windComp(wd, ws, tcT), hw = Math.round(c.head), xw = Math.round(Math.abs(c.cross));
+      set("t-wind", `${pad3(wd)}°/${Math.round(ws)} kt`);
+      set("t-wind-s", `${hw >= 0 ? "ลมต้าน" : "ลมส่ง"} ${Math.abs(hw)} kt • ลมข้าง${c.cross >= 0 ? "ขวา" : "ซ้าย"} ${xw} kt • GS คาด ${leg.gs ? Math.round(leg.gs) : "--"}${g && g.gs > 10 ? ` / จริง ${Math.round(g.gs)}` : ""} kt`);
+      $("t-wind").style.color = Math.abs(c.cross) >= 15 || hw >= 20 ? "#f5a524" : ""; }
+    else { set("t-wind", ws > 0 ? `${pad3(wd)}°/${Math.round(ws)} kt` : "ไม่มีข้อมูล"); set("t-wind-s", ws > 0 ? "--" : "กด \"ดึงลมพยากรณ์\" ในแท็บแผนบิน"); $("t-wind").style.color = ""; } } set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
   const nl = nav.dto ? (nav.idx != null ? state.legs[nav.idx] : null) : state.legs[f.target]; set("t-nxt", nl ? `${pad3(nl.mh)}°` : "—"); set("t-nxt-s", nl ? `${esc(nl.b.id)} • ${nl.dist.toFixed(1)} NM • ${hhmm(nl.h)}` : "จุดสุดท้าย");
   const dap = dest && AIRPORTS.find(a => a.icao === dest.id);
   $("t-freq").innerHTML = dap ? Object.entries(dap.atc).map(([k, v]) => `<span class="mr-3 inline-block"><span class="text-slate-400">${atcName(k)}</span> ${atcVal(v)}</span>`).join("") + dap.ils.map(l => `<span class="mr-3 text-fuchsia-300"><span class="text-slate-400">ILS ${esc(l.rwy)}</span> ${esc(l.freq || "AIP")}</span>`).join("") : "—";
@@ -1930,17 +2049,7 @@ async function loadMetar() {
   metarBusy = false;
   renderMetarLayer(); renderMapMarkers(); renderWxCards(); renderAirportsList(); renderBrief();
 }
-function renderMetarLayer() {
-  L_metar.clearLayers();
-  AIRPORTS.forEach(ap => {
-    const mt = state.metar[ap.icao]; if (!mt) return;
-    const fc = flightCat(ap.icao), col = fc.src !== "METAR" ? "#64748b" : fc.imc ? "#ef4444" : "#22c55e";
-    const arrow = mt.wdir != null && mt.wspd > 0 ? `<svg width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(${mt.wdir + 180}deg)"><path d="M8 1 L12 9 L8.8 8 L8.8 15 L7.2 15 L7.2 8 L4 9 Z" fill="#e2e8f0"/></svg>` : "";
-    const wind = mt.wspd > 0 ? `${mt.wdir == null ? "VRB" : pad3(mt.wdir)}/${mt.wspd}${mt.gust ? "G" + mt.gust : ""}` : "CALM";
-    const html = `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(22px,-8px)"><span style="width:10px;height:10px;border-radius:99px;background:${col};border:1.5px solid #fff;box-shadow:0 0 6px ${col}"></span>${arrow}<span class="lbl-tag" style="color:#e2e8f0;border:1px solid ${col}88">${wind} ${mt.vis >= 10 ? "10+" : mt.vis.toFixed(1)}km${mt.ceil != null ? " " + Math.round(mt.ceil / 100) * 100 + "ft" : ""}</span></div>`;
-    L.marker([ap.lat, ap.lon], { zIndexOffset: 120, icon: L.divIcon({ className: "", html, iconSize: [0, 0], iconAnchor: [0, 0] }) }).bindPopup(() => apPopup(ap)).addTo(L_metar);
-  });
-}
+function renderMetarLayer() { if (typeof PL !== "undefined") pointsRedraw(); }   // METAR dots are drawn by the canvas PointLayer
 
 // ---- 15b. Wind barbs — Open-Meteo grid at ETD ----
 let windTimer = null, windReq = 0;
@@ -2145,6 +2254,8 @@ window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(e.shiftKey); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(true); return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
@@ -2683,7 +2794,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   if (!state.cwps.length) { const v = await idbGet(K.wps); if (Array.isArray(v)) state.cwps = v; }
   if (!state.savedRoutes.length) { const v = await idbGet(K.routes); if (Array.isArray(v)) state.savedRoutes = v; }
   if (!state.route.length) { const v = await idbGet(K.route); if (Array.isArray(v)) state.route = v; }
-  populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
+  routeHistRecord(); populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
   renderMapMarkers(); renderCwps(); renderSavedRoutes(); renderAirportsList(); renderNotams(); renderRoute(); renderWxCards();
   if (state.route.length >= 2) { fitRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
   try { const t = localStorage.getItem("thv2_tab"); if (t && $("tab-" + t)) switchTab(t); } catch (_) {}
@@ -2694,7 +2805,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); renderSar(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
