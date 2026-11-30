@@ -1446,7 +1446,63 @@ const geUrl = (la, lo) => `https://earth.google.com/web/@${la.toFixed(6)},${lo.t
 map.on("moveend", () => { const c = map.getCenter(); $("btn-google-earth").href = geUrl(c.lat, c.lng); scheduleOsm(); if (map.hasLayer(L_wind)) scheduleWind(); });
 
 async function elevAt(lat, lon) { const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`)).json(); return d.elevation[0]; }
+// =========================================================================
+// MEASURE TOOL — hold two fingers still on the map (~0.6 s) to measure between them.
+// Shows distance, magnetic heading/GS/time/fuel out and back (planning TAS, burn and wind).
+// Both ends can be dragged; a single tap on the map closes it. Desktop: press M.
+// =========================================================================
+const MS = { on: false, a: null, b: null, line: null, lbl: null, ma: null, mb: null, grp: L.layerGroup().addTo(map) };
+map.createPane("measurePane").style.zIndex = 660;
+function msLeg(tc, dist) {
+  const tas = num(S.tas), burn = num(S.burn), wd = num(S.wdir), ws = num(S.wspd); let wca = 0, gs = tas;
+  if (tas > 0 && ws > 0) { const ang = toRad(wd - tc), x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
+  const h = gs > 0 ? dist / gs : 0; return { mh: toMag((tc + wca + 360) % 360), mc: toMag(tc), gs, h, fuel: h * burn };
+}
+function msHtml() {
+  const a = MS.a, b = MS.b, d = distNM(a.lat, a.lng, b.lat, b.lng), tc = brgT(a.lat, a.lng, b.lat, b.lng), out = msLeg(tc, d), back = msLeg((tc + 180) % 360, d);
+  const tas = num(S.tas) > 0, burn = num(S.burn) > 0, ws = num(S.wspd);
+  const row = (n, l) => `<div class="ms-row"><span class="ms-k">${n}</span><b>${pad3(Math.round(tas ? l.mh : l.mc) % 360)}°M</b>${tas ? `<span>GS ${Math.round(l.gs)} kt</span><span>${l.gs > 0 ? hhmm(l.h) : "--:--"}</span>` : ""}${tas && burn && l.gs > 0 ? `<span>${fmt(Math.round(l.fuel))} lb</span>` : ""}</div>`;
+  const rt = tas && out.gs > 0 && back.gs > 0 ? `<div class="ms-row ms-tot"><span class="ms-k">ไป-กลับ</span><b>${hhmm(out.h + back.h)}</b>${burn ? `<b>${fmt(Math.round(out.fuel + back.fuel))} lb</b>` : ""}</div>` : "";
+  return `<div class="ms-card"><div class="ms-head"><b>${d < 10 ? d.toFixed(2) : d.toFixed(1)} NM</b><span>${(d * 1.852).toFixed(1)} km</span><button type="button" class="ms-x" aria-label="ปิดการวัดระยะ">✕</button></div>
+    ${row("ไป", out)}${row("กลับ", back)}${rt}
+    <div class="ms-note">${tas ? `TAS ${fmt(num(S.tas))} kt${burn ? ` • ${fmt(num(S.burn))} lb/h` : " • ยังไม่ตั้งอัตราสิ้นเปลือง"} • ลม ${ws > 0 ? `${pad3(num(S.wdir))}/${Math.round(ws)}` : "สงบ"}` : "ตั้ง TAS / อัตราสิ้นเปลืองในแท็บน้ำมัน เพื่อคำนวณเวลาและน้ำมัน"}</div></div>`;
+}
+function msDraw() {
+  const a = MS.a, b = MS.b; MS.line.setLatLngs([a, b]);
+  const pa = map.latLngToContainerPoint(a), pb = map.latLngToContainerPoint(b), mid = map.containerPointToLatLng(pa.add(pb).divideBy(2));
+  MS.lbl.setLatLng(mid); const w = MS.lbl.getElement() && MS.lbl.getElement().querySelector(".ms-wrap"); if (w) { w.innerHTML = msHtml(); w.classList.toggle("ms-below", (pa.y + pb.y) / 2 < 200); }
+}
+function startMeasure(a, b) {
+  clearMeasure(); MS.on = true; MS.a = L.latLng(a); MS.b = L.latLng(b);
+  MS.line = L.polyline([MS.a, MS.b], { pane: "measurePane", color: "#38bdf8", weight: 3.5, dashArray: "8 7", interactive: false }).addTo(MS.grp);
+  const end = c => L.divIcon({ className: "", iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="ms-end"><i>${c}</i></div>` });
+  MS.ma = L.marker(MS.a, { icon: end("A"), draggable: true, pane: "measurePane", zIndexOffset: 1000 }).addTo(MS.grp);
+  MS.mb = L.marker(MS.b, { icon: end("B"), draggable: true, pane: "measurePane", zIndexOffset: 1000 }).addTo(MS.grp);
+  MS.ma.on("drag", e => { MS.a = e.target.getLatLng(); msDraw(); }); MS.mb.on("drag", e => { MS.b = e.target.getLatLng(); msDraw(); });
+  MS.lbl = L.marker(MS.a, { pane: "measurePane", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="ms-wrap"></div>` }) }).addTo(MS.grp);
+  MS.lbl.getElement().addEventListener("click", e => { if (e.target.closest(".ms-x")) { e.stopPropagation(); clearMeasure(); } });
+  L.DomEvent.disableClickPropagation(MS.lbl.getElement());
+  msDraw(); if (navigator.vibrate) navigator.vibrate(40);
+}
+function clearMeasure() { if (!MS.on) return; MS.on = false; MS.grp.clearLayers(); }
+map.on("zoomend", () => { if (MS.on) msDraw(); });
+// two-finger long-press detection (capture phase, before Leaflet's pinch-zoom)
+(() => {
+  const el = map.getContainer(); let tm = null, p0 = null;
+  const pts = t => [...t].slice(0, 2).map(x => { const r = el.getBoundingClientRect(); return L.point(x.clientX - r.left, x.clientY - r.top); });
+  const cancel = () => { clearTimeout(tm); tm = null; p0 = null; };
+  el.addEventListener("touchstart", e => {
+    if (e.touches.length !== 2) return cancel();
+    if (e.target.closest(".leaflet-marker-icon,.leaflet-popup,.ms-wrap")) return;
+    p0 = pts(e.touches); clearTimeout(tm);
+    tm = setTimeout(() => { if (!p0) return; const [a, b] = p0; cancel(); startMeasure(map.containerPointToLatLng(a), map.containerPointToLatLng(b)); }, 600);
+  }, { capture: true, passive: true });
+  el.addEventListener("touchmove", e => { if (!p0) return; if (e.touches.length !== 2) return cancel(); const p = pts(e.touches); if (p[0].distanceTo(p0[0]) > 14 || p[1].distanceTo(p0[1]) > 14) cancel(); }, { capture: true, passive: true });
+  el.addEventListener("touchend", cancel, { capture: true, passive: true }); el.addEventListener("touchcancel", cancel, { capture: true, passive: true });
+})();
+function measureFromCenter() { const s = map.getSize(), c = map.containerPointToLatLng(L.point(s.x * .35, s.y * .45)), d = map.containerPointToLatLng(L.point(s.x * .65, s.y * .4)); startMeasure(c, d); }
 map.on("click", async e => {
+  if (MS.on) { clearMeasure(); return; }   // one tap closes the measure tool
   const { lat, lng } = e.latlng;
   if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
@@ -2181,6 +2237,7 @@ $("btn-toggle-drawer").onclick = () => {
 window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && MS.on) return clearMeasure();
   if (e.key === "Escape") { if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(e.shiftKey); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(true); return; }
@@ -2191,6 +2248,7 @@ document.addEventListener("keydown", e => {
   else if (k === "l") $("btn-layers").click();
   else if (k === "f") state.fly.on ? closeFly() : openFly();
   else if (k === "a") setAddMode(!state.addWpMode);
+  else if (k === "m") MS.on ? clearMeasure() : measureFromCenter();
   else if (k === "d") openDtoSheet();
   else if (k === "n") openDtoSheet("nrst");
   else if (k === "p") openPosSheet();
