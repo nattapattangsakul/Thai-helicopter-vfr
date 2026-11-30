@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="546b23716c">
+<html lang="th" data-build="bfabf96b17">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.b0d7765356.css" />
+<link rel="stylesheet" href="./assets/app.7448953abf.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -196,9 +196,9 @@
           <div class="flex gap-1.5">
             <div class="relative flex-1">
               <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input id="wp-search" list="wp-datalist" class="inp !pl-9 !text-[14px]" placeholder="ICAO / VOR / VFR point / พิกัด  ( / )" autocomplete="off"/>
+              <input id="wp-search" class="inp !pl-9 !text-[14px]" placeholder="ค้นหา ICAO / ชื่อสนามบิน / VOR / VFR point / พิกัด" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="wp-suggest" aria-expanded="false"/>
+              <div id="wp-suggest" class="wp-suggest hidden" role="listbox"></div>
             </div>
-            <datalist id="wp-datalist"></datalist>
             <button id="btn-add-wp" class="btn btn-go">+ เพิ่ม</button>
           </div>
           <p class="text-[11px] text-slate-500">พิกัดรองรับ DD, DDM, DMS และ 134523N1003006E • ลากจุดบนแผนที่เพื่อย้าย, ลากปุ่ม + กลางขาเพื่อแทรกจุด • แตะ Helipad (OSM) เพื่อเพิ่มเข้าเส้นทาง</p>
@@ -216,9 +216,9 @@
           <div class="grid grid-cols-2 gap-2">
             <div><label class="lbl">นามเรียกขาน (Callsign)</label><input id="s-callsign" class="inp !text-[14px] uppercase" placeholder="HS-HTA" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" /></div>
             <div><label class="lbl">แบบเฮลิคอปเตอร์</label><select id="s-preset" class="sel"></select></div>
-            <div><label class="lbl">TAS (kt)</label><input id="s-tas" type="number" inputmode="decimal" class="inp" placeholder="120"/></div>
-            <div><label class="lbl">อัตราสิ้นเปลือง (lbs/hr)</label><input id="s-burn" type="number" inputmode="decimal" class="inp" placeholder="500"/></div>
-            <div><label class="lbl">ความสูงบิน (ft MSL)</label><input id="s-alt" type="number" inputmode="decimal" step="100" class="inp" placeholder="1500"/></div>
+            <div><label class="lbl">TAS (kt)</label><input id="s-tas" type="number" inputmode="decimal" class="inp" placeholder="เช่น 120"/></div>
+            <div><label class="lbl">อัตราสิ้นเปลือง (lbs/hr)</label><input id="s-burn" type="number" inputmode="decimal" class="inp" placeholder="เช่น 500"/></div>
+            <div><label class="lbl">ความสูงบิน (ft MSL)</label><input id="s-alt" type="number" inputmode="decimal" step="100" class="inp" placeholder="เช่น 1500"/></div>
             <div><label class="lbl">Mag Var (°W บวก / °E ลบ)</label><input id="s-var" type="number" inputmode="decimal" step="0.1" class="inp" value="0.5"/></div>
           </div>
         </div>
@@ -255,6 +255,7 @@
             <div class="stat"><span>Trip fuel</span><b id="tot-fuel" class="!text-sky-300">0</b></div>
             <div class="stat"><span>ETA ปลายทาง</span><b id="tot-eta" class="!text-amber-300">--:--</b></div>
           </div>
+          <div id="navlog-need"></div>
           <div id="fuel-status-banner" class="hidden text-[12px] rounded-xl px-2.5 py-2 border"></div>
         </div>
 
@@ -608,6 +609,7 @@
         <button id="fm-zout" class="fbtn" aria-label="ซูมออก"><i data-lucide="minus" class="w-5 h-5"></i></button>
         <button id="fm-follow" class="fbtn on" title="ติดตามตำแหน่ง" aria-label="ติดตามตำแหน่ง"><i data-lucide="locate-fixed" class="w-5 h-5"></i></button>
         <button id="fm-base" class="fbtn" title="เปลี่ยนแผนที่" aria-label="เปลี่ยนแผนที่"><i data-lucide="layers" class="w-5 h-5"></i></button>
+        <button id="fm-nrst" class="fbtn nrst-btn" title="Nearest: สนามบินใกล้ที่สุด (D→ แตะเดียว)" aria-label="Nearest">NRST</button>
         <button id="fm-pos" class="fbtn pos-btn" title="รายงานตำแหน่ง (Position Report) ให้ ATC" aria-label="รายงานตำแหน่ง">POS</button>
         <button id="fm-mark" class="fbtn mark-btn" title="MARK: บันทึกตำแหน่งปัจจุบัน (พบเป้าหมาย)" aria-label="MARK">MK</button>
       </div>
@@ -782,7 +784,7 @@
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
           <span><b class="text-amber-300">F</b> โหมดบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span>
-          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
+          <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">N</b> Nearest</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Esc</b> ปิด</span>
         </div>
       </div>
     </div>
@@ -796,9 +798,9 @@
   <button id="btn-update-later" class="btn btn-sm !px-2" aria-label="ภายหลัง"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
 </div>
 
-<div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(245,165,36,.5)"></div>
+<div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.a6a83d9f7d.js"></script>
+<script src="./assets/app.5991f3443e.js"></script>
 </body>
 </html>
