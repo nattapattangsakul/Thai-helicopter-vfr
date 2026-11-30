@@ -651,10 +651,21 @@ function routeUndo(redo) {
 }
 function afterRouteChange() { routeHistRecord(); updateUndoBtns(); LS.set(K.route, state.route); state.profile = null; L_scan.clearLayers(); renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
 
+// Route editing lock: while locked, panning the map can never drag a waypoint or insert a point.
+function routeEditable() { return S.routeLock === false; }
+function renderRouteLock() {
+  const open = S.routeLock === false, b = $("btn-route-lock");
+  b.classList.toggle("on", open); b.setAttribute("aria-pressed", String(open));
+  b.title = open ? "แก้ไขเส้นทางบนแผนที่: เปิด (ลากจุดได้) — แตะเพื่อล็อก" : "เส้นทางล็อกอยู่ — แตะเพื่อเปิดการลากแก้ไขบนแผนที่";
+  $("route-lock-ic").innerHTML = `<i data-lucide="${open ? "lock-open" : "lock"}" class="w-[18px] h-[18px]"></i>`; lucide.createIcons();
+  $("route-lock-label").textContent = `แก้ไขเส้นทาง: ${open ? "เปิด" : "ล็อก"}`;
+}
+function setRouteLock(lock) { S.routeLock = lock; saveS(); renderRouteLock(); renderRoute(); toast(lock ? "ล็อกเส้นทางแล้ว — เลื่อนแผนที่ได้โดยเส้นทางไม่ขยับ" : "เปิดแก้ไขเส้นทาง — ลากจุดเพื่อย้าย, ลากจุดกลางขาเพื่อแทรกจุด"); }
+
 function renderRoute() {
   computeLegs();
   L_route.clearLayers();
-  const r = state.route, lines = [];
+  const r = state.route, lines = [], edit = routeEditable();
   for (let i = 0; i < r.length - 1; i++) {
     const a = r[i], b = r[i + 1];
     const active = state.fly.on && i + 1 === state.fly.target;
@@ -662,13 +673,14 @@ function renderRoute() {
     lines.push(L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: active ? "#f472b6" : "#f5a524", weight: active ? 6 : 4.5, opacity: .95, pane: "routePane" }).addTo(L_route));
     const leg = state.legs[i];
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
+    if (!edit) continue;   // locked: no drag handles to insert points
     const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(0)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
     h.on("drag", e => { const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
     h.on("dragend", e => { const p = e.target.getLatLng(); r.splice(i + 1, 0, { id: `WPT${r.length + 1}`, name: "", lat: p.lat, lon: p.lng, elev: 0, kind: "USR" }); afterRouteChange(); toast("แทรกจุดบินใหม่แล้ว"); });
   }
   r.forEach((w, idx) => {
-    const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:grab;transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
-    const m = L.marker([w.lat, w.lon], { icon, draggable: true, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
+    const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
+    const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
     m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div><div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red flex-1">ลบ</button></div></div>`);
     m.on("drag", e => { const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
     m.on("dragend", e => { const p = e.target.getLatLng(); w.lat = p.lat; w.lon = p.lng; if (w.kind !== "USR" && w.kind !== "CW") { w.kind = "USR"; w.id = w.id + "*"; } afterRouteChange(); });
@@ -1425,6 +1437,7 @@ function setAddMode(on) {
   if (on && !isLg() && sheetState !== "peek") setSheet("peek");
 }
 $("btn-add-wp-mode").onclick = () => setAddMode(!state.addWpMode);
+$("btn-route-lock").onclick = () => setRouteLock(S.routeLock !== false ? false : true);
 $("addmode-off").onclick = () => setAddMode(false);
 $("btn-zoom-in").onclick = () => map.zoomIn(); $("btn-zoom-out").onclick = () => map.zoomOut();
 $("btn-layers").onclick = () => { const p = $("layer-panel"); p.classList.toggle("hidden"); $("btn-layers").classList.toggle("on", !p.classList.contains("hidden")); };
@@ -2808,7 +2821,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); renderLog(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); renderLog(); renderRouteLock(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
