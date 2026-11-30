@@ -602,12 +602,18 @@ function renderRoute() {
     m.on("dragend", e => { const p = e.target.getLatLng(); w.lat = p.lat; w.lon = p.lng; if (w.kind !== "USR" && w.kind !== "CW") { w.kind = "USR"; w.id = w.id + "*"; } afterRouteChange(); });
   });
 
-  $("route-list").innerHTML = r.length ? r.map((w, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5">
+  $("route-list").innerHTML = r.length ? r.map((w, i) => { const l = state.legs[i - 1], tas = num(S.tas) > 0;
+      const info = l ? `↳ MH <b>${pad3(l.mh)}°</b> • ${l.dist.toFixed(1)} NM${tas && l.gs > 0 ? ` • ${hhmm(l.h)}` : ""}${num(S.burn) > 0 && l.gs > 0 ? ` • ${fmt(l.fuel)} lb` : ""}${l.msa ? ` • MSA ${fmt(l.msa)}` : ""}` : `จุดเริ่มต้น • ${fmtLL(w.lat, w.lon)}`;
+      return `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5">
       <span class="wp-num !w-6 !h-6 shrink-0">${i + 1}</span>
-      <div class="min-w-0 flex-1"><div class="text-[13px] font-semibold text-white truncate mono">${esc(w.id)} <span class="text-slate-400 font-normal text-[11px]">${esc(w.name && w.name !== w.id ? w.name : "")}</span></div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(w.lat, w.lon)}</div></div>
-      <button data-mv="${i}" data-d="-1" class="btn btn-sm !px-1.5" ${i === 0 ? "disabled" : ""}>↑</button><button data-mv="${i}" data-d="1" class="btn btn-sm !px-1.5" ${i === r.length - 1 ? "disabled" : ""}>↓</button><button data-rm="${i}" class="btn btn-sm btn-red !px-2">✕</button></div>`).join("")
-    : `<div class="text-[12px] text-slate-400 text-center py-4 rounded-xl" style="border:1px dashed var(--line)">ยังไม่มีจุดบิน — ค้นหาด้านบน หรือกดปุ่ม <b class="text-amber-300">📍+</b> ที่แถบเครื่องมือแล้วแตะแผนที่</div>`;
+      <button type="button" class="min-w-0 flex-1 text-left" data-goto="${i}" title="แสดงบนแผนที่"><div class="text-[13px] font-semibold text-white truncate mono">${esc(w.id)} <span class="text-slate-400 font-normal text-[11px]">${esc(w.name && w.name !== w.id ? w.name : "")}</span></div><div class="leg-info leading-snug">${info}</div></button>
+      <button data-mv="${i}" data-d="-1" class="btn btn-sm !px-1.5" ${i === 0 ? "disabled" : ""} aria-label="เลื่อนขึ้น">↑</button><button data-mv="${i}" data-d="1" class="btn btn-sm !px-1.5" ${i === r.length - 1 ? "disabled" : ""} aria-label="เลื่อนลง">↓</button><button data-rm="${i}" class="btn btn-sm btn-red !px-2" aria-label="ลบ">✕</button></div>`; }).join("")
+    : `<div class="rounded-xl p-3 space-y-2" style="border:1px dashed var(--line)"><div class="text-[13px] text-slate-200 font-semibold">เริ่มวางแผนบินใน 3 ขั้นตอน</div>
+        <button type="button" class="qs-row" data-qs="perf"><span class="wp-num !w-6 !h-6">1</span>เลือกแบบเฮลิคอปเตอร์ (TAS / อัตราสิ้นเปลือง)</button>
+        <button type="button" class="qs-row" data-qs="search"><span class="wp-num !w-6 !h-6">2</span>ค้นหาจุดบิน — ICAO, ชื่อสนามบิน, VOR, VFR point</button>
+        <button type="button" class="qs-row" data-qs="tap"><span class="wp-num !w-6 !h-6">3</span>หรือแตะแผนที่เพื่อเพิ่มจุด แล้วดูบรีฟก่อนบิน</button></div>`;
 
+  updateNeeds();
   const L2 = state.legs;
   $("navlog-tbody").innerHTML = L2.length ? L2.map(l => `<tr>
       <td class="py-1.5 px-1 text-slate-200 whitespace-nowrap">${esc(l.a.id)}<span class="text-slate-500">→</span>${esc(l.b.id)}</td>
@@ -651,6 +657,8 @@ window.removeWp = i => { state.route.splice(i, 1); map.closePopup(); afterRouteC
 window.saveRouteWp = i => { const w = state.route[i]; if (!w) return; upsertCwp(w.id, w.lat, w.lon); map.closePopup(); toast(`บันทึก ${w.id} แล้ว`); };
 
 $("route-list").addEventListener("click", e => {
+  const q = e.target.closest("[data-qs]"); if (q) { const k = q.dataset.qs; if (k === "perf") { $("s-preset").scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => $("s-preset").focus(), 350); } else if (k === "search") $("wp-search").focus(); else setAddMode(true); return; }
+  const gt = e.target.closest("[data-goto]"); if (gt) { const w = state.route[+gt.dataset.goto]; if (w) { map.flyTo([w.lat, w.lon], Math.max(map.getZoom(), 11)); if (!isLg()) setSheet("peek"); } return; }
   const mv = e.target.closest("[data-mv]"), rm = e.target.closest("[data-rm]");
   if (mv) { const i = +mv.dataset.mv, j = i + +mv.dataset.d; if (j < 0 || j >= state.route.length) return; [state.route[i], state.route[j]] = [state.route[j], state.route[i]]; afterRouteChange(); }
   if (rm) { state.route.splice(+rm.dataset.rm, 1); afterRouteChange(); }
@@ -935,15 +943,67 @@ function populateSelectors() {
   VFR_REPORTING_POINTS.forEach(p => dl.push([`${p.name} — VFR ${p.airport}`, `VFR:${p.id}`]));
   state.cwps.forEach((c, i) => dl.push([`${c.id} — Waypoint ที่บันทึก`, `CW:${i}`]));
   state.dlMap = new Map(dl);
-  $("wp-datalist").innerHTML = dl.map(d => `<option value="${esc(d[0])}"></option>`).join("");
   const apOpts = AIRPORTS.map(a => `<option value="${a.icao}">${a.icao} — ${esc(a.nameTh)}</option>`).join("");
   $("s-altn").innerHTML = `<option value="">— ไม่มี —</option>` + apOpts; $("s-altn").value = S.altn || "";
   if (!populateSelectors._ap) { populateSelectors._ap = true; AIRPORTS.forEach(a => $("notam-icao-filter").insertAdjacentHTML("beforeend", `<option value="${a.icao}">${a.icao}</option>`)); }
   $("s-preset").innerHTML = Object.entries(HELI_PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.name)}${p.tas ? ` — ${p.tas} kt / ${p.burn} lb/h` : ""}</option>`).join("");
   $("s-preset").value = S.preset in HELI_PRESETS ? S.preset : "custom";
 }
+// ---- Smart waypoint search (suggestion list, Garmin-style): prefix / name matches across airports, VORs,
+// VFR points, saved waypoints and coordinates, ranked by match quality then distance from the last
+// route point. Enter or tap adds the top / selected result and keeps the field ready for the next one.
+const SUG = { list: [], sel: 0 };
+function searchPoints(raw) {
+  const q = raw.trim(); if (!q) return [];
+  const U = q.toUpperCase(), Lq = q.toLowerCase(), out = [], r = state.route, g = state.gps, c = map.getCenter();
+  const ref = r.length ? r[r.length - 1] : g ? { lat: g.lat, lon: g.lon } : { lat: c.lat, lon: c.lng };
+  const add = (key, t, id, name, lat, lon, s) => out.push({ key, t, id, name, lat, lon, s, d: distNM(ref.lat, ref.lon, lat, lon), b: toMag(brgT(ref.lat, ref.lon, lat, lon)) });
+  const ll = parseUserCoords(q); if (ll) add(`LL:${ll.lat},${ll.lon}`, "พิกัด", fmtLL(ll.lat, ll.lon), "", ll.lat, ll.lon, -1);
+  const has = (v, x) => String(v || "").toLowerCase().includes(x);
+  const word = (v, x) => String(v || "").toLowerCase().split(/[\s/()-]+/).some(w => w.startsWith(x)) || String(v || "").toLowerCase().startsWith(x);
+  // ranking: exact id 0 • id prefix 1 • airport name 1.5 • VOR id prefix 1.2 • VFR name 2 • VOR name 2.5 • other "contains" 3
+  AIRPORTS.forEach(a => { const s = a.icao === U ? 0 : a.icao.startsWith(U) || a.iata === U ? 1 : word(a.name, Lq) || has(a.nameTh, Lq) ? 1.5 : has(a.name, Lq) ? 3 : null; if (s != null) add(`AP:${a.icao}`, "AD", a.icao, a.nameTh, a.lat, a.lon, s); });
+  VOR_STATIONS.forEach(v => { const s = v.id === U ? 0 : v.id.startsWith(U) ? 1.2 : word(v.name, Lq) ? 2.5 : has(v.name, Lq) ? 3 : null; if (s != null) add(`VOR:${v.id}`, "VOR", v.id, `${v.name} ${v.freq}`, v.lat, v.lon, s); });
+  VFR_REPORTING_POINTS.forEach(p => { const s = p.id === U || p.name.toUpperCase() === U ? 0 : p.name.toUpperCase().startsWith(U) || p.id.startsWith(U) ? 2 : has(p.name, Lq) ? 3 : null; if (s != null) add(`VFR:${p.id}`, "VFR", p.name, p.airport, p.lat, p.lon, s); });
+  state.cwps.forEach((w, i) => { const s = w.id.toUpperCase() === U ? 0 : w.id.toUpperCase().startsWith(U) ? 1 : has(w.id, Lq) ? 3 : null; if (s != null) add(`CW:${i}`, "WPT", w.id, "ที่บันทึก", w.lat, w.lon, s); });
+  return out.sort((a, b) => a.s - b.s || a.d - b.d).slice(0, 8);
+}
+const SUG_COL = { AD: "background:#14532d;color:#86efac", VOR: "background:#0c4a6e;color:#7dd3fc", VFR: "background:#78350f;color:#fde68a", WPT: "background:#083344;color:#67e8f9", "พิกัด": "background:#334155;color:#e2e8f0" };
+function renderSuggest() {
+  const box = $("wp-suggest"), q = $("wp-search").value;
+  SUG.list = searchPoints(q); SUG.sel = 0;
+  if (!q.trim()) { box.classList.add("hidden"); $("wp-search").setAttribute("aria-expanded", "false"); return; }
+  box.innerHTML = SUG.list.length ? SUG.list.map((x, i) => `<button type="button" class="wp-sug ${i === 0 ? "on" : ""}" data-sug="${i}" role="option"><span class="t" style="${SUG_COL[x.t]}">${x.t}</span><span class="min-w-0 flex-1 truncate"><b>${esc(x.id)}</b> <span class="text-slate-400 text-[12px]">${esc(x.name || "")}</span></span><span class="mono text-[11.5px] text-slate-400 shrink-0">${pad3(x.b)}° ${x.d < 10 ? x.d.toFixed(1) : Math.round(x.d)} NM</span></button>`).join("")
+    : `<div class="px-3 py-3 text-[12.5px] text-slate-400">ไม่พบ — ลอง ICAO (VTBD), ชื่อ (ดอนเมือง / Hua Hin), VOR (BKK) หรือพิกัด (13.75, 100.5)</div>`;
+  box.classList.remove("hidden"); $("wp-search").setAttribute("aria-expanded", "true");
+}
+function pickSuggest(i) {
+  const x = SUG.list[i]; if (!x) return false;
+  if (x.key.startsWith("LL:")) window.addLL(x.lat, x.lon); else window.addKey(x.key);
+  $("wp-search").value = ""; renderSuggest(); $("wp-search").focus(); return true;
+}
+$("wp-search").addEventListener("input", renderSuggest);
+$("wp-search").addEventListener("focus", () => { if (!isLg() && sheetState !== "full") setSheet("full"); if ($("wp-search").value) renderSuggest(); });
+$("wp-search").addEventListener("blur", () => setTimeout(() => $("wp-suggest").classList.add("hidden"), 150));
+$("wp-search").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!SUG.list.length) return; SUG.sel = (SUG.sel + (e.key === "ArrowDown" ? 1 : -1) + SUG.list.length) % SUG.list.length; document.querySelectorAll(".wp-sug").forEach((b, i) => b.classList.toggle("on", i === SUG.sel)); }
+  if (e.key === "Escape") { $("wp-suggest").classList.add("hidden"); }
+});
+$("wp-suggest").addEventListener("pointerdown", e => e.preventDefault());   // keep focus (and the keyboard) while tapping a row
+$("wp-suggest").addEventListener("click", e => { const b = e.target.closest("[data-sug]"); if (b) pickSuggest(+b.dataset.sug); });
+
+// ---- required performance inputs: highlight empty ones and explain why the navlog shows "--" ----
+function updateNeeds() {
+  const need = { "s-tas": !(num(S.tas) > 0), "s-burn": !(num(S.burn) > 0), "s-alt": !(num(S.alt) > 0), "s-fob": !(num(S.fob) > 0) };
+  Object.entries(need).forEach(([id, n]) => $(id).classList.toggle("need", n && state.route.length >= 2));
+  const box = $("navlog-need"); if (!box) return;
+  const miss = [need["s-tas"] && "TAS", need["s-burn"] && "อัตราสิ้นเปลือง", need["s-alt"] && "ความสูงบิน"].filter(Boolean);
+  box.innerHTML = state.route.length >= 2 && miss.length ? `<div class="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12px] text-amber-200" style="background:rgba(245,165,36,.1);border:1px solid rgba(245,165,36,.4)"><span class="flex-1">ยังไม่ได้ใส่ ${miss.join(" / ")} — GS, ETE, น้ำมัน และ MSA จะคำนวณเมื่อใส่ครบ</span><button type="button" class="btn btn-sm btn-amber shrink-0" id="btn-goto-perf">ใส่ค่า</button></div>` : "";
+  const b = $("btn-goto-perf"); if (b) b.onclick = () => { const t = need["s-tas"] || need["s-burn"] ? $("s-preset") : $("s-alt"); t.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => t.focus(), 350); };
+}
 function addFromSearch() {
   const v = $("wp-search").value.trim(); if (!v) return;
+  SUG.list = searchPoints(v); if (pickSuggest(SUG.sel < SUG.list.length ? SUG.sel : 0)) return;
   let key = state.dlMap.get(v);
   if (!key) { const up = v.toUpperCase(); if (AIRPORTS.some(a => a.icao === up)) key = `AP:${up}`; else if (VOR_STATIONS.some(x => x.id === up)) key = `VOR:${up}`; else { const p = VFR_REPORTING_POINTS.find(x => x.id === up || x.name.toUpperCase() === up); if (p) key = `VFR:${p.id}`; } }
   if (key) { window.addKey(key); $("wp-search").value = ""; return; }
@@ -1599,7 +1659,15 @@ function dtoRow(key, id, name, lat, lon, tag) {
   const d = o ? distNM(o.lat, o.lon, lat, lon) : null, b = o ? toMag(brgT(o.lat, o.lon, lat, lon)) : null, gs = g && g.gs > 10 ? g.gs : num(S.tas);
   return `<button class="dto-row" data-dto="${esc(key)}"><span class="min-w-0"><b>${esc(id)}</b> <span class="text-slate-400 text-[12px]">${esc(name || "")}</span>${tag ? ` <span class="pill pill-info">${tag}</span>` : ""}</span><span class="mono text-right shrink-0">${b != null ? `${pad3(b)}° • ${d < 10 ? d.toFixed(1) : Math.round(d)} NM${gs > 0 ? `<small class="block text-slate-500">${hhmm(d / gs)}</small>` : ""}` : ""}</span></button>`;
 }
+let dtoMode = "dto";
+function renderNearest() {   // Garmin-style NEAREST: closest airports with weather, bearing/distance/ETE, runway and tower freq
+  const g = state.gps, c = map.getCenter(), o = g ? { lat: g.lat, lon: g.lon } : { lat: c.lat, lon: c.lng }, gs = g && g.gs > 10 ? g.gs : num(S.tas);
+  const near = AIRPORTS.map(a => ({ a, d: distNM(o.lat, o.lon, a.lat, a.lon), b: toMag(brgT(o.lat, o.lon, a.lat, a.lon)) })).sort((x, y) => x.d - y.d).slice(0, 12);
+  $("dto-list").innerHTML = `<div class="sec-t">ใกล้${g ? "ตำแหน่งปัจจุบัน" : "กลางแผนที่ (ยังไม่มี GPS)"} — แตะเพื่อ D→</div>` + near.map(({ a, d, b }) => { const fc = flightCat(a.icao), fq = a.atc.TWR || a.atc.INFO || a.atc.APP || "";
+    return `<button class="dto-row" data-dto="AP:${a.icao}"><span class="min-w-0"><b>${a.icao}</b> <span class="text-slate-300 text-[12.5px]">${esc(a.nameTh)}</span>${fc.src === "METAR" ? ` <span class="pill ${fc.cls}">${fc.label.split(" ")[0]}</span>` : ""}<small class="block text-slate-400 mono text-[11px] truncate">RWY ${esc(a.runways[0] || "-")}${fq ? ` • ${esc(String(fq))}` : ""} • ${fmt(a.elev)} ft</small></span><span class="mono text-right shrink-0 text-[15px] text-white">${pad3(b)}°<small class="block text-[12px] text-amber-300">${d < 10 ? d.toFixed(1) : Math.round(d)} NM${gs > 0 ? ` • ${hhmm(d / gs)}` : ""}</small></span></button>`; }).join("");
+}
 function renderDtoList() {
+  if (dtoMode === "nrst") return renderNearest();
   const q = $("dto-q").value.trim().toLowerCase(), g = state.gps, out = [], f = state.fly;
   $("dto-cancel").classList.toggle("hidden", !f.dto); if (f.dto) $("dto-cancel").textContent = `ยกเลิก D→ ${f.dto.id} (กลับเข้าเส้นทาง)`;
   if (!q) {
@@ -1620,14 +1688,19 @@ function renderDtoList() {
   }
   $("dto-list").innerHTML = out.join("");
 }
-function openDtoSheet() { $("dto-sheet").classList.remove("hidden"); $("dto-q").value = ""; renderDtoList(); setTimeout(() => { if (isLg()) $("dto-q").focus(); }, 50); }
+function openDtoSheet(mode) {
+  dtoMode = mode === "nrst" ? "nrst" : "dto";
+  $("dto-title").textContent = dtoMode === "nrst" ? "Nearest — สนามบินใกล้ที่สุด" : "Direct-To";
+  $("dto-q").parentElement.style.display = dtoMode === "nrst" ? "none" : "";
+  $("dto-sheet").classList.remove("hidden"); $("dto-q").value = ""; renderDtoList(); setTimeout(() => { if (isLg() && dtoMode === "dto") $("dto-q").focus(); }, 50);
+}
 function closeDtoSheet() { $("dto-sheet").classList.add("hidden"); }
 $("dto-list").addEventListener("click", e => { const r = e.target.closest("[data-dto]"); if (r) window.dtoKey(r.dataset.dto); });
 $("dto-q").addEventListener("input", renderDtoList);
 $("dto-q").addEventListener("keydown", e => { if (e.key === "Enter") { const r = $("dto-list").querySelector("[data-dto]"); if (r) window.dtoKey(r.dataset.dto); } });
 $("dto-sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeDtoSheet(); });
 $("dto-cancel").onclick = () => cancelDto();
-$("fly-dto").onclick = openDtoSheet; $("btn-dto").onclick = openDtoSheet;
+$("fly-dto").onclick = () => openDtoSheet(); $("btn-dto").onclick = () => openDtoSheet(); $("fm-nrst").onclick = () => openDtoSheet("nrst");
 
 // =========================================================================
 // 13. TOOLS
@@ -2000,6 +2073,7 @@ document.addEventListener("keydown", e => {
   else if (k === "f") state.fly.on ? closeFly() : openFly();
   else if (k === "a") setAddMode(!state.addWpMode);
   else if (k === "d") openDtoSheet();
+  else if (k === "n") openDtoSheet("nrst");
   else if (k === "p") openPosSheet();
   else if (/^[1-8]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
 });
