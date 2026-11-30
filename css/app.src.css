@@ -198,6 +198,7 @@
   .leg-info { font:500 11px 'IBM Plex Mono',monospace; color:#94a3b8; }
   .leg-info b { color:#fcd34d; }
   .nrst-btn { font:800 10.5px 'IBM Plex Mono',monospace !important; color:#fde68a !important; background:rgba(120,53,15,.85) !important; border-color:rgba(245,165,36,.7) !important; }
+  .fly-auto { position:absolute; z-index:520; left:50%; top:96px; transform:translateX(-50%); display:flex; gap:8px; align-items:center; font-size:13px; color:#d1fae5; background:rgba(6,78,59,.92); border:1px solid rgba(52,211,153,.6); border-radius:999px; padding:5px 6px 5px 14px; white-space:nowrap; box-shadow:0 10px 30px -10px rgba(0,0,0,.8); }
   /* Position report */
   .pos-btn { font:800 11.5px 'IBM Plex Mono',monospace !important; color:#a5f3fc !important; letter-spacing:.3px; }
   .pos-text { font:600 17px/1.55 'IBM Plex Mono',monospace; color:#f8fafc; background:rgba(2,6,15,.65); border:1px solid rgba(34,211,238,.45); border-radius:14px; padding:12px 14px; white-space:pre-wrap; word-break:break-word; }

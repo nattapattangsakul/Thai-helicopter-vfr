@@ -433,7 +433,7 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar", posrep:"thv7_posrep" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar", posrep:"thv7_posrep", flights:"thv8_flights", curflt:"thv8_curflight" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
@@ -1538,7 +1538,7 @@ function onGps(pos) {
   if (lastFix && (gs == null || trk == null)) { const d = distNM(lastFix.lat, lastFix.lon, c.latitude, c.longitude), dt = (now - lastFix.t) / 3600e3; if (dt > 0 && d > .003) { if (gs == null) gs = d / dt; if (trk == null) trk = brgT(lastFix.lat, lastFix.lon, c.latitude, c.longitude); } }
   state.gps = { lat: c.latitude, lon: c.longitude, alt: c.altitude != null ? c.altitude * 3.28084 : null, gs: gs ?? 0, trk: trk ?? (state.gps?.trk ?? 0), acc: c.accuracy, t: now };
   lastFix = { lat: c.latitude, lon: c.longitude, t: now };
-  onFlyFix(); drawGps(); if (state.fly.on) { updateFly(); if (!state.fly.min) drawFlyDynamic(); }
+  onFlyFix(); flightDetect(state.gps); drawGps(); if (state.fly.on) { updateFly(); if (!state.fly.min) drawFlyDynamic(); }
 }
 // Planning map as a moving map: helicopter symbol, track vector, trail and optional follow.
 // Following pauses while the user touches the map and stops when the map is dragged, so the
@@ -1681,11 +1681,6 @@ $("fm-zin").onclick = () => FM.map && FM.map.zoomIn(1);
 $("fm-zout").onclick = () => FM.map && FM.map.zoomOut(1);
 $("fm-follow").onclick = () => { if (!state.gps) return toast("ยังไม่มีสัญญาณ GPS"); setFollow(true); };
 $("fm-base").onclick = () => { const k = FLY_BASES[(FLY_BASES.indexOf(FM.baseKey) + 1) % FLY_BASES.length]; setFlyBase(k); toast(`แผนที่: ${BASEMAPS[k].n}`); };
-$("fly-takeoff").onclick = () => {
-  if (!state.fly.takeoff || state.fly.landed) { state.fly.takeoff = Date.now(); state.fly.landed = null; FM.trail = []; if (state.fly.target < 1) state.fly.target = 1; fillFlyWp(); toast(`Takeoff ${utc(new Date())}`); }
-  else { state.fly.landed = Date.now(); toast(`Landing ${utc(new Date())} • เวลาบิน ${hhmm((state.fly.landed - state.fly.takeoff) / 3600e3)}`); }
-  saveFly(); updateFly();
-};
 function alongTrackNM(p, a, b) { const d13 = distNM(a.lat, a.lon, p.lat, p.lon) / 3440.065, x = xteNM(p, a, b) / 3440.065; return Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(x)))) * 3440.065 * (Math.cos(toRad(brgT(a.lat, a.lon, p.lat, p.lon) - brgT(a.lat, a.lon, b.lat, b.lon))) < 0 ? -1 : 1); }
 function updateFly() {
   const r = state.route, f = state.fly, g = state.gps, nav = navLeg(), tgt = nav.to, prev = nav.from;
@@ -2764,6 +2759,94 @@ $("pos-alt-plan").onclick = () => { $("pos-alt").value = num(S.alt) || ""; build
 $("pos-alt-gps").onclick = () => { const g = state.gps; if (!g || g.alt == null) return toast("GPS ยังไม่มีค่าความสูง"); $("pos-alt").value = Math.round(g.alt / 100) * 100; buildPosReport(); toast("ความสูง GPS คลาดเคลื่อนได้มาก — ตรวจกับ altimeter"); };
 $("fm-pos").onclick = openPosSheet; $("btn-pos").onclick = openPosSheet;
 
+// =========================================================================
+// AUTOMATIC TAKEOFF / LANDING + FLIGHT LOG
+// Takeoff: GS ≥ 25 kt continuously for 8 s (start time = first fix ≥ 15 kt).
+// Landing: GS < 5 kt continuously for 90 s (time = first slow fix); "ยังบินอยู่" undoes it.
+// Each flight is stored automatically: summary in localStorage, GPS track in IndexedDB.
+// =========================================================================
+const FL = { list: LS.get(K.flights, []), cur: LS.get(K.curflt, null), fastSince: null, slowSince: null, lastSave: 0, lastUndo: null };
+function placeName(lat, lon) {
+  const ap = AIRPORTS.map(a => ({ a, d: distNM(lat, lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d)[0];
+  if (ap && ap.d <= 3) return ap.a.icao;
+  const w = [...state.route, ...state.cwps].map(p => ({ p, d: distNM(lat, lon, p.lat, p.lon) })).sort((x, y) => x.d - y.d)[0];
+  if (w && w.d <= 1) return w.p.id;
+  const dm = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a); return `${d}°${((a - d) * 60).toFixed(1)}'${v >= 0 ? p : n}`; };
+  return `${dm(lat, "N", "S")} ${dm(lon, "E", "W")}`;
+}
+function saveCur(force) { if (!FL.cur) { try { localStorage.removeItem(K.curflt); } catch (_) {} idbSet(K.curflt, null); return; } if (force || Date.now() - FL.lastSave > 30e3) { FL.lastSave = Date.now(); LS.set(K.curflt, FL.cur); } }
+function startFlight(t, how) {
+  const f = state.fly, g = state.gps;
+  f.takeoff = t; f.landed = null; FM.trail = []; if (f.target < 1) f.target = 1; fillFlyWp(); saveFly();
+  const p = g ? { lat: g.lat, lon: g.lon } : state.route[0] || { lat: map.getCenter().lat, lon: map.getCenter().lng };
+  FL.cur = { id: t, takeoff: t, how, from: placeName(p.lat, p.lon), fromLL: [p.lat, p.lon], route: state.route.map(w => w.id), callsign: S.callsign || "", aircraft: (HELI_PRESETS[S.preset] || {}).name || "Custom", burn: num(S.burn), track: g ? [[+g.lat.toFixed(5), +g.lon.toFixed(5), g.alt != null ? Math.round(g.alt) : null, t]] : [], dist: 0, maxAlt: g && g.alt != null ? Math.round(g.alt) : null };
+  saveCur(true); toast(`${how === "auto" ? "ตรวจพบ " : ""}Takeoff ${utc(new Date(t))} จาก ${FL.cur.from}`); if (navigator.vibrate) navigator.vibrate(150); updateFly(); renderLog();
+}
+function endFlight(t, how) {
+  const f = state.fly, c = FL.cur; f.landed = t; saveFly();
+  if (c) {
+    const last = c.track[c.track.length - 1] || [c.fromLL[0], c.fromLL[1]], h = (t - c.takeoff) / 3600e3;
+    const rec = { id: c.id, takeoff: c.takeoff, landing: t, how: `${c.how}/${how}`, from: c.from, to: placeName(last[0], last[1]), route: c.route, callsign: c.callsign, aircraft: c.aircraft, hours: h, dist: c.dist, maxAlt: c.maxAlt, fuel: c.burn ? Math.round(c.burn * h) : null, pts: c.track.length, marks: SAR.marks.filter(m => m.t >= c.takeoff && m.t <= t).length };
+    FL.list.unshift(rec); FL.list = FL.list.slice(0, 300); LS.set(K.flights, FL.list); idbSet(`thv_trk_${c.id}`, c.track);
+    FL.lastUndo = { rec, cur: c, how }; FL.cur = null; saveCur(true);
+    toast(`${how === "auto" ? "ตรวจพบ " : ""}Landing ${utc(new Date(t))} ที่ ${rec.to} • เวลาบิน ${hhmm(h)} • บันทึกแล้ว`); if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+    if (how === "auto") { $("fly-auto-msg").textContent = `ลงจอดที่ ${rec.to} ${utc(new Date(t))}`; $("fly-auto").style.display = ""; clearTimeout(FL.autoT); FL.autoT = setTimeout(() => $("fly-auto").style.display = "none", 120e3); }
+  } else toast(`Landing ${utc(new Date(t))}`);
+  updateFly(); renderLog();
+}
+$("fly-auto-undo").onclick = () => {   // auto-landing was a long hover: resume the same flight
+  const u = FL.lastUndo; if (!u) return; $("fly-auto").style.display = "none";
+  FL.list = FL.list.filter(r => r.id !== u.rec.id); LS.set(K.flights, FL.list); FL.cur = u.cur; FL.lastUndo = null; FL.slowSince = null;
+  state.fly.landed = null; saveFly(); saveCur(true); toast("ยกเลิก Landing — บันทึกเที่ยวบินต่อ"); updateFly(); renderLog();
+};
+function flightDetect(g) {   // called on every GPS fix
+  const f = state.fly, airborne = f.takeoff && !f.landed;
+  if (airborne && FL.cur && g.acc < 100) {   // record track: every 0.05 NM or 30 s
+    const tr = FL.cur.track, last = tr[tr.length - 1], d = last ? distNM(last[0], last[1], g.lat, g.lon) : 0;
+    if (!last || d >= .05 || g.t - last[3] >= 30e3) { if (last) FL.cur.dist += d; tr.push([+g.lat.toFixed(5), +g.lon.toFixed(5), g.alt != null ? Math.round(g.alt) : null, g.t]); if (tr.length > 6000) tr.splice(1, 1); if (g.alt != null) FL.cur.maxAlt = Math.max(FL.cur.maxAlt ?? -1e9, Math.round(g.alt)); saveCur(); }
+  }
+  if (!$("s-autoflight").checked || !f.on || g.acc > 60) return;
+  if (!airborne) { if (g.gs >= 15) { FL.fastSince ??= g.t; if (g.gs >= 25 && g.t - FL.fastSince >= 8e3) { const t0 = FL.fastSince; FL.fastSince = null; startFlight(t0, "auto"); } } else FL.fastSince = null; }
+  else { if (g.gs < 5) { FL.slowSince ??= g.t; if (g.t - FL.slowSince >= 90e3) { const t0 = FL.slowSince; FL.slowSince = null; endFlight(t0, "auto"); } } else FL.slowSince = null; }
+}
+$("fly-takeoff").onclick = () => { const f = state.fly; if (!f.takeoff || f.landed) startFlight(Date.now(), "manual"); else endFlight(Date.now(), "manual"); };
+$("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange = e => { S.autoFlight = e.target.checked; saveS(); };
+// ---- logbook UI ----
+const L_track = L.layerGroup().addTo(map);
+const dz = t => new Date(t).toISOString().slice(11, 16) + "Z", dday = t => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" });
+function renderLog() {
+  const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), y0 = new Date(now.getFullYear(), 0, 1).getTime();
+  const sum = from => FL.list.filter(r => r.takeoff >= from).reduce((s, r) => s + r.hours, 0);
+  $("log-sum").innerHTML = `<div class="stat"><span>เดือนนี้</span><b>${hhmm(sum(m0)) === "--:--" ? "0:00" : hhmm(sum(m0))}</b></div><div class="stat"><span>ปีนี้</span><b>${hhmm(sum(y0)) === "--:--" ? "0:00" : hhmm(sum(y0))}</b></div><div class="stat"><span>เที่ยวบินทั้งหมด</span><b>${FL.list.length}</b></div>`;
+  const cur = FL.cur && state.fly.takeoff && !state.fly.landed ? `<div class="rounded-xl p-2.5 text-[12.5px]" style="background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.45)"><b class="text-emerald-300">● กำลังบิน</b> <span class="mono">${esc(FL.cur.from)} • ขึ้น ${dz(FL.cur.takeoff)} • ${hhmm((Date.now() - FL.cur.takeoff) / 3600e3)} • ${FL.cur.dist.toFixed(1)} NM</span></div>` : "";
+  $("log-list").innerHTML = cur + (FL.list.length ? FL.list.slice(0, 50).map((r, i) => `<div class="rounded-xl p-2.5 space-y-1" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
+      <div class="flex items-center justify-between gap-2"><span class="mono text-[13px] text-white font-semibold truncate">${esc(r.from)} → ${esc(r.to)}</span><span class="mono text-[13px] text-emerald-300 shrink-0">${hhmm(r.hours)}</span></div>
+      <div class="mono text-[11px] text-slate-400">${dday(r.takeoff)} • ${dz(r.takeoff)}–${dz(r.landing)} • ${r.dist.toFixed(1)} NM${r.fuel ? ` • ~${fmt(r.fuel)} lb` : ""}${r.callsign ? ` • ${esc(r.callsign)}` : ""}${r.how.includes("auto") ? ` • <span class="text-sky-300">อัตโนมัติ</span>` : ""}</div>
+      <div class="flex gap-1.5"><button class="btn btn-sm flex-1" data-lgv="${i}"><i data-lucide="map" class="w-3.5 h-3.5"></i>เส้นทางที่บิน</button><button class="btn btn-sm flex-1" data-lgx="${i}"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>GPX</button><button class="btn btn-sm btn-red !px-2" data-lgd="${i}" aria-label="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div>`).join("")
+    : `<p class="text-[12px] text-slate-500">ยังไม่มีเที่ยวบิน — เข้าโหมดบินแล้วเริ่มบิน ระบบจะบันทึกให้อัตโนมัติ (หรือกด Takeoff / Landing เอง)</p>`);
+  lucide.createIcons();
+}
+async function flightTrack(r) { const t = await idbGet(`thv_trk_${r.id}`); return Array.isArray(t) ? t : []; }
+$("log-list").addEventListener("click", async e => {
+  const v = e.target.closest("[data-lgv]"), x = e.target.closest("[data-lgx]"), d = e.target.closest("[data-lgd]");
+  if (v) { const r = FL.list[+v.dataset.lgv], tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
+    const ll = tr.map(p => [p[0], p[1]]); L.polyline(ll, { color: "#22d3ee", weight: 4, opacity: .9 }).bindPopup(`<div class="text-xs"><b>${esc(r.from)} → ${esc(r.to)}</b><div class="mono">${dday(r.takeoff)} ${dz(r.takeoff)}–${dz(r.landing)} • ${hhmm(r.hours)} • ${r.dist.toFixed(1)} NM</div><button onclick="L_track.clearLayers()" class="btn btn-sm w-full mt-1">ซ่อนเส้นทาง</button></div>`).addTo(L_track);
+    L.circleMarker(ll[0], { radius: 6, color: "#fff", fillColor: "#22c55e", fillOpacity: 1 }).addTo(L_track); L.circleMarker(ll[ll.length - 1], { radius: 6, color: "#fff", fillColor: "#ef4444", fillOpacity: 1 }).addTo(L_track);
+    map.fitBounds(L.latLngBounds(ll), mapPad()); if (!isLg()) setSheet("peek"); }
+  if (x) { const r = FL.list[+x.dataset.lgx], tr = await flightTrack(r); if (!tr.length) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="THAI HELI-VFR EFB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${esc(r.from)}-${esc(r.to)} ${new Date(r.takeoff).toISOString().slice(0, 10)}</name></metadata>\n  <trk><name>${esc(r.callsign || "flight")} ${esc(r.from)}-${esc(r.to)}</name><trkseg>\n${tr.map(p => `    <trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${(p[2] / 3.28084).toFixed(0)}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n")}\n  </trkseg></trk>\n</gpx>\n`;
+    shareOrDownload(`flight-${new Date(r.takeoff).toISOString().slice(0, 10)}-${r.from}-${r.to}.gpx`.replace(/[^\w.-]+/g, "_"), gpx, "application/gpx+xml"); }
+  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); renderLog(); }
+});
+$("log-csv").onclick = () => {
+  if (!FL.list.length) return toast("ยังไม่มีเที่ยวบิน");
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Date (ICT)", "Callsign", "Aircraft", "From", "To", "Takeoff (UTC)", "Landing (UTC)", "Flight time (h:mm)", "Hours", "Distance (NM)", "Max GPS alt (ft)", "Est. fuel (lb)", "Route", "Detection"]]
+    .concat(FL.list.map(r => [new Date(r.takeoff).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" }), r.callsign, r.aircraft, r.from, r.to, new Date(r.takeoff).toISOString().slice(0, 16).replace("T", " "), new Date(r.landing).toISOString().slice(0, 16).replace("T", " "), hhmm(r.hours), r.hours.toFixed(2), r.dist.toFixed(1), r.maxAlt ?? "", r.fuel ?? "", (r.route || []).join(" "), r.how]));
+  shareOrDownload(`flight-log-${stamp()}.csv`, "﻿" + rows.map(r => r.map(q).join(",")).join("\r\n"), "text/csv");
+};
+setInterval(() => { if (FL.cur && !$("tab-tools").classList.contains("hidden")) renderLog(); }, 30e3);
+
 // ---- automatic Series J update: data/notam-j.json is produced by the "Update NOTAM" GitHub Action ----
 async function updateNotamsFromServer(manual) {
   const btn = $("btn-notam-update"); if (manual) { btn.disabled = true; toast("กำลังตรวจ NOTAM ล่าสุด..."); }
@@ -2805,7 +2888,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); renderLog(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
