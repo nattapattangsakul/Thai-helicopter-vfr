@@ -1,5 +1,5 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "bd2f86a2a4";
+const VERSION = "b6e0ca536d";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles (also filled by "ดาวน์โหลดแผนที่ออฟไลน์")
 const LIB = "thv-lib-v1";         // on-demand libraries (pdf.js for NOTAM import)
@@ -12,7 +12,7 @@ const PRECACHE = [
   "./manifest.webmanifest",
   "./css/fonts.css",
   "./assets/app.aeeadcde94.css",
-  "./assets/app.aaf276be4a.js",
+  "./assets/app.a4a43d3af5.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",

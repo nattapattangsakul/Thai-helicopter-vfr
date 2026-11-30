@@ -632,7 +632,24 @@ function weightCalc() {
   return { zfw, tow, lw, mtow, margin: mtow - tow, maxFuel: mtow > 0 ? mtow - zfw + fp.taxi : 0 };
 }
 
-function afterRouteChange() { LS.set(K.route, state.route); state.profile = null; L_scan.clearLayers(); renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
+// ---- route undo / redo: every route change (add, insert, drag, delete, reorder, reverse, clear, import)
+// goes through afterRouteChange, which records a snapshot ----
+const RH = { past: [], future: [], cur: null, busy: false };
+function routeHistRecord() {
+  const snap = JSON.stringify(state.route);
+  if (RH.cur == null) { RH.cur = snap; return; }
+  if (snap === RH.cur || RH.busy) { RH.cur = snap; return; }
+  RH.past.push(RH.cur); if (RH.past.length > 80) RH.past.shift(); RH.cur = snap; RH.future = [];
+}
+function updateUndoBtns() { $("btn-undo").disabled = !RH.past.length; $("btn-redo").disabled = !RH.future.length; }
+function routeUndo(redo) {
+  const from = redo ? RH.future : RH.past, to = redo ? RH.past : RH.future; if (!from.length) return;
+  to.push(RH.cur); RH.cur = from.pop(); RH.busy = true; state.route = JSON.parse(RH.cur);
+  if (state.fly.target > state.route.length - 1) state.fly.target = Math.max(1, state.route.length - 1);
+  afterRouteChange(); RH.busy = false; if (state.fly.on) { fillFlyWp(); drawFlyStatic(); }
+  toast(`${redo ? "ทำซ้ำ" : "ย้อนกลับ"}แล้ว — เส้นทาง ${state.route.length} จุด`);
+}
+function afterRouteChange() { routeHistRecord(); updateUndoBtns(); LS.set(K.route, state.route); state.profile = null; L_scan.clearLayers(); renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
 
 function renderRoute() {
   computeLegs();
@@ -1354,7 +1371,8 @@ $("save-route-form").addEventListener("submit", e => {
   else state.savedRoutes.unshift({ id: `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
   LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
-$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว"); };
+$("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
+$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
 $("btn-invert-route").onclick = () => { if (state.route.length < 2) return; state.route.reverse(); afterRouteChange(); toast("กลับทิศเส้นทางแล้ว"); };
 function mapPad() {
   const top = 76, sheet = isLg() ? 0 : parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")) || 0;
@@ -2156,6 +2174,8 @@ window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(e.shiftKey); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(true); return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$("app-modal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
@@ -2694,7 +2714,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   if (!state.cwps.length) { const v = await idbGet(K.wps); if (Array.isArray(v)) state.cwps = v; }
   if (!state.savedRoutes.length) { const v = await idbGet(K.routes); if (Array.isArray(v)) state.savedRoutes = v; }
   if (!state.route.length) { const v = await idbGet(K.route); if (Array.isArray(v)) state.route = v; }
-  populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
+  routeHistRecord(); populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
   renderMapMarkers(); renderCwps(); renderSavedRoutes(); renderAirportsList(); renderNotams(); renderRoute(); renderWxCards();
   if (state.route.length >= 2) { fitRoute(); scheduleProfile(); scheduleTerrainOverlay(); }
   try { const t = localStorage.getItem("thv2_tab"); if (t && $("tab-" + t)) switchTab(t); } catch (_) {}
