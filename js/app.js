@@ -602,17 +602,17 @@ function renderNotamLayer() {
 // 4. ROUTE, NAVLOG (WIND TRIANGLE), PROFILE
 // =========================================================================
 function computeLegs() {
-  const legs = []; const tas = num(S.tas), burn = num(S.burn), wd = num(S.wdir), ws = num(S.wspd);
+  const legs = []; const tas = num(S.tas), burn = num(S.burn), wd0 = num(S.wdir), ws0 = num(S.wspd);
   let t = getEtd().getTime(), cumD = 0, cumH = 0;
   for (let i = 0; i < state.route.length - 1; i++) {
     const a = state.route[i], b = state.route[i + 1];
-    const dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon);
+    const dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon), lw = legWindFor(i), wd = lw ? lw.dir : wd0, ws = lw ? lw.spd : ws0;
     let wca = 0, gs = tas;
     if (tas > 0 && ws > 0) { const ang = toRad(wd - tc); const x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
     const th = (tc + wca + 360) % 360, mh = toMag(th);
     const h = gs > 0 ? dist / gs : 0; cumD += dist; cumH += h; t += h * 3600e3;
     const msa = state.profile && state.profile.legMax[i] != null ? Math.ceil((state.profile.legMax[i] + 1000) / 100) * 100 : null;
-    legs.push({ i, a, b, dist, tc, mc: toMag(tc), wca, th, mh, gs, h, fuel: h * burn, eta: new Date(t), cumD, cumH, msa });
+    legs.push({ i, a, b, dist, tc, mc: toMag(tc), wca, th, mh, gs, h, fuel: h * burn, eta: new Date(t), cumD, cumH, msa, wdir: wd, wspd: ws, wForecast: !!lw });
   }
   const trip = legs.reduce((s, l) => s + l.fuel, 0);
   state.legs = legs; state.totals = { dist: cumD, h: cumH, trip, eta: legs.length ? legs[legs.length - 1].eta : null };
@@ -658,7 +658,7 @@ function renderRoute() {
   });
 
   $("route-list").innerHTML = r.length ? r.map((w, i) => { const l = state.legs[i - 1], tas = num(S.tas) > 0;
-      const info = l ? `↳ MH <b>${pad3(l.mh)}°</b> • ${l.dist.toFixed(1)} NM${tas && l.gs > 0 ? ` • ${hhmm(l.h)}` : ""}${num(S.burn) > 0 && l.gs > 0 ? ` • ${fmt(l.fuel)} lb` : ""}${l.msa ? ` • MSA ${fmt(l.msa)}` : ""}` : `จุดเริ่มต้น • ${fmtLL(w.lat, w.lon)}`;
+      const info = l ? `↳ MH <b>${pad3(l.mh)}°</b> • ${l.dist.toFixed(1)} NM${tas && l.gs > 0 ? ` • ${hhmm(l.h)}` : ""}${num(S.burn) > 0 && l.gs > 0 ? ` • ${fmt(l.fuel)} lb` : ""}${l.msa ? ` • MSA ${fmt(l.msa)}` : ""}${l.wForecast ? ` • ลม ${pad3(l.wdir)}/${l.wspd}` : ""}` : `จุดเริ่มต้น • ${fmtLL(w.lat, w.lon)}`;
       return `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5">
       <span class="wp-num !w-6 !h-6 shrink-0">${i + 1}</span>
       <button type="button" class="min-w-0 flex-1 text-left" data-goto="${i}" title="แสดงบนแผนที่"><div class="text-[13px] font-semibold text-white truncate mono">${esc(w.id)} <span class="text-slate-400 font-normal text-[11px]">${esc(w.name && w.name !== w.id ? w.name : "")}</span></div><div class="leg-info leading-snug">${info}</div></button>
@@ -1130,6 +1130,15 @@ async function loadWeather() {
     renderWxCards(); renderAirportsList(); renderBrief();
   } catch (_) { setSrc("Open-Meteo", "ออฟไลน์", false); renderWxCards(); }
 }
+// fetch with retry on rate-limit / server errors (Open-Meteo answers 429 when its free quota is busy)
+async function fetchRetry(url, tries = 4) {
+  for (let i = 0; ; i++) {
+    let r = null; try { r = await fetch(url); } catch (e) { if (i >= tries - 1) throw e; }
+    if (r && (r.ok || ![429, 500, 502, 503, 504].includes(r.status))) return r;
+    if (i >= tries - 1) return r || Promise.reject(new Error("network"));
+    await new Promise(res => setTimeout(res, 1200 * 2 ** i + Math.random() * 400));
+  }
+}
 function windLevelFor(alt) { return alt < 1200 ? "10m" : alt < 3800 ? "925hPa" : alt < 7500 ? "850hPa" : "700hPa"; }
 async function fetchWindsAloft() {
   const r = state.route; if (r.length < 1) { toast("เพิ่มเส้นทางก่อน"); return; }
@@ -1137,7 +1146,7 @@ async function fetchWindsAloft() {
   const alt = num(S.alt) || 1000, lv = windLevelFor(alt);
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${lo.toFixed(3)}&hourly=wind_speed_${lv},wind_direction_${lv}&wind_speed_unit=kn&forecast_days=3&timezone=GMT`;
-    const d = await (await fetch(url)).json(); const etd = getEtd(); const key = etd.toISOString().slice(0, 13) + ":00";
+    const rr = await fetchRetry(url); if (!rr.ok) throw new Error(rr.status); const d = await rr.json(); const etd = getEtd(); const key = etd.toISOString().slice(0, 13) + ":00";
     let i = d.hourly.time.indexOf(key); if (i < 0) i = 0;
     S.wdir = Math.round(d.hourly[`wind_direction_${lv}`][i]); S.wspd = Math.round(d.hourly[`wind_speed_${lv}`][i]); saveS();
     $("s-wdir").value = S.wdir; $("s-wspd").value = S.wspd;
@@ -1145,7 +1154,36 @@ async function fetchWindsAloft() {
     renderRoute(); toast("อัปเดตลมระดับบินแล้ว");
   } catch (_) { toast("ดึงลมพยากรณ์ไม่ได้"); }
 }
-$("btn-fetch-wind").onclick = fetchWindsAloft;
+$("btn-fetch-wind").onclick = async () => { await fetchWindsAloft(); await fetchLegWinds(true); renderLegWindNote(); };
+// ---- Forecast wind per leg (Open-Meteo, pressure level nearest the planned altitude, at each leg's
+// mid-point and mid-time). When enabled, every navlog leg uses its own wind for WCA / MH / GS / fuel.
+const legWindKey = () => `${routeKey()}|${windLevelFor(num(S.alt) || 1000)}|${S.etd || ""}`;
+function legWindFor(i) { const w = state.legWinds; return S.legWind && w && w.key === legWindKey() ? w.list[i] : null; }
+async function fetchLegWinds(silent) {
+  const r = state.route; if (r.length < 2) { if (!silent) toast("เพิ่มเส้นทางก่อน"); return false; }
+  const lv = windLevelFor(num(S.alt) || 1000), mids = [];
+  for (let i = 0; i < r.length - 1; i++) mids.push({ lat: (r[i].lat + r[i + 1].lat) / 2, lon: (r[i].lon + r[i + 1].lon) / 2 });
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${mids.map(m => m.lat.toFixed(3)).join(",")}&longitude=${mids.map(m => m.lon.toFixed(3)).join(",")}&hourly=wind_speed_${lv},wind_direction_${lv}&wind_speed_unit=kn&forecast_days=3&timezone=GMT`;
+    const res = await fetchRetry(url); if (!res.ok) throw new Error(res.status); let d = await res.json(); if (!Array.isArray(d)) d = [d];
+    const legs = state.legs, t0 = getEtd().getTime();
+    const list = d.map((loc, i) => {   // hour nearest the time the aircraft is half-way along the leg
+      const l = legs[i], tm = l && l.eta ? l.eta.getTime() - l.h * 1800e3 : t0, key = new Date(Math.round(tm / 3600e3) * 3600e3).toISOString().slice(0, 13) + ":00";
+      let k = loc.hourly.time.indexOf(key); if (k < 0) k = 0;
+      return { dir: Math.round(loc.hourly[`wind_direction_${lv}`][k]), spd: Math.round(loc.hourly[`wind_speed_${lv}`][k]), hour: loc.hourly.time[k].slice(11, 16) + "Z" };
+    });
+    state.legWinds = { key: legWindKey(), list, lv, at: Date.now() }; S.legWind = true; saveS(); $("s-legwind").checked = true;
+    renderRoute(); if (!silent) toast(`ลมพยากรณ์แยก ${list.length} ขา (${lv === "10m" ? "ผิวพื้น" : lv}) แล้ว`);
+    return true;
+  } catch (_) { if (!silent) toast("ดึงลมพยากรณ์แยกขาไม่ได้"); return false; }
+}
+function windComp(wd, ws, tc) { const a = toRad(wd - tc); return { head: ws * Math.cos(a), cross: ws * Math.sin(a) }; }   // head > 0 = headwind, cross > 0 = from the right
+function renderLegWindNote() {
+  const w = state.legWinds, ok = w && w.key === legWindKey();
+  $("legwind-note").textContent = ok ? `ลมพยากรณ์แยกขา ${w.list.length} ขา • ${w.lv === "10m" ? "ผิวพื้น 10 m" : w.lv} • ดึงเมื่อ ${ict(new Date(w.at))} น.` : S.legWind ? "ยังไม่มีลมแยกขาสำหรับเส้นทาง/ความสูงนี้ — กด \"ดึงลมพยากรณ์\"" : "ปิดอยู่ — ทุกขาใช้ลมด้านบน";
+}
+$("s-legwind").checked = !!S.legWind;
+$("s-legwind").onchange = e => { S.legWind = e.target.checked; saveS(); renderRoute(); renderLegWindNote(); if (S.legWind && !(state.legWinds && state.legWinds.key === legWindKey())) fetchLegWinds(); };
 
 // ---- Weather animation: Himawari-9 infrared (NASA GIBS, every 10 min) or RainViewer radar ----
 // RainViewer's composite over Thailand often contains clutter and horizontal bands from the source
@@ -1530,6 +1568,7 @@ function openFly() {
     drawFlyDynamic(); flyRange();
   }, 30);
   startGps(false); setWake(true); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
+  if (S.legWind && navigator.onLine && state.route.length > 1 && (!state.legWinds || state.legWinds.key !== legWindKey() || Date.now() - state.legWinds.at > 45 * 60e3)) fetchLegWinds(true).then(ok => ok && updateFly());
 }
 function closeFly() { state.fly.on = false; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.add("hidden"); document.body.classList.remove("night-dim"); setWake(false); renderRoute(); }
 $("btn-fly").onclick = openFly; $("fly-exit").onclick = () => { if (state.fly.takeoff && !state.fly.landed && !confirm("ยังไม่ได้กด Landing — ออกจากโหมดบิน?")) return; closeFly(); };
@@ -1566,7 +1605,15 @@ function updateFly() {
   updateBingo(g, fuelRem);
   set("t-wpname", tgt ? (nav.dto ? "D→ " : "") + tgt.id : ""); set("t-destname", dest ? dest.id : "");
   set("t-mh", leg ? pad3(leg.mh) + "°" : "--"); set("t-mh-s", leg ? `TC ${pad3(leg.tc)}° • WCA ${leg.wca >= 0 ? "+" : ""}${leg.wca.toFixed(0)}°` : "--");
-  set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--"); set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
+  set("t-msa", leg && leg.msa ? fmt(leg.msa) : nav.dto ? "—" : "--");
+  // wind on this leg: per-leg forecast when available, else the planned wind; components vs desired track
+  { const wd = leg && leg.wdir != null ? leg.wdir : num(S.wdir), ws = leg && leg.wspd != null ? leg.wspd : num(S.wspd), tcT = leg ? leg.tc : null;
+    set("t-wind-src", leg && leg.wForecast ? `(พยากรณ์ ${state.legWinds.lv === "10m" ? "ผิวพื้น" : state.legWinds.lv})` : "(ตามที่ใส่ในแผน)");
+    if (ws > 0 && tcT != null) { const c = windComp(wd, ws, tcT), hw = Math.round(c.head), xw = Math.round(Math.abs(c.cross));
+      set("t-wind", `${pad3(wd)}°/${Math.round(ws)} kt`);
+      set("t-wind-s", `${hw >= 0 ? "ลมต้าน" : "ลมส่ง"} ${Math.abs(hw)} kt • ลมข้าง${c.cross >= 0 ? "ขวา" : "ซ้าย"} ${xw} kt • GS คาด ${leg.gs ? Math.round(leg.gs) : "--"}${g && g.gs > 10 ? ` / จริง ${Math.round(g.gs)}` : ""} kt`);
+      $("t-wind").style.color = Math.abs(c.cross) >= 15 || hw >= 20 ? "#f5a524" : ""; }
+    else { set("t-wind", ws > 0 ? `${pad3(wd)}°/${Math.round(ws)} kt` : "ไม่มีข้อมูล"); set("t-wind-s", ws > 0 ? "--" : "กด \"ดึงลมพยากรณ์\" ในแท็บแผนบิน"); $("t-wind").style.color = ""; } } set("t-dtk", leg ? pad3(leg.mc) + "°" : "---");
   const nl = nav.dto ? (nav.idx != null ? state.legs[nav.idx] : null) : state.legs[f.target]; set("t-nxt", nl ? `${pad3(nl.mh)}°` : "—"); set("t-nxt-s", nl ? `${esc(nl.b.id)} • ${nl.dist.toFixed(1)} NM • ${hhmm(nl.h)}` : "จุดสุดท้าย");
   const dap = dest && AIRPORTS.find(a => a.icao === dest.id);
   $("t-freq").innerHTML = dap ? Object.entries(dap.atc).map(([k, v]) => `<span class="mr-3 inline-block"><span class="text-slate-400">${atcName(k)}</span> ${atcVal(v)}</span>`).join("") + dap.ils.map(l => `<span class="mr-3 text-fuchsia-300"><span class="text-slate-400">ILS ${esc(l.rwy)}</span> ${esc(l.freq || "AIP")}</span>`).join("") : "—";
@@ -2658,7 +2705,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   LAYER_TOGGLES.forEach(id => { if (id in lp) $(id).checked = !!lp[id]; });
   LAYER_TOGGLES.filter(id => id !== "tg-radar").forEach(id => $(id).dispatchEvent(new Event("change")));
   lucide.createIcons(); clocks(); setInterval(clocks, 1000);
-  renderNet(); renderInstall(); declutter(); renderSar(); handleLaunchParams();
+  renderNet(); renderInstall(); declutter(); renderSar(); renderLegWindNote(); handleLaunchParams();
   if (navigator.onLine) setTimeout(() => updateNotamsFromServer(false), 2500);
   startGps(false); loadRadar(); loadWeather(); loadMetar();
   setInterval(loadRadar, 5 * 60e3); setInterval(loadWeather, 30 * 60e3); setInterval(loadMetar, 10 * 60e3);
