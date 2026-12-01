@@ -202,6 +202,14 @@
   /* Measure tool */
   .ms-wrap { position:absolute; left:0; top:0; transform:translate(-50%, calc(-100% - 16px)); pointer-events:none; }
   .ms-wrap.ms-below { transform:translate(-50%, 16px); }
+  .ms-dock { position:absolute; z-index:530; left:50%; top:78px; transform:translateX(-50%); }
+  .ms-dock.ms-dock-bottom { top:auto; bottom:84px; }
+  .ms-strip { padding:4px 6px 5px 10px; min-width:0; }
+  .ms-strip .ms-head { align-items:center; }
+  .ms-strip .ms-head b { font-size:15px; }
+  .ms-strip .ms-head b.ms-g { color:#6ee7b7; font-size:13px; }
+  .ms-strip .ms-row { gap:12px; margin-top:0; font-size:11.5px; }
+  .ms-k2 { color:#94a3b8; font-family:"IBM Plex Sans Thai",sans-serif; font-size:11px; }
   .ms-card { min-width:200px; background:rgba(6,12,24,.93); border:1px solid rgba(56,189,248,.55); border-radius:14px; padding:7px 10px 8px; color:#e2e8f0; font-size:12px; box-shadow:0 12px 30px -10px rgba(0,0,0,.85); white-space:nowrap; }
   .ms-head { display:flex; align-items:baseline; gap:8px; font-family:"IBM Plex Mono",monospace; }
   .ms-head b { font-size:18px; color:#7dd3fc; }
