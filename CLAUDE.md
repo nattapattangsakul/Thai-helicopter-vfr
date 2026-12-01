@@ -39,8 +39,10 @@ tablet and 1440 px sizes, collect `pageerror`s, and exercise the changed feature
 the previous service worker must pick up the new hashed assets without errors.
 
 ## Gotchas
-- Browser CORS: aviationweather.gov and aerothai.co.th send no CORS headers — METAR comes from
-  `metar.vatsim.net`; NOTAM PDFs are fetched by the GitHub Action, not the browser.
+- Browser CORS: aviationweather.gov and aerothai.co.th send no CORS headers — METAR/TAF come from the
+  Cloudflare Worker relay `cloudflare/wx-worker` (deployed by `.github/workflows/worker.yml` with the
+  CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID repo secrets), falling back to `metar.vatsim.net`;
+  NOTAM PDFs are fetched by the GitHub Action, not the browser.
 - `window.print()` does nothing in installed mobile apps — Flight Log is generated as a PDF on device.
 - Aviation data (ILS, frequencies, NOTAM, presets) is a planning aid; never invent values — mark
   unconfirmed data as such and cite the source.
