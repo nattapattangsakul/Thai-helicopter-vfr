@@ -2900,6 +2900,8 @@ $("fly-takeoff").onclick = () => { const f = state.fly; if (!f.takeoff || f.land
 $("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange = e => { S.autoFlight = e.target.checked; saveS(); };
 // ---- logbook UI ----
 const L_track = L.layerGroup().addTo(map);
+function hideTrack() { L_track.clearLayers(); map.closePopup(); $("trk-chip").classList.add("hidden"); renderLog(); }
+$("trk-chip-off").onclick = hideTrack;
 const dz = t => new Date(t).toISOString().slice(11, 16) + "Z", dday = t => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" });
 function renderLog() {
   const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), y0 = new Date(now.getFullYear(), 0, 1).getTime();
@@ -2909,17 +2911,19 @@ function renderLog() {
   $("log-list").innerHTML = cur + (FL.list.length ? FL.list.slice(0, 50).map((r, i) => `<div class="rounded-xl p-2.5 space-y-1" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
       <div class="flex items-center justify-between gap-2"><span class="mono text-[13px] text-white font-semibold truncate">${esc(r.from)} → ${esc(r.to)}</span><span class="mono text-[13px] text-emerald-300 shrink-0">${hhmm(r.hours)}</span></div>
       <div class="mono text-[11px] text-slate-400">${dday(r.takeoff)} • ${dz(r.takeoff)}–${dz(r.landing)} • ${r.dist.toFixed(1)} NM${r.fuel ? ` • ~${fmt(r.fuel)} lb` : ""}${r.callsign ? ` • ${esc(r.callsign)}` : ""}${r.how.includes("auto") ? ` • <span class="text-sky-300">อัตโนมัติ</span>` : ""}</div>
-      <div class="flex gap-1.5"><button class="btn btn-sm flex-1" data-lgv="${i}"><i data-lucide="map" class="w-3.5 h-3.5"></i>เส้นทางที่บิน</button><button class="btn btn-sm flex-1" data-lgx="${i}"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>GPX</button><button class="btn btn-sm btn-red !px-2" data-lgd="${i}" aria-label="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div>`).join("")
+      <div class="flex gap-1.5">${L_track.getLayers().length && L_track._id === r.id ? `<button class="btn btn-sm flex-1 text-red-300" data-lgv="${i}"><i data-lucide="eye-off" class="w-3.5 h-3.5"></i>ซ่อนเส้นทาง</button>` : `<button class="btn btn-sm flex-1" data-lgv="${i}"><i data-lucide="map" class="w-3.5 h-3.5"></i>เส้นทางที่บิน</button>`}<button class="btn btn-sm flex-1" data-lgx="${i}"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>GPX</button><button class="btn btn-sm btn-red !px-2" data-lgd="${i}" aria-label="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div>`).join("")
     : `<p class="text-[12px] text-slate-500">ยังไม่มีเที่ยวบิน — เข้าโหมดบินแล้วเริ่มบิน ระบบจะบันทึกให้อัตโนมัติ (หรือกด Takeoff / Landing เอง)</p>`);
   lucide.createIcons();
 }
 async function flightTrack(r) { const t = await idbGet(`thv_trk_${r.id}`); return Array.isArray(t) ? t : []; }
 $("log-list").addEventListener("click", async e => {
   const v = e.target.closest("[data-lgv]"), x = e.target.closest("[data-lgx]"), d = e.target.closest("[data-lgd]");
-  if (v) { const r = FL.list[+v.dataset.lgv], tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
-    const ll = tr.map(p => [p[0], p[1]]); L.polyline(ll, { color: "#22d3ee", weight: 4, opacity: .9 }).bindPopup(`<div class="text-xs"><b>${esc(r.from)} → ${esc(r.to)}</b><div class="mono">${dday(r.takeoff)} ${dz(r.takeoff)}–${dz(r.landing)} • ${hhmm(r.hours)} • ${r.dist.toFixed(1)} NM</div><button onclick="L_track.clearLayers()" class="btn btn-sm w-full mt-1">ซ่อนเส้นทาง</button></div>`).addTo(L_track);
+  if (v) { const r = FL.list[+v.dataset.lgv]; if (L_track.getLayers().length && L_track._id === r.id) return hideTrack();   // same button hides it again
+    const tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
+    const ll = tr.map(p => [p[0], p[1]]); L.polyline(ll, { color: "#22d3ee", weight: 4, opacity: .9 }).bindPopup(`<div class="text-xs"><b>${esc(r.from)} → ${esc(r.to)}</b><div class="mono">${dday(r.takeoff)} ${dz(r.takeoff)}–${dz(r.landing)} • ${hhmm(r.hours)} • ${r.dist.toFixed(1)} NM</div><button onclick="hideTrack()" class="btn btn-sm w-full mt-1">ซ่อนเส้นทาง</button></div>`).addTo(L_track);
     L.circleMarker(ll[0], { radius: 6, color: "#fff", fillColor: "#22c55e", fillOpacity: 1 }).addTo(L_track); L.circleMarker(ll[ll.length - 1], { radius: 6, color: "#fff", fillColor: "#ef4444", fillOpacity: 1 }).addTo(L_track);
-    map.fitBounds(L.latLngBounds(ll), mapPad()); if (!isLg()) setSheet("peek"); }
+    L_track._id = r.id; $("trk-chip-name").textContent = `${r.from} → ${r.to}`; $("trk-chip-date").textContent = dday(r.takeoff); $("trk-chip").classList.remove("hidden"); renderLog();
+    if (!isLg()) setSheet("peek"); setTimeout(() => map.fitBounds(L.latLngBounds(ll), mapPad()), 320); }
   if (x) { const r = FL.list[+x.dataset.lgx], tr = await flightTrack(r); if (!tr.length) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="THAI HELI-VFR EFB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${esc(r.from)}-${esc(r.to)} ${new Date(r.takeoff).toISOString().slice(0, 10)}</name></metadata>\n  <trk><name>${esc(r.callsign || "flight")} ${esc(r.from)}-${esc(r.to)}</name><trkseg>\n${tr.map(p => `    <trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${(p[2] / 3.28084).toFixed(0)}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n")}\n  </trkseg></trk>\n</gpx>\n`;
     shareOrDownload(`flight-${new Date(r.takeoff).toISOString().slice(0, 10)}-${r.from}-${r.to}.gpx`.replace(/[^\w.-]+/g, "_"), gpx, "application/gpx+xml"); }
