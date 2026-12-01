@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="99fda53849">
+<html lang="th" data-build="df4de8328d">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -95,7 +95,7 @@
       <label class="sw"><input type="checkbox" id="tg-terrain" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">ภูมิประเทศใกล้ความสูงบิน<small><b style="color:#f87171">แดง</b> ห่าง &lt; 500 ft • <b style="color:#facc15">เหลือง</b> 500–1,000 ft • SRTM ~30 m</small></span></label>
 
       <div class="sec-t pt-3">อากาศ (สด)</div>
-      <label class="sw"><input type="checkbox" id="tg-metar" checked/><span class="tr" style="--c:#22c55e"></span><span class="tx">METAR สนามบิน<small>METAR จริงจาก NOAA ผ่าน metar.vatsim.net</small></span></label>
+      <label class="sw"><input type="checkbox" id="tg-metar" checked/><span class="tr" style="--c:#22c55e"></span><span class="tx">METAR สนามบิน<small>METAR/TAF ทางการจาก NOAA (aviationweather.gov)</small></span></label>
       <label class="sw"><input type="checkbox" id="tg-radar" checked/><span class="tr" style="--c:#818cf8"></span><span class="tx">เมฆฝน / พายุฝนฟ้าคะนอง<small>ภาพเคลื่อนไหวย้อนหลัง 2 ชม.</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1"><select id="wx-src" class="sel !py-1 !text-[12px]"><option value="hima" selected>ดาวเทียม Himawari-9 อินฟราเรด (แนะนำ)</option><option value="rv">เรดาร์ RainViewer (ไทยมีสัญญาณรบกวนบ่อย)</option></select></div>
       <p class="pl-[52px] pr-1 text-[10.5px] text-slate-500 leading-snug">Himawari: เทาอ่อน = เมฆชั้นสูง • ฟ้า→เขียว→เหลือง→แดง = ยอดเมฆเย็นจัด (พายุฝนฟ้าคะนอง / CB) • ช้ากว่าเวลาจริง ~30–50 นาที</p>
@@ -513,7 +513,7 @@
             <div class="flex justify-between gap-2"><span class="text-slate-400">METAR / TAF</span><span id="metar-status" class="text-right text-slate-300">กำลังเชื่อมต่อ...</span></div>
             <div class="flex justify-between gap-2"><span class="text-slate-400">ภาพเมฆฝน</span><span id="radar-detail-status" class="text-right text-slate-300">กำลังเชื่อมต่อ...</span></div>
           </div>
-          <p class="text-[11px] text-slate-500">METAR จริงจาก NOAA (ผ่าน metar.vatsim.net — AviationWeather.gov ไม่อนุญาตให้เบราว์เซอร์อ่านโดยตรง จึงไม่มี TAF) • สนามบินที่ไม่มี METAR จะแสดงค่าโมเดล Open-Meteo (ระบุไว้) — ตรวจสอบกับ TMD/AEROTHAI ก่อนบิน</p>
+          <p class="text-[11px] text-slate-500">METAR/TAF ทางการจาก NOAA aviationweather.gov (ผ่าน Cloudflare Worker ของแอพ; ถ้าเชื่อมต่อไม่ได้จะใช้ METAR สำรองจาก metar.vatsim.net และไม่มี TAF) • สนามบินที่ไม่มี METAR จะแสดงค่าโมเดล Open-Meteo (ระบุไว้) — ตรวจสอบกับ TMD/AEROTHAI ก่อนบิน</p>
         </div>
         <div id="weather-cards" class="space-y-1.5"></div>
       </section>
@@ -822,6 +822,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.21fa5d15bc.js"></script>
+<script src="./assets/app.fef1fc33d8.js"></script>
 </body>
 </html>
