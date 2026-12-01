@@ -1937,7 +1937,7 @@ function printLog(withBrief) {
     <div style="${h3}">NAVIGATION LOG</div><table style="width:100%;border-collapse:collapse"><thead><tr>${["#", "FROM → TO", "TC", "MH", "NM", "GS", "ETE", "ETA", "FUEL", "REM", "MSA", "ATA", "NOTES"].map(x => `<th style="${th}">${x}</th>`).join("")}</tr></thead><tbody>${legRows}</tbody></table>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><div style="${h3}">FUEL PLAN (lbs)</div><table style="width:100%;border-collapse:collapse">${[["Start/Taxi", fp.taxi], ["Trip", fp.trip], [`Contingency ${num(S.cont)}%`, fp.cont], [`Alternate ${esc(S.altn || "—")}`, fp.altn], [`Final reserve ${num(S.res)} min`, fp.reserve], ["Extra", fp.extra], ["REQUIRED", fp.req], ["FOB", fp.fob], ["MARGIN", fp.margin]].map(([k, v]) => `<tr><td style="${td};font-family:sans-serif">${k}</td><td style="${td};text-align:right;font-weight:${k === "REQUIRED" || k === "MARGIN" ? 800 : 400};color:${k === "MARGIN" && v < 0 ? "#dc2626" : "inherit"}">${fmt(v)}</td></tr>`).join("")}</table></div>
     <div><div style="${h3}">ATIS / CLEARANCE</div><div style="border:1px solid #cbd5e1;min-height:110px;padding:6px;font-family:monospace;white-space:pre-wrap">ATIS ${esc($("pad-atis").value)}  WIND ${esc($("pad-wind").value)}  QNH ${esc($("pad-qnh").value)}  SQ ${esc($("pad-sq").value)}\n${esc($("pad-notes").value)}</div></div></div>
-    ${wxRows ? `<div style="${h3}">WEATHER (METAR — NOAA via metar.vatsim.net)</div>${wxRows}` : ""}
+    ${wxRows ? `<div style="${h3}">WEATHER (METAR/TAF — ${esc(state.metarSrc || "NOAA")})</div>${wxRows}` : ""}
     <div style="${h3}">WAYPOINTS & FREQUENCIES</div><table style="width:100%;border-collapse:collapse"><thead><tr>${["#", "IDENT", "COORDINATES", "ELEV", "VOR FIX", "ATS FREQ"].map(x => `<th style="${th}">${x}</th>`).join("")}</tr></thead><tbody>${wpRows}</tbody></table>
     ${sc ? `<div style="${h3}">OBSTACLES ON ROUTE (OpenStreetMap)</div><div style="font-size:10px">Power lines crossing: ${sc.power.length} • Masts/towers within 1 km: ${sc.obst.length}${sc.tall.length ? ` • ≥300 ft AGL: ${sc.tall.map(o => `${esc(o.name)} ${fmt(o.hft)} ft (leg ${o.leg + 1})`).join(", ")}` : ""}</div>` : ""}
     ${hits.length ? `<div style="${h3}">NOTAM ON/NEAR ROUTE (active during flight)</div>${hits.map(h => `<div style="border:1px solid #cbd5e1;border-radius:4px;padding:3px 6px;margin-bottom:3px;font-size:10px"><b>${esc(h.n.id)} ${esc(h.n.icao)}</b> ${h.inside ? "[CROSSES ROUTE]" : `[${h.dist.toFixed(1)} NM]`} ${esc(h.n.title)} — ${esc(h.n.valid)}</div>`).join("")}` : ""}
@@ -1992,6 +1992,9 @@ function setSrc(key, text, ok) { if (text == null) delete SRC[key]; else SRC[key
 function renderSrc() { const el = $("src-status"); if (!el) return; const e = Object.entries(SRC); el.innerHTML = e.length ? e.map(([k, v]) => `<span class="chip ${v.ok === true ? "chip-go" : v.ok === false ? "chip-stop" : "chip-info"}">${esc(k)} · ${esc(v.text)}</span>`).join("") : `<span class="text-[11px] text-slate-500">—</span>`; }
 
 // ---- 15a. METAR / TAF — AviationWeather.gov (NOAA) ----
+// Official source via our Cloudflare Worker relay (cloudflare/wx-worker), which adds the CORS headers
+// aviationweather.gov lacks. Falls back to the VATSIM METAR mirror if the relay is unreachable.
+const WX_RELAY = "https://thv-wx.nattapatpumlamjiak.workers.dev";
 let metarBusy = false;
 function parseAwc(m) {
   const v = String(m.visib ?? "10"), vsm = parseFloat(v);
@@ -2027,19 +2030,30 @@ async function loadMetar() {
   if (metarBusy) return; metarBusy = true;
   const ids = AIRPORTS.map(a => a.icao).join(",");
   let best = null, src = "";
-  try {   // 1) VATSIM mirror — CORS enabled
+  const takeRaw = (txt, b) => txt.split("\n").map(l => l.trim().replace(/^(METAR|SPECI)\s+/, "")).filter(l => /^[A-Z][A-Z0-9]{3}\s\d{6}Z/.test(l)).forEach(l => { const p = parseRawMetar(l); if (!b[p.icao] || p.obs > b[p.icao].obs) b[p.icao] = p; });
+  try {   // 1) official NOAA/AWC via Cloudflare Worker relay
+    const r = await fetch(`${WX_RELAY}/metar?ids=${ids}&_=${Math.floor(Date.now() / 60e3)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const off = r.headers.get("X-THV-Offline"), b = {}; takeRaw(await r.text(), b);
+    if (Object.keys(b).length) { best = b; src = off ? "NOAA AWC (ออฟไลน์-แคช)" : "NOAA AWC (ทางการ)"; state.metarSrc = "NOAA aviationweather.gov"; }
+  } catch (_) {}
+  if (!best) try {   // 2) VATSIM mirror — CORS enabled
     const r = await fetch(`https://metar.vatsim.net/metar.php?id=${ids}&_=${Date.now()}`, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const off = r.headers.get("X-THV-Offline"), txt = await r.text(), b = {};
-    txt.split("\n").map(l => l.trim()).filter(l => /^[A-Z]{4}\s\d{6}Z/.test(l)).forEach(l => { const p = parseRawMetar(l); if (!b[p.icao] || p.obs > b[p.icao].obs) b[p.icao] = p; });
-    if (Object.keys(b).length) { best = b; src = off ? "VATSIM (ออฟไลน์-แคช)" : "VATSIM/NOAA"; }
+    takeRaw(txt, b);
+    if (Object.keys(b).length) { best = b; src = off ? "VATSIM (ออฟไลน์-แคช)" : "VATSIM/NOAA"; state.metarSrc = "NOAA via metar.vatsim.net"; }
   } catch (_) {}
   if (!best) try {   // 2) AviationWeather.gov — works only if it ever sends CORS headers
     const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${ids}&format=json&hours=3&_=${Date.now()}`, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const d = await r.json(), b = {};
     (Array.isArray(d) ? d : []).forEach(m => { const p = parseAwc(m); if (!b[m.icaoId] || p.obs > b[m.icaoId].obs) b[m.icaoId] = p; });
-    if (Object.keys(b).length) { best = b; src = "AviationWeather"; }
+    if (Object.keys(b).length) { best = b; src = "AviationWeather"; state.metarSrc = "NOAA aviationweather.gov"; }
+  } catch (_) {}
+  try {   // TAF (official, relay only) — raw text, one "TAF ICAO ..." block per station with indented change groups
+    const r = await fetch(`${WX_RELAY}/taf?ids=${ids}&_=${Math.floor(Date.now() / 60e3)}`, { cache: "no-store" });
+    if (r.ok) { const t = {}; (await r.text()).split(/\n(?=TAF\s)/).map(x => x.trim()).filter(x => /^TAF\s/.test(x)).forEach(x => { const m = x.match(/^TAF\s+(?:AMD\s+|COR\s+)?([A-Z][A-Z0-9]{3})\b/); if (m) t[m[1]] = x.replace(/[ \t]+\n/g, "\n"); }); if (Object.keys(t).length) state.taf = t; }
   } catch (_) {}
   if (best) {
     state.metar = best; state.metarAt = Date.now();
