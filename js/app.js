@@ -2120,18 +2120,19 @@ function applySat() {
 // ---- 15e. OpenStreetMap (Overpass) — helipads, power lines, tall obstacles ----
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 async function overpass(q, signal) {
-  let last;
-  try {   // 1) our Cloudflare Worker: races the public mirrors and caches results for 24 h
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 110e3), stop = () => ctl.abort();
-    if (signal) signal.addEventListener("abort", stop);
-    try { const r = await fetch(`${WX_RELAY}/osm`, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal }); if (r.ok) return await r.json(); last = new Error(r.status); }
-    finally { clearTimeout(t); if (signal) signal.removeEventListener("abort", stop); }
-  } catch (e) { if (signal && signal.aborted) throw e; last = e; }
-  for (const u of OVERPASS) {   // 2) public mirrors directly
-    try { const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal }); if (!r.ok) { last = new Error(r.status); continue; } return await r.json(); }
-    catch (e) { if (e.name === "AbortError") throw e; last = e; }
-  }
-  throw last || new Error("overpass");
+  // Ask every public mirror at once and keep the first good answer: a single mirror often hangs for
+  // minutes or is rate-limited. (Routing through the Cloudflare Worker was tried — Overpass mirrors
+  // refuse or stall requests from Cloudflare, so the browser talks to them directly.)
+  const ctl = OVERPASS.map(() => new AbortController()), stopAll = () => ctl.forEach(c => c.abort());
+  if (signal) { if (signal.aborted) throw new DOMException("aborted", "AbortError"); signal.addEventListener("abort", stopAll); }
+  const tries = OVERPASS.map((u, i) => (async () => {
+    const t = setTimeout(() => ctl[i].abort(), 120e3);
+    try { const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl[i].signal }); if (!r.ok) throw new Error(r.status); const d = await r.json(); return { d, i }; }
+    finally { clearTimeout(t); }
+  })());
+  try { const w = await Promise.any(tries); ctl.forEach((c, i) => { if (i !== w.i) c.abort(); }); return w.d; }
+  catch (e) { if (signal && signal.aborted) throw new DOMException("aborted", "AbortError"); throw (e.errors && e.errors[0]) || new Error("overpass"); }
+  finally { if (signal) signal.removeEventListener("abort", stopAll); }
 }
 function elCenter(el) {
   if (el.lat != null) return [el.lat, el.lon];
