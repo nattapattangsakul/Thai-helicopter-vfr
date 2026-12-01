@@ -980,7 +980,7 @@ function renderBrief() {
   [[dep, "ต้นทาง"], [dst, "ปลายทาง"]].forEach(([ap, t]) => { if (ap) { const f = flightCat(ap.icao); if (f.ok != null) add(f.ok ? (f.marg ? "warn" : "go") : "stop", `อากาศ${t} ${ap.icao}`, f.label + (f.src === "METAR" ? " (METAR)" : " (ค่าโมเดล)")); } });
   const hits = routeNotamHits(), act = hits.filter(h => h.active && h.inside);
   add(act.some(h => h.n.severity === "critical") ? "stop" : act.length ? "warn" : "go", "NOTAM ตามเส้นทาง", act.length ? `${act.length} รายการตัดผ่านเส้นทางในช่วงเวลาบิน` : hits.length ? `${hits.length} รายการใกล้เส้นทาง (ไม่ตัดผ่าน/ไม่อยู่ในช่วงเวลา)` : "ไม่พบในชุดข้อมูล");
-  if (state.scan && state.scan.key === routeKey()) { const sc = state.scan; add(sc.power.length || sc.tall.length ? "warn" : "go", "สิ่งกีดขวาง (OSM)", `สายไฟแรงสูงตัดผ่าน ${sc.power.length} • เสา/หอสูง ${sc.obst.length}${sc.tall.length ? ` (≥300 ft: ${sc.tall.length})` : ""}`); }
+  if (state.scan && state.scan.key === routeKey()) { const sc = state.scan; add(sc.powerErr || sc.power.length || sc.tall.length ? "warn" : "go", "สิ่งกีดขวาง (OSM)", `สายไฟแรงสูงตัดผ่าน ${sc.powerErr ? "ตรวจไม่ได้" : sc.power.length} • เสา/หอสูง ${sc.obst.length}${sc.tall.length ? ` (≥300 ft: ${sc.tall.length})` : ""}`); }
   const end = r[r.length - 1] || r[0];
   let sunHtml = `<p class="text-[12px] text-slate-400">เพิ่มเส้นทางเพื่อคำนวณ</p>`;
   if (end) {
@@ -2147,43 +2147,58 @@ const obstType = t => t["generator:source"] === "wind" ? "กังหันล�
 window._osmPts = [];
 window.addOsm = i => { const p = window._osmPts[i]; if (p) window.addLL(p.lat, p.lon, p.name); };
 function heliIcon(sz = 22) { return L.divIcon({ className: "", html: `<div style="width:${sz}px;height:${sz}px;border-radius:99px;background:#4a044e;border:2px solid #e879f9;color:#f5d0fe;display:flex;align-items:center;justify-content:center;font:800 ${sz * .5}px 'IBM Plex Mono',monospace;box-shadow:0 0 8px rgba(232,121,249,.6)">H</div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }); }
-function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y-1 min-w-[200px]"><b class="text-fuchsia-300">H ${esc(name)}</b><div class="text-[11px] text-slate-300">${esc(t.aeroway === "heliport" ? "Heliport" : "Helipad")}${t.operator ? " • " + esc(t.operator) : ""}${t.surface ? " • " + esc(t.surface) : ""}${t.ele ? " • ELEV " + esc(t.ele) + " m" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(lat, lon)}</div><div class="text-[10px] text-slate-500">OpenStreetMap — ตรวจสถานะ/อนุญาตใช้งานกับเจ้าของ (PPR)</div><button onclick="addOsm(${idx})" class="btn btn-sm btn-go w-full">+ เส้นทาง</button></div>`; }
+function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y-1 min-w-[200px]"><b class="text-fuchsia-300">H ${esc(name)}</b><div class="text-[11px] text-slate-300">${esc(t.aeroway === "heliport" ? "Heliport" : "Helipad")}${t.operator ? " • " + esc(t.operator) : ""}${t.surface ? " • " + esc(t.surface) : ""}${t.eleFt != null ? " • ELEV " + fmt(t.eleFt) + " ft" : t.ele ? " • ELEV " + esc(t.ele) + " m" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(lat, lon)}</div><div class="text-[10px] text-slate-500">OpenStreetMap — ตรวจสถานะ/อนุญาตใช้งานกับเจ้าของ (PPR)</div><button onclick="addOsm(${idx})" class="btn btn-sm btn-go w-full">+ เส้นทาง</button></div>`; }
+// Helipads + tall obstacles for all of Thailand come from data/osm-th.json (built weekly by the
+// "Update OSM" GitHub Action) — fast, reliable and available offline. Only power lines (large
+// geometry, shown when zoomed in) are still queried live from Overpass.
+const OSMD = { heli: null, obst: null, base: null, p: null };
+function loadOsmData() {
+  if (OSMD.heli) return Promise.resolve(OSMD);
+  return OSMD.p ??= fetch("./data/osm-th.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    const T = d.types || ["mast", "tower", "communications_tower", "chimney", "flare", "wind"];
+    OSMD.heli = d.heli.map(h => ({ lat: h[0], lon: h[1], name: (h[2] || "HELIPAD").slice(0, 24), tags: { aeroway: h[3] ? "heliport" : "helipad", operator: h[4], eleFt: h[5], surface: h[6] } }));
+    OSMD.obst = d.obst.map(o => { const ty = T[o[3]] || "tower", t = ty === "wind" ? { "generator:source": "wind" } : { man_made: ty }; return { lat: o[0], lon: o[1], hft: o[2], type: obstType(t), name: o[4] || "" }; });
+    OSMD.base = d.osmBase || d.fetched; return OSMD;
+  }).catch(e => { OSMD.p = null; throw e; });
+}
 let osmTimer = null, osmCtl = null, osmLast = { key: "", bounds: null };
 function scheduleOsm(ms = 900) { clearTimeout(osmTimer); osmTimer = setTimeout(loadOsm, ms); }
 async function loadOsm() {
   const want = { heli: map.hasLayer(L_osmHeli), power: map.hasLayer(L_osmPower), obst: map.hasLayer(L_osmObst) }, z = map.getZoom();
   if (!want.heli && !want.power && !want.obst) { setSrc("OSM", null); return; }
-  const ok = { heli: want.heli && z >= 8, power: want.power && z >= 11, obst: want.obst && z >= 10 };
+  const ok = { heli: want.heli && z >= 7, power: want.power && z >= 11, obst: want.obst && z >= 9 };
   if (!ok.heli) L_osmHeli.clearLayers(); if (!ok.power) L_osmPower.clearLayers(); if (!ok.obst) L_osmObst.clearLayers();
-  if (!ok.heli && !ok.power && !ok.obst) { osmLast = { key: "", bounds: null }; setSrc("OSM", `ซูมเข้า (≥${want.heli ? 8 : want.obst ? 10 : 11})`, null); return; }
-  const key = `${+ok.heli}${+ok.power}${+ok.obst}`, view = map.getBounds();
+  if (!ok.heli && !ok.power && !ok.obst) { osmLast = { key: "", bounds: null }; setSrc("OSM", `ซูมเข้า (≥${want.heli ? 7 : want.obst ? 9 : 11})`, null); return; }
+  const key = `${+ok.heli}${+ok.power}${+ok.obst}${z >= 12 ? 2 : z >= 10 ? 1 : 0}`, view = map.getBounds();
   if (osmLast.key === key && osmLast.bounds && osmLast.bounds.contains(view)) return;
-  const b = view.pad(.25), bb = `${b.getSouth().toFixed(4)},${b.getWest().toFixed(4)},${b.getNorth().toFixed(4)},${b.getEast().toFixed(4)}`, parts = [];
-  if (ok.heli) parts.push(`nwr["aeroway"~"^(helipad|heliport)$"](${bb});`);
-  if (ok.power) parts.push(`way["power"="line"](${bb});`);
-  if (ok.obst) parts.push(`node["man_made"~"^(mast|tower|communications_tower|chimney|flare)$"](${bb});way["man_made"~"^(chimney|communications_tower)$"](${bb});node["generator:source"="wind"](${bb});`);
+  const b = view.pad(.25), inB = p => b.contains([p.lat, p.lon]), msg = [];
+  // 1) helipads + obstacles: static nationwide file
+  if (ok.heli || ok.obst) {
+    try {
+      await loadOsmData();
+      if (ok.heli) { L_osmHeli.clearLayers(); let nh = 0;
+        OSMD.heli.filter(inB).forEach(h => { const idx = window._osmPts.push({ lat: h.lat, lon: h.lon, name: h.name }) - 1;
+          L.marker([h.lat, h.lon], { icon: heliIcon(z >= 12 ? 22 : z >= 10 ? 18 : 15), zIndexOffset: 200 }).bindPopup(heliPopup(h.name, h.tags, h.lat, h.lon, idx)).bindTooltip(esc(h.name), { direction: "top", offset: [0, -10] }).addTo(L_osmHeli); nh++; });
+        msg.push(`H ${nh}`); }
+      if (ok.obst) { L_osmObst.clearLayers(); let no = 0;
+        OSMD.obst.filter(inB).forEach(o => { const h = o.hft, col = h == null ? "#facc15" : h >= 300 ? "#ef4444" : h >= 150 ? "#fb923c" : "#facc15";
+          L.circleMarker([o.lat, o.lon], { renderer: osmCanvas, radius: h && h >= 300 ? 6 : 4.5, color: "#0b0f19", weight: 1.2, fillColor: col, fillOpacity: .95 }).bindTooltip(`${o.type}${h ? ` • ${fmt(h)} ft AGL` : " • ไม่ระบุความสูง"}${o.name ? " — " + esc(o.name) : ""}`, { sticky: true }).addTo(L_osmObst); no++; });
+        msg.push(`เสา ${no}`); }
+    } catch (e) { msg.push("ไฟล์ OSM โหลดไม่ได้"); }
+  }
+  osmLast = { key, bounds: b };
+  setSrc("OSM", msg.join(" • ") + (ok.power ? " • สายไฟ…" : ""), msg.length && !msg.some(m => m.includes("ไม่ได้")));
+  if (!ok.power) return;
+  // 2) power lines: live Overpass for the visible area only
   if (osmCtl) osmCtl.abort(); osmCtl = new AbortController();
-  setSrc("OSM", "กำลังโหลด…", null);
+  const bb = `${b.getSouth().toFixed(4)},${b.getWest().toFixed(4)},${b.getNorth().toFixed(4)},${b.getEast().toFixed(4)}`;
   try {
-    const d = await overpass(`[out:json][timeout:25];(${parts.join("")});out body geom qt 4000;`, osmCtl.signal);
-    osmLast = { key, bounds: b };
-    if (ok.heli) L_osmHeli.clearLayers(); if (ok.power) L_osmPower.clearLayers(); if (ok.obst) L_osmObst.clearLayers();
-    let nh = 0, np = 0, no = 0;
-    (d.elements || []).forEach(el => {
-      const t = el.tags || {};
-      if (t.power === "line" && el.geometry) {
-        const v = t.voltage ? Math.round(parseInt(t.voltage) / 1000) + " kV" : "";
-        L.polyline(el.geometry.filter(Boolean).map(p => [p.lat, p.lon]), { renderer: osmCanvas, color: "#f43f5e", weight: 2.2, opacity: .9, dashArray: "7 4" }).bindTooltip(`สายไฟแรงสูง ${v}${t.name ? " — " + esc(t.name) : ""}`, { sticky: true }).addTo(L_osmPower); np++;
-      } else if (/helipad|heliport/.test(t.aeroway || "")) {
-        const c = elCenter(el); if (!c) return; const name = (t.ref || t.name || t["name:en"] || "HELIPAD").toString().slice(0, 24); const idx = window._osmPts.push({ lat: c[0], lon: c[1], name }) - 1;
-        L.marker(c, { icon: heliIcon(), zIndexOffset: 200 }).bindPopup(heliPopup(name, t, c[0], c[1], idx)).bindTooltip(esc(name), { direction: "top", offset: [0, -10] }).addTo(L_osmHeli); nh++;
-      } else {
-        const c = elCenter(el); if (!c) return; const h = hFt(t), col = h == null ? "#facc15" : h >= 300 ? "#ef4444" : h >= 150 ? "#fb923c" : "#facc15";
-        L.circleMarker(c, { renderer: osmCanvas, radius: h && h >= 300 ? 6 : 4.5, color: "#0b0f19", weight: 1.2, fillColor: col, fillOpacity: .95 }).bindTooltip(`${obstType(t)}${h ? ` • ${fmt(h)} ft AGL` : " • ไม่ระบุความสูง"}${t.name ? " — " + esc(t.name) : ""}`).addTo(L_osmObst); no++;
-      }
-    });
-    setSrc("OSM", [ok.heli && `H ${nh}`, ok.power && `สายไฟ ${np}`, ok.obst && `เสา ${no}`].filter(Boolean).join(" • "), true);
-  } catch (e) { if (e.name !== "AbortError") setSrc("OSM", "Overpass ไม่ตอบสนอง", false); }
+    const d = await overpass(`[out:json][timeout:25];way["power"="line"](${bb});out body geom qt 4000;`, osmCtl.signal);
+    L_osmPower.clearLayers(); let np = 0;
+    (d.elements || []).forEach(el => { const t = el.tags || {}; if (!el.geometry) return; const v = t.voltage ? Math.round(parseInt(t.voltage) / 1000) + " kV" : "";
+      L.polyline(el.geometry.filter(Boolean).map(p => [p.lat, p.lon]), { renderer: osmCanvas, color: "#f43f5e", weight: 2.2, opacity: .9, dashArray: "7 4" }).bindTooltip(`สายไฟแรงสูง ${v}${t.name ? " — " + esc(t.name) : ""}`, { sticky: true }).addTo(L_osmPower); np++; });
+    setSrc("OSM", [...msg, `สายไฟ ${np}`].join(" • "), true);
+  } catch (e) { if (e.name !== "AbortError") { osmLast.key = ""; setSrc("OSM", [...msg, "สายไฟ: Overpass ไม่ตอบ"].join(" • "), false); } }
 }
 
 // route obstacle scan (Briefing)
@@ -2198,10 +2213,15 @@ async function scanRouteObstacles() {
   const r = state.route; if (r.length < 2) return toast("ต้องมีเส้นทางอย่างน้อย 2 จุด");
   if (state.totals.dist > 400) return toast("เส้นทางยาวเกิน 400 NM — สแกนทีละช่วง");
   const ls = r.map(w => `${w.lat.toFixed(5)},${w.lon.toFixed(5)}`).join(","), btn = $("btn-scan-obst"), out = $("scan-out");
-  const q = `[out:json][timeout:90];(node["man_made"~"^(mast|tower|communications_tower|chimney|flare)$"](around:1000,${ls});way["man_made"~"^(chimney|communications_tower)$"](around:1000,${ls});node["generator:source"="wind"](around:1000,${ls});node["aerialway"="pylon"](around:1000,${ls});way["power"="line"](around:150,${ls});nwr["aeroway"~"^(helipad|heliport)$"](around:2000,${ls}););out body geom qt;`;
   btn.disabled = true; out.innerHTML = `<span class="text-orange-300">กำลังสแกน OpenStreetMap ตามเส้นทาง ${state.totals.dist.toFixed(0)} NM…</span>`;
+  const power = [], obst = [], heli = []; let powerErr = false;
   try {
-    const d = await overpass(q), power = [], obst = [], heli = [];
+    await loadOsmData();
+    OSMD.obst.forEach(o => { const nl = nearestLeg([o.lat, o.lon]); if (nl.off <= .54) obst.push({ ...o, name: o.name || o.type, ...nl }); });   // ≤1 km
+    OSMD.heli.forEach(h => { const nl = nearestLeg([h.lat, h.lon]); if (nl.off <= 1.08) heli.push({ ...h, ...nl }); });                    // ≤2 km
+  } catch (e) { out.innerHTML = `<span class="text-rose-300">โหลดไฟล์ข้อมูล OSM ไม่ได้ — ตรวจการเชื่อมต่อแล้วลองใหม่</span>`; btn.disabled = false; return; }
+  try {
+    const d = await overpass(`[out:json][timeout:90];way["power"="line"](around:150,${ls});out body geom qt;`);
     L_scan.clearLayers();
     (d.elements || []).forEach(el => {
       const t = el.tags || {};
@@ -2211,28 +2231,27 @@ async function scanRouteObstacles() {
         if (!bp) return; const kv = t.voltage ? Math.round(parseInt(t.voltage) / 1000) : null;
         if (power.some(p => distNM(p.lat, p.lon, bp.lat, bp.lon) < .3 && p.kv === kv)) return;
         power.push({ ...bp, kv, name: t.name || t.ref || "" });
-      } else if (/helipad|heliport/.test(t.aeroway || "")) {
-        const c = elCenter(el); if (!c) return; heli.push({ lat: c[0], lon: c[1], name: (t.ref || t.name || "HELIPAD").toString().slice(0, 24), tags: t, ...nearestLeg(c) });
-      } else {
-        const c = elCenter(el); if (!c) return; obst.push({ lat: c[0], lon: c[1], hft: hFt(t), type: obstType(t), name: t.name || obstType(t), ...nearestLeg(c) });
       }
     });
+  } catch (e) { powerErr = true; L_scan.clearLayers(); }
+  {
     power.sort((a, b) => a.along - b.along); obst.sort((a, b) => (b.hft || 0) - (a.hft || 0)); heli.sort((a, b) => a.off - b.off);
     const tall = obst.filter(o => o.hft && o.hft >= 300);
-    state.scan = { key: routeKey(), power, obst, tall, heli };
+    state.scan = { key: routeKey(), power, obst, tall, heli, powerErr };
     // draw
     power.forEach(p => L.marker([p.lat, p.lon], { zIndexOffset: 400, icon: L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:2px;transform:translate(-9px,-9px)"><span style="width:18px;height:18px;border-radius:5px;background:#881337;border:1.5px solid #fb7185;color:#fff;font:800 11px sans-serif;display:flex;align-items:center;justify-content:center">⚡</span>${p.kv ? `<span class="lbl-tag" style="color:#fecdd3">${p.kv}kV</span>` : ""}</div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).bindTooltip(`สายไฟแรงสูงตัดผ่าน ขา ${p.leg + 1} @ ${p.along.toFixed(1)} NM${p.kv ? ` • ${p.kv} kV` : ""}`).addTo(L_scan));
     obst.forEach(o => L.marker([o.lat, o.lon], { zIndexOffset: 380, icon: L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:2px;transform:translate(-7px,-12px)"><div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:13px solid ${o.hft >= 300 ? "#ef4444" : o.hft >= 150 ? "#fb923c" : "#facc15"};filter:drop-shadow(0 0 1.5px #000)"></div>${o.hft ? `<span class="lbl-tag" style="color:#fed7aa">${fmt(o.hft)}</span>` : ""}</div>`, iconSize: [14, 14], iconAnchor: [0, 0] }) }).bindTooltip(`${esc(o.type)}${o.hft ? ` ${fmt(o.hft)} ft AGL` : ""} • ห่างเส้นทาง ${(o.off * 1852).toFixed(0)} m`).addTo(L_scan));
     heli.forEach(h => { const idx = window._osmPts.push({ lat: h.lat, lon: h.lon, name: h.name }) - 1; L.marker([h.lat, h.lon], { icon: heliIcon(20), zIndexOffset: 390 }).bindPopup(heliPopup(h.name, h.tags, h.lat, h.lon, idx)).addTo(L_scan); });
     const row = (l, r2, cls = "") => `<div class="flex justify-between gap-2 py-1 border-b border-[#1c2638] last:border-0 ${cls}"><span class="truncate">${l}</span><span class="mono shrink-0">${r2}</span></div>`;
-    out.innerHTML = `<div class="grid grid-cols-3 gap-1.5"><div class="stat"><span>สายไฟตัดผ่าน</span><b class="${power.length ? "!text-rose-300" : "!text-emerald-300"}">${power.length}</b></div><div class="stat"><span>เสา/หอสูง ≤1 km</span><b class="${tall.length ? "!text-orange-300" : ""}">${obst.length}</b></div><div class="stat"><span>Helipad ≤2 km</span><b class="!text-fuchsia-300">${heli.length}</b></div></div>
+    out.innerHTML = `<div class="grid grid-cols-3 gap-1.5"><div class="stat"><span>สายไฟตัดผ่าน</span><b class="${powerErr ? "!text-amber-300" : power.length ? "!text-rose-300" : "!text-emerald-300"}">${powerErr ? "?" : power.length}</b></div><div class="stat"><span>เสา/หอสูง ≤1 km</span><b class="${tall.length ? "!text-orange-300" : ""}">${obst.length}</b></div><div class="stat"><span>Helipad ≤2 km</span><b class="!text-fuchsia-300">${heli.length}</b></div></div>
       ${power.length ? `<div class="mt-2 text-[12px]"><div class="text-rose-300 font-medium mb-0.5">⚡ สายไฟแรงสูงตัดผ่านเส้นทาง</div>${power.slice(0, 20).map(p => row(`ขา ${p.leg + 1} ${esc(p.name)}`, `${p.along.toFixed(1)} NM${p.kv ? ` • ${p.kv} kV` : ""}`)).join("")}${power.length > 20 ? `<div class="text-slate-500">+${power.length - 20} รายการ</div>` : ""}</div>` : ""}
       ${obst.length ? `<div class="mt-2 text-[12px]"><div class="text-orange-300 font-medium mb-0.5">▲ สิ่งกีดขวางสูง (เรียงตามความสูง)</div>${obst.slice(0, 15).map(o => row(`${esc(o.type)}${o.name && o.name !== o.type ? " " + esc(o.name) : ""} <span class="text-slate-500">ขา ${o.leg + 1}</span>`, `${o.hft ? fmt(o.hft) + " ft" : "n/a"} • ${(o.off * 1852).toFixed(0)} m`, o.hft >= 300 ? "text-rose-300" : "")).join("")}</div>` : ""}
       ${heli.length ? `<div class="mt-2 text-[12px]"><div class="text-fuchsia-300 font-medium mb-0.5">H จุดลงจอดใกล้เส้นทาง (สำหรับฉุกเฉิน/วางแผน)</div>${heli.slice(0, 10).map(h => row(esc(h.name), `ขา ${h.leg + 1} • ${h.off.toFixed(1)} NM`)).join("")}</div>` : ""}
       <p class="text-[11px] text-slate-500 mt-2">OpenStreetMap ไม่ครบทุกรายการ และความสูงส่วนใหญ่ไม่ได้ระบุ — ใช้ร่วมกับ AIP ENR 5.4 (Air navigation obstacles) และการสำรวจด้วยสายตาเสมอ</p>`;
     renderBrief();
-    toast(`สแกนเสร็จ: สายไฟ ${power.length} • เสา ${obst.length} • Helipad ${heli.length}`);
-  } catch (e) { out.innerHTML = `<span class="text-rose-300">Overpass ไม่ตอบสนอง (เซิร์ฟเวอร์ไม่ว่าง/ออฟไลน์) — ลองใหม่อีกครั้ง</span>`; }
+    if (powerErr) out.insertAdjacentHTML("afterbegin", `<div class="text-[12px] text-amber-300 mb-1.5">⚠ ตรวจสายไฟแรงสูงไม่ได้ (Overpass ไม่ตอบสนอง) — เสา/Helipad มาจากไฟล์ OSM ในแอพ • กดสแกนใหม่ภายหลังเพื่อตรวจสายไฟ</div>`);
+    toast(`สแกนเสร็จ: สายไฟ ${powerErr ? "ตรวจไม่ได้" : power.length} • เสา ${obst.length} • Helipad ${heli.length}`);
+  }
   btn.disabled = false;
 }
 $("btn-scan-obst").onclick = scanRouteObstacles;
