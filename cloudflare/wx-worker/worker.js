@@ -30,19 +30,24 @@ async function osm(request, ctx, origin) {
   const cache = caches.default, key = new Request(`https://thv-cache.invalid/osm/${hash}`);
   let res = await cache.match(key), via = "cache";
   if (!res) {
-    let last = "no mirror";
-    for (const u of OVERPASS) {
+    // ask every mirror at once and keep the first good answer (a single mirror often hangs for minutes)
+    const ctl = OVERPASS.map(() => new AbortController()), errors = [];
+    const tries = OVERPASS.map((u, i) => (async () => {
+      const t = setTimeout(() => ctl[i].abort(), 100e3);
       try {
-        const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "thai-heli-vfr-efb-osm-relay/1.0" } });
-        if (!r.ok) { last = `${u} ${r.status}`; continue; }
+        const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), signal: ctl[i].signal, headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "thai-heli-vfr-efb-osm-relay/1.0" } });
+        if (!r.ok) throw new Error(`${new URL(u).hostname} ${r.status}`);
         const body = await r.text();
-        if (!body.startsWith("{")) { last = `${u} not json`; continue; }
-        res = new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${OSM_CACHE_SECONDS}` } });
-        if (!/"remark"\s*:\s*"runtime error/.test(body)) ctx.waitUntil(cache.put(key, res.clone()));   // don't cache partial results
-        via = new URL(u).hostname; break;
-      } catch (e) { last = `${u} ${e.message}`; }
-    }
-    if (!res) return new Response(`overpass unavailable: ${last}`, { status: 502, headers: cors(origin) });
+        if (!body.startsWith("{")) throw new Error(`${new URL(u).hostname} not json`);
+        return { body, host: new URL(u).hostname, i };
+      } finally { clearTimeout(t); }
+    })().catch(e => { errors.push(e.message); throw e; }));
+    let win;
+    try { win = await Promise.any(tries); } catch (_) { return new Response(`overpass unavailable: ${errors.join("; ")}`, { status: 502, headers: cors(origin) }); }
+    ctl.forEach((c, i) => { if (i !== win.i) c.abort(); });
+    res = new Response(win.body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${OSM_CACHE_SECONDS}` } });
+    if (!/"remark"\s*:\s*"runtime error/.test(win.body)) ctx.waitUntil(cache.put(key, res.clone()));   // don't cache partial results
+    via = win.host;
   }
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(cors(origin))) out.headers.set(k, v);

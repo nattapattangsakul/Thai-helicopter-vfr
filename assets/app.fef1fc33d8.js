@@ -1364,7 +1364,21 @@ const HimaLayer = L.GridLayer.extend({
     return tile;
   }
 });
+// Exact list of available frames from GIBS DescribeDomains (frames are sometimes missing, so a fixed
+// 10-minute grid would show blank steps); falls back to probing tiles.
+async function himawariDomains() {
+  const iso = d => new Date(d).toISOString().slice(0, 19) + "Z", now = Date.now();
+  const r = await fetch(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=DescribeDomains&LAYER=Himawari_AHI_Band13_Clean_Infrared&TILEMATRIXSET=GoogleMapsCompatible_Level6&TIME=${iso(now - 4 * 3600e3)}/${iso(now)}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  const dom = ((await r.text()).match(/<Domain>([^<]*)<\/Domain>/) || [])[1] || "", times = [];
+  dom.split(",").forEach(part => { const [a, b, per] = part.split("/"); const s = Date.parse(a), e = Date.parse(b || a), st = ((per || "PT10M").match(/PT(\d+)M/) || [0, 10])[1] * 60e3; if (isFinite(s) && isFinite(e)) for (let t = s; t <= e; t += st) times.push(t); });
+  if (!times.length) throw new Error("no frames");
+  const use = times.length > 13 ? times.slice(-13, -1) : times.slice(0, -1).length ? times.slice(0, -1) : times;   // newest frame is often only partly published
+  const iz = ms => new Date(ms).toISOString().slice(0, 19) + "Z";
+  return use.map(ms => { const prev = times[times.indexOf(ms) - 1]; return { time: ms / 1000, t: iz(ms), fb: iz(prev ?? ms - 600e3) }; });
+}
 async function himawariFrames() {
+  try { return await himawariDomains(); } catch (_) {}
   const step = 600e3, now = Math.floor(Date.now() / step) * step;
   for (let k = 2; k <= 15; k++) {   // newest frame is usually 30–50 min old: probe backwards until one exists
     const t = new Date(now - k * step).toISOString().slice(0, 19) + "Z";
@@ -1380,7 +1394,7 @@ async function loadRadar() {
     state.radar.index = state.radar.frames.length - 1;
     $("radar-slider").max = state.radar.frames.length - 1; applyRadar(state.radar.index);
     $("radar-dot").className = "w-2 h-2 rounded-full bg-emerald-400";
-    $("radar-detail-status").textContent = src === "hima" ? `Himawari-9 อินฟราเรด • ${state.radar.frames.length} เฟรม ทุก 10 นาที (ช้ากว่าเวลาจริง ~30–50 นาที)` : `RainViewer • ${state.radar.frames.length} เฟรม (ทุก 10 นาที)`;
+    $("radar-detail-status").textContent = src === "hima" ? (() => { const last = state.radar.frames[state.radar.frames.length - 1], age = last ? Math.round((Date.now() - last.time * 1000) / 60e3) : null; return `Himawari-9 อินฟราเรด • ${state.radar.frames.length} เฟรม • ภาพล่าสุด ${last ? ict(new Date(last.time * 1000)) : "--"} ICT (ช้ากว่าเวลาจริง ${age == null ? "--" : age >= 60 ? `${Math.floor(age / 60)} ชม. ${age % 60} นาที` : `${age} นาที`})`; })() : `RainViewer • ${state.radar.frames.length} เฟรม (ทุก 10 นาที)`;
     setSrc("WX", src === "hima" ? "Himawari-9" : "RainViewer", true);
   } catch (e) { $("radar-dot").className = "w-2 h-2 rounded-full bg-rose-500"; $("radar-time").textContent = "ออฟไลน์"; $("radar-detail-status").textContent = "โหลดภาพอากาศไม่ได้"; setSrc("WX", "ออฟไลน์", false); }
 }
@@ -2187,7 +2201,13 @@ function applySat() {
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 async function overpass(q, signal) {
   let last;
-  for (const u of OVERPASS) {
+  try {   // 1) our Cloudflare Worker: races the public mirrors and caches results for 24 h
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 110e3), stop = () => ctl.abort();
+    if (signal) signal.addEventListener("abort", stop);
+    try { const r = await fetch(`${WX_RELAY}/osm`, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal }); if (r.ok) return await r.json(); last = new Error(r.status); }
+    finally { clearTimeout(t); if (signal) signal.removeEventListener("abort", stop); }
+  } catch (e) { if (signal && signal.aborted) throw e; last = e; }
+  for (const u of OVERPASS) {   // 2) public mirrors directly
     try { const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal }); if (!r.ok) { last = new Error(r.status); continue; } return await r.json(); }
     catch (e) { if (e.name === "AbortError") throw e; last = e; }
   }
