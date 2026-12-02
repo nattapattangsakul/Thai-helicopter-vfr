@@ -188,24 +188,61 @@ export function parseEnr51(html) {
   return { areas, problems, navaids };
 }
 
+// ---------- ENR 5.2: Thailand Air Defence Identification Zone (TADIZ) ----------
+// Text: start on the Thai border at 10°N, along the land borders (Myanmar, Laos, Cambodia) to the coast
+// 11°39'N 102°55'E, then Gulf of Thailand EEZ points, westward along the Thai–Malaysia border, Andaman EEZ
+// points, then back along the border to the start. Sea points are used as published; land-border
+// segments are traced from the Natural Earth outline (approximate).
+const DMS = /(\d{1,3})\s*°\s*(\d{1,2})\s*'\s*(?:\.(\d+))?\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:''|"|″))?\s*([NSEW])/g;
+function dmsPairs(t) {
+  const v = [...t.matchAll(DMS)].map(m => ({ i: m.index, h: m[5], d: +m[1] + (+m[2] + (m[3] ? +("0." + m[3]) : 0)) / 60 + (m[4] ? +m[4] / 3600 : 0) }));
+  const out = []; for (let k = 0; k < v.length - 1; k++) if (/[NS]/.test(v[k].h) && /[EW]/.test(v[k + 1].h)) { out.push({ i: v[k].i, p: [v[k].d * (v[k].h === "S" ? -1 : 1), v[k + 1].d * (v[k + 1].h === "W" ? -1 : 1)] }); k++; }
+  return out;
+}
+function walkOutline(ia, ib, step) { const n = OUTLINE.length - 1, out = []; for (let i = ia; ; i = (i + step + n) % n) { out.push(OUTLINE[i]); if (i === ib) break; } return out; }
+export function parseTadiz(html) {
+  const t = oneLine(strip(html)), s0 = t.indexOf("The sequence of geographic coordinates"), s1 = t.indexOf("2.2", s0);
+  if (s0 < 0 || s1 < 0) return null;
+  const seq = t.slice(s0, s1), split = seq.search(/westward along the national border between the Kingdom of Thailand and Malaysia/i);
+  const startLat = (seq.match(/starting on the Thai border at\s*(\d{1,2})\s*°\s*(\d{1,2})\s*'\s*(\d{1,2})?/) || []);
+  const pts = dmsPairs(seq); if (pts.length < 20 || split < 0 || !startLat.length) return null;
+  const gulf = pts.filter(p => p.i < split).map(p => p.p), anda = pts.filter(p => p.i > split).map(p => p.p);
+  const lat0 = +startLat[1] + +startLat[2] / 60 + (+startLat[3] || 0) / 3600;
+  // start: the outline vertex at ~lat0 on the western (Myanmar/Andaman) side
+  let i0 = -1, bl = Infinity; OUTLINE.forEach((q, i) => { if (Math.abs(q[0] - lat0) < .06 && q[1] < bl) { bl = q[1]; i0 = i; } });   // westernmost = Myanmar border (Kra river)
+  const iG = nearestIdx(gulf[0]).i, viaNorth = path => path.some(q => q[0] > 20);   // the land-border way passes the far north
+  const f = walkOutline(i0, iG, 1), b = walkOutline(i0, iG, -1), land = viaNorth(f) ? f : b;
+  const m1 = nearestIdx(gulf[gulf.length - 1]).i, m2 = nearestIdx(anda[0]).i, mf = walkOutline(m1, m2, 1), mb = walkOutline(m1, m2, -1), my = (mf.length < mb.length ? mf : mb);
+  const ring = [...land, ...gulf, ...my, ...anda, OUTLINE[i0]].map(p => [r5(p[0]), r5(p[1])]);
+  const rules = oneLine(t.slice(s1, t.indexOf("2.6", s1) > 0 ? t.indexOf("2.6", s1) : s1 + 1200));
+  return { id: "TADIZ", name: "Thailand Air Defence Identification Zone", ring, approx: true, gulfPts: gulf.length, andamanPts: anda.length,
+    notes: ["sea boundary points as published in ENR 5.2; land-border and Thai–Malaysia border segments traced from the Natural Earth outline of Thailand (approximate)"], rules };
+}
+
 // ---------- main ----------
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  let html, airac, url;
-  if (process.argv[2]) { html = fs.readFileSync(process.argv[2], "utf8"); airac = "local"; url = process.argv[2]; }
+  let html, airac, url, html52 = "", html53 = "", html55 = "";
+  if (process.argv[2]) { html = fs.readFileSync(process.argv[2], "utf8"); airac = "local"; url = process.argv[2]; if (process.argv[3]) html52 = fs.readFileSync(process.argv[3], "utf8"); if (process.argv[4]) html53 = fs.readFileSync(process.argv[4], "utf8"); if (process.argv[5]) html55 = fs.readFileSync(process.argv[5], "utf8"); }
   else {
     const idx = await get(BASE), today = new Date().toISOString().slice(0, 10);
     const cycles = [...new Set([...idx.matchAll(/href="(\d{4}-\d{2}-\d{2})-AIRAC\/html\/index-en-GB\.html"/g)].map(m => m[1]))].sort();
     airac = cycles.filter(d => d <= today).pop(); if (!airac) throw new Error("no effective AIRAC found");
     url = `${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.1-en-GB.html`; html = await get(url);
+    try { html52 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.2-en-GB.html`); } catch (e) { console.warn("! ENR 5.2 not available:", e.message); }
+    try { html53 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.3-en-GB.html`); html55 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.5-en-GB.html`); } catch (e) { console.warn("! ENR 5.3/5.5 not available:", e.message); }
   }
   const { areas, problems } = parseEnr51(html);
   const geomOk = areas.filter(a => a.ring).length;
   console.log(`AIRAC ${airac}: ${areas.length} areas (${geomOk} with geometry, ${areas.filter(a => a.approx).length} approximate)`);
   problems.forEach(p => console.warn("!", p));
   if (areas.length < 40 || geomOk < areas.length * .9) throw new Error("too few areas parsed — refusing to publish");
-  const body = { source: "AIP Thailand ENR 5.1 — CAAT eAIP", airac, url, areas };
+  const tadiz = html52 ? parseTadiz(html52) : null;
+  console.log(tadiz ? `TADIZ: ${tadiz.ring.length} points (gulf ${tadiz.gulfPts}, andaman ${tadiz.andamanPts})` : "! TADIZ not parsed");
+  const nil = h => h ? /\bNIL\b/.test(oneLine(strip(h)).slice(0, 400)) : null;   // ENR 5.3 / 5.5 currently "NIL (not applicable)"
+  const enr5 = { militaryExerciseByNotam: html52 ? /Military Exercise Areas will be notified by NOTAM or AIP-Supplement/i.test(oneLine(strip(html52))) : null, enr53Nil: nil(html53), enr55Nil: nil(html55) };
+  const body = { source: "AIP Thailand ENR 5.1 / 5.2 — CAAT eAIP", airac, url, areas, tadiz, enr5 };
   const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, "utf8")) : null;
-  if (prev && prev.airac === airac && JSON.stringify(prev.areas) === JSON.stringify(areas)) { console.log("unchanged"); process.exit(0); }
+  if (prev && prev.airac === airac && JSON.stringify(prev.areas) === JSON.stringify(areas) && JSON.stringify(prev.tadiz) === JSON.stringify(tadiz) && JSON.stringify(prev.enr5) === JSON.stringify(enr5)) { console.log("unchanged"); process.exit(0); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ ...body, fetched: new Date().toISOString() }) + "\n");
   console.log(`written ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
