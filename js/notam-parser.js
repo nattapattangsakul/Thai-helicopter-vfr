@@ -73,7 +73,11 @@
   }
 
   // "The following NOTAM series J were still valid on 1 NOV 2026"
-  function listDate(raw) { const m = String(raw || "").match(/still valid on\s+(\d{1,2}\s+[A-Z]{3}\s+\d{4})/i); return m ? m[1].toUpperCase() : null; }
+  // "still valid on 1 DEC 2026" — PDF text extraction sometimes splits words/letters ("sti ll valid on 1   DEC   2026")
+  function listDate(raw) {
+    const m = String(raw || "").match(/s\s*t\s*i\s*l\s*l\s+v\s*a\s*l\s*i\s*d\s+o\s*n\s+(\d\s*\d?)\s+([A-Z]\s*[A-Z]\s*[A-Z])\s+(\d\s*\d\s*\d\s*\d)/i);
+    return m ? `${m[1].replace(/\s/g, "")} ${m[2].replace(/\s/g, "").toUpperCase()} ${m[3].replace(/\s/g, "")}` : null;
+  }
   root.NotamParser = { parse: parseNotamText, listDate, parseNotamCoords };
   root.parseNotamText = parseNotamText;
 })(typeof globalThis !== "undefined" ? globalThis : this);

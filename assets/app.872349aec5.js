@@ -73,7 +73,11 @@
   }
 
   // "The following NOTAM series J were still valid on 1 NOV 2026"
-  function listDate(raw) { const m = String(raw || "").match(/still valid on\s+(\d{1,2}\s+[A-Z]{3}\s+\d{4})/i); return m ? m[1].toUpperCase() : null; }
+  // "still valid on 1 DEC 2026" — PDF text extraction sometimes splits words/letters ("sti ll valid on 1   DEC   2026")
+  function listDate(raw) {
+    const m = String(raw || "").match(/s\s*t\s*i\s*l\s*l\s+v\s*a\s*l\s*i\s*d\s+o\s*n\s+(\d\s*\d?)\s+([A-Z]\s*[A-Z]\s*[A-Z])\s+(\d\s*\d\s*\d\s*\d)/i);
+    return m ? `${m[1].replace(/\s/g, "")} ${m[2].replace(/\s/g, "").toUpperCase()} ${m[3].replace(/\s/g, "")}` : null;
+  }
   root.NotamParser = { parse: parseNotamText, listDate, parseNotamCoords };
   root.parseNotamText = parseNotamText;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -742,7 +746,47 @@ function renderRouteLock() {
 }
 function setRouteLock(lock) { S.routeLock = lock; saveS(); renderRouteLock(); renderRoute(); toast(lock ? "ล็อกเส้นทางแล้ว — เลื่อนแผนที่ได้โดยเส้นทางไม่ขยับ" : "เปิดแก้ไขเส้นทาง — ลากจุดเพื่อย้าย, ลากจุดกลางขาเพื่อแทรกจุด"); }
 
+// ---- Magnetic snap: dragged route points / measure ends lock onto nearby map points ----
+// Uses screen distance so it feels the same at every zoom; only snaps to layers that are visible.
+const SNAP_PX = 30;
+let snapRing = null;
+function snapCandidates() {
+  const on = id => { const el = $(id); return !el || el.checked; }, out = [];
+  if (on("tg-airports")) AIRPORTS.forEach(a => out.push({ lat: a.lat, lon: a.lon, label: a.icao, key: "AP:" + a.icao }));
+  if (on("tg-navaids")) VOR_STATIONS.forEach(v => out.push({ lat: v.lat, lon: v.lon, label: v.id, key: "VOR:" + v.id }));
+  if (on("tg-vfr")) VFR_REPORTING_POINTS.forEach(p => out.push({ lat: p.lat, lon: p.lon, label: p.id, key: "VFR:" + p.id }));
+  if (on("tg-cwp")) state.cwps.forEach((c, i) => out.push({ lat: c.lat, lon: c.lon, label: c.id, key: "CW:" + i }));
+  if (typeof OSMD !== "undefined" && OSMD.heli && map.hasLayer(L_osmHeli)) OSMD.heli.forEach(h => out.push({ lat: h.lat, lon: h.lon, label: h.name && h.name !== "HELIPAD" ? "H " + h.name : "Helipad", heli: h }));
+  return out;
+}
+function snapFind(ll, m = map) {
+  const p = m.latLngToContainerPoint(ll), b = m.getBounds().pad(.1); let best = null, bd = SNAP_PX;
+  for (const c of snapCandidates()) { if (!b.contains([c.lat, c.lon])) continue; const d = p.distanceTo(m.latLngToContainerPoint([c.lat, c.lon])) + (c.heli ? 10 : 0); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+function snapWp(c) {   // snap target → route waypoint object
+  if (c.key) return resolveKey(c.key);
+  const nm = c.heli.name && c.heli.name !== "HELIPAD" ? c.heli.name : `H ${c.lat.toFixed(3)} ${c.lon.toFixed(3)}`, id = nm.slice(0, 24); return { id, name: id, lat: c.lat, lon: c.lon, elev: c.heli.tags.eleFt || 0, kind: "USR" };
+}
+// call from a marker's "drag" handler: moves the marker onto the target and returns it (or null)
+function snapDrag(marker, m = map) {
+  const raw = marker.getLatLng(), c = snapFind(raw, m), prev = marker._snap;
+  marker._snap = c;
+  if (c) { marker.setLatLng([c.lat, c.lon]);
+    if (!snapRing || snapRing._map !== m) { if (snapRing) snapRing.remove(); snapRing = L.circleMarker([c.lat, c.lon], { radius: 16, color: "#22d3ee", weight: 3, fill: false, interactive: false, pane: m.getPane("measurePane") ? "measurePane" : "routePane" }).addTo(m).bindTooltip("", { permanent: true, direction: "top", offset: [0, -14], className: "snap-tip" }); }
+    snapRing.setLatLng([c.lat, c.lon]).setTooltipContent("🧲 " + esc(c.label));
+    if (!prev || prev.label !== c.label) { if (navigator.vibrate) navigator.vibrate(12); }
+  } else snapEnd();
+  return c;
+}
+function snapEnd() { if (snapRing) { snapRing.remove(); snapRing = null; } }
+
+const RDRAG = { on: false, pending: false };   // a redraw during a drag would remove the dragged marker
+function routeDragStart() { RDRAG.on = true; }
+function routeDragEnd() { RDRAG.on = false; snapEnd(); }
 function renderRoute() {
+  if (RDRAG.on) { RDRAG.pending = true; computeLegs(); return; }
+  RDRAG.pending = false;
   computeLegs();
   L_route.clearLayers();
   const r = state.route, lines = [], edit = routeEditable();
@@ -755,15 +799,20 @@ function renderRoute() {
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
     if (!edit) continue;   // locked: no drag handles to insert points
     const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(0)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
-    h.on("drag", e => { const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
-    h.on("dragend", e => { const p = e.target.getLatLng(); r.splice(i + 1, 0, { id: `WPT${r.length + 1}`, name: "", lat: p.lat, lon: p.lng, elev: 0, kind: "USR" }); afterRouteChange(); toast("แทรกจุดบินใหม่แล้ว"); });
+    h.on("dragstart", () => { h._snap = null; routeDragStart(); });
+    h.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
+    h.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap), p = e.target.getLatLng();
+      r.splice(i + 1, 0, sn || { id: `WPT${r.length + 1}`, name: "", lat: p.lat, lon: p.lng, elev: 0, kind: "USR" }); afterRouteChange(); toast(sn ? `🧲 แทรก ${sn.id} เข้าเส้นทาง` : "แทรกจุดบินใหม่แล้ว"); });
   }
   r.forEach((w, idx) => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
     const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
     m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div><div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red flex-1">ลบ</button></div></div>`);
-    m.on("drag", e => { const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
-    m.on("dragend", e => { const p = e.target.getLatLng(); w.lat = p.lat; w.lon = p.lng; if (w.kind !== "USR" && w.kind !== "CW") { w.kind = "USR"; w.id = w.id + "*"; } afterRouteChange(); });
+    m.on("dragstart", () => { m._snap = null; routeDragStart(); });
+    m.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
+    m.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap);
+      if (sn) { r[idx] = sn; afterRouteChange(); toast(`🧲 ย้าย WP ${idx + 1} ไปที่ ${sn.id}`); return; }
+      const p = e.target.getLatLng(); w.lat = p.lat; w.lon = p.lng; if (w.kind !== "USR" && w.kind !== "CW") { w.kind = "USR"; w.id = w.id + "*"; } afterRouteChange(); });
   });
 
   $("route-list").innerHTML = r.length ? r.map((w, i) => { const l = state.legs[i - 1], tas = num(S.tas) > 0;
@@ -1581,7 +1630,8 @@ function startMeasure(a, b, m = map) {
   const end = c => L.divIcon({ className: "", iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="ms-end"><i>${c}</i></div>` });
   MS.ma = L.marker(MS.a, { icon: end("A"), draggable: true, pane: "measurePane", zIndexOffset: 1000 }).addTo(MS.grp);
   MS.mb = L.marker(MS.b, { icon: end("B"), draggable: true, pane: "measurePane", zIndexOffset: 1000 }).addTo(MS.grp);
-  MS.ma.on("drag", e => { MS.a = e.target.getLatLng(); msDraw(); }); MS.mb.on("drag", e => { MS.b = e.target.getLatLng(); msDraw(); });
+  MS.ma.on("drag", e => { snapDrag(e.target, MS.m); MS.a = e.target.getLatLng(); msDraw(); }); MS.mb.on("drag", e => { snapDrag(e.target, MS.m); MS.b = e.target.getLatLng(); msDraw(); });
+  MS.ma.on("dragend", snapEnd); MS.mb.on("dragend", snapEnd);
   MS.lbl = L.marker(MS.a, { pane: "measurePane", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="ms-wrap"></div>` }) }).addTo(MS.grp);
   MS.lbl.getElement().addEventListener("click", e => { if (e.target.closest(".ms-x")) { e.stopPropagation(); clearMeasure(); } });
   L.DomEvent.disableClickPropagation(MS.lbl.getElement());
@@ -3009,7 +3059,7 @@ async function updateNotamsFromServer(manual) {
       LS.set(K.jset, state.notamSet); rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief();
     }
     notamSetLabel();
-    if (manual || !same) toast(same ? `NOTAM เป็นปัจจุบันแล้ว (รายการ ณ ${d.listDate})` : `อัปเดต NOTAM แล้ว — รายการ ณ ${d.listDate} • ${d.list.length} รายการ${offline ? " (จากแคช)" : ""}`);
+    if (manual || !same) toast(same ? `NOTAM เป็นปัจจุบันแล้ว (รายการ ณ ${d.listDate || "ไม่ระบุวันที่"})` : `อัปเดต NOTAM แล้ว — รายการ ณ ${d.listDate || "ไม่ระบุวันที่"} • ${d.list.length} รายการ${offline ? " (จากแคช)" : ""}`);
   } catch (err) { notamSetLabel(); if (manual) toast("อัปเดต NOTAM ไม่สำเร็จ: " + (err.message || err)); }
   finally { btn.disabled = false; }
 }
