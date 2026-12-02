@@ -12,6 +12,11 @@
   const NOTAM_EVENT_TH = [[/PARAGLID/, "ร่มร่อน (Paragliding)"], [/FIREWORK/, "จุดดอกไม้ไฟ"], [/SKY LANTERN|KHOM LOY/, "ปล่อยโคมลอย"], [/AERIAL PHOTO|AERIAL SURVEY/, "ถ่ายภาพ/สำรวจทางอากาศ"], [/PAPI FLTCK|FLT ?CK|FLIGHT CHECK/, "บินตรวจสอบเครื่องช่วยเดินอากาศ"], [/MIL AIR EXER|AIR EXER/, "ฝึกทางอากาศทางทหาร"], [/BALLOON/, "บอลลูน"], [/AIR ?SHOW|AEROBATIC/, "แสดงการบิน"], [/LASER/, "แสงเลเซอร์"]];
   const NOTAM_CAT_TH = { "UAV/DRONE": "UAV", PJE: "กระโดดร่ม (PJE)", RESTRICTED: "พื้นที่หวงห้ามชั่วคราว", "MIL/FIRING": "ฝึก/ยิงอาวุธ", "OPS/EVENT": "" };
   const NOTAM_ID_RE = /\b([A-Z]\d{4}\/\d{2})\b/g;
+  // text after the validity on an entry's first line is a schedule only if it looks like one
+  // ("DAILY 0000-1100", "MON-FRI ...", "NOV 27-DEC 01 1300-2300") — single-line NOTAMs put their text there
+  const SCHED_RE = /^(DAILY|H24|SR\b|SS\b|HJ|HN|EVERY|(MON|TUE|WED|THU|FRI|SAT|SUN)\b|(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s*\d|\d{4}\s*-\s*\d{4})/;
+  // schedule tokens, then the NOTAM text on the same line ("DAILY 2200-0300 ILS RWY 01 ON TEST, DO NOT USE")
+  const SCHED_SPLIT = /^((?:(?:DAILY|H24|SR-SS|SR|SS|HJ|HN|EVERY|MON|TUE|WED|THU|FRI|SAT|SUN|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|AND|EXC|EXCEPT|\d{4}-\d{4}|\d{2}(?:-\d{2})?)(?:[\s,]+|-|$))+)(.*)$/;
   const altFt = s => { if (!s) return null; const t = s.toUpperCase(); let m = t.match(/FL\s*(\d{2,3})/); if (m) return +m[1] * 100; m = t.match(/(\d[\d,]*)\s*(?:FT|FEET)/); if (m) return +m[1].replace(/,/g, ""); if (/\b(GND|SFC)\b/.test(t)) return 0; if (/UNL/.test(t)) return 99999; return null; };
   const fmtAlt = s => { if (!s) return ""; const t = s.toUpperCase().replace(/\s+/g, " ").trim(); const m = t.match(/^(\d[\d,.]*)\s*(?:FT|FEET)\s*(AMSL|AGL|MSL)?/); return m ? `${fmt(+m[1].replace(/,/g, ""))} FT${m[2] ? " " + (m[2] === "MSL" ? "AMSL" : m[2]) : ""}` : t.replace(/^SFC$/, "GND"); };
   function notamCategory(q, text) {
@@ -47,7 +52,7 @@
       const ll = flat.match(/LOWER LIMIT\s*:\s*(.+?)\s+UPPER LIMIT\s*:\s*(.+?)\s*$/);
       let sched = "";
       if (!e) e = flat.replace(/LOWER LIMIT\s*:.*$/, "").replace(/^[A-Z]\d{4}\/\d{2}\s*(NOTAM[NR]\s*([A-Z]\d{4}\/\d{2})?)?/, "").replace(/(\d{10})\s*(?:\/|-|–|TO)\s*(\d{10}|PERM)(\s*EST)?/, "").replace(/^\s*VT[A-Z]{2}\s+(?=\d{10})/, "").trim();
-      if (!b) { const first = seg.split("\n")[0], fv = first.match(/\d{10}\s*(?:\/|-|–|TO)\s*(?:\d{10}|PERM)(?:\s*EST)?\s*(.*)$/); if (fv && fv[1].trim() && !/LOWER LIMIT/.test(fv[1])) { sched = fv[1].trim(); const k = e.indexOf(sched); if (k >= 0) e = (e.slice(0, k) + e.slice(k + sched.length)).trim(); } }
+      if (!b) { const first = seg.split("\n")[0], fv = first.match(/\d{10}\s*(?:\/|-|–|TO)\s*(?:\d{10}|PERM)(?:\s*EST)?\s*(.*)$/); if (fv && fv[1].trim() && !/LOWER LIMIT/.test(fv[1]) && SCHED_RE.test(fv[1].trim())) { const sp = fv[1].trim().match(SCHED_SPLIT); sched = sp && sp[2].trim() ? sp[1].replace(/[\s,-]+$/, "").trim() : fv[1].trim(); const k = e.indexOf(sched); if (k >= 0) e = (e.slice(0, k) + e.slice(k + sched.length)).trim(); } }
       if (!b && !sched) { const sm = e.match(/^((?:DAILY|MON|TUE|WED|THU|FRI|SAT|SUN|H24|SR-SS)[A-Z0-9 ,-]*?(?:\d{4}-\d{4}|SS))(?:\s+)(?=[A-Z]{2,}[A-Z ]*[A-Z](?:\s|$))/); if (sm && !d) { sched = sm[1].trim(); e = e.slice(sm[0].length).trim(); } }
       if (!e && !q) return;
       const icao = (a && a[1]) || secIcao || (flat.match(/\b(VT[A-Z]{2})\b/) || [])[1] || (q && q[1]) || "VTBB";
@@ -60,10 +65,12 @@
       const severity = /PARAGLID|FIREWORK|SKY LANTERN|KHOM LOY/.test(e) && category === "OPS/EVENT" ? "caution" : category === "RESTRICTED" || category === "MIL/FIRING" || category === "PJE" ? "critical" : category === "UAV/DRONE" ? (up == null || up > 1000 ? "critical" : up > 200 ? "caution" : "info") : "caution";
       const place = (e.match(/\(([A-Z][A-Z .'-]{3,60}(?:PROVINCE|DISTRICT|AREA))\)/) || [])[1];
       const area = e.match(/\bVT ?([RPD]) ?(\d+)\b/);
+      const generic = !area && !NOTAM_CAT_TH[category] && !NOTAM_EVENT_TH.some(([re]) => re.test(e)) && !/^(.{3,40}?)\s+WILL\b/.test(e);
       const what = area ? `พื้นที่ ${{ R: "หวงห้าม", P: "ห้ามบิน", D: "อันตราย" }[area[1]]} VT ${area[1]}${area[2]} เปิดใช้งาน` : NOTAM_CAT_TH[category] || (NOTAM_EVENT_TH.find(([re]) => re.test(e)) || [])[1] || (e.match(/^(.{3,40}?)\s+WILL\b/) || [])[1] || e.split(/\s+/).slice(0, 4).join(" ");
       const lim = lower || upper ? ` (${fmtAlt(lower) || "GND"} - ${fmtAlt(upper) || "?"})` : "";
       const isPoly = parseNotamCoords(e).length >= 3;
-      const title = area ? `${what}${lim}` : `${what} ${place ? place.toLowerCase().replace(/\b\w/g, x => x.toUpperCase()) : icao}${isPoly ? " — พื้นที่กำหนด" : radius ? ` — รัศมี ${radius} NM` : ""}${lim}`;
+      const short = e.length > 60 ? e.slice(0, 60).replace(/\s+\S*$/, "") + "…" : e;
+      const title = generic ? `${icao} — ${short}` : area ? `${what}${lim}` : `${what} ${place ? place.toLowerCase().replace(/\b\w/g, x => x.toUpperCase()) : icao}${isPoly ? " — พื้นที่กำหนด" : radius ? ` — รัศมี ${radius} NM` : ""}${lim}`;
       const body = `${e.toUpperCase()}${d || sched ? ` ${d || sched}.` : ""}${lower || upper ? ` LOWER: ${lower || "-"} / UPPER: ${upper || "-"}.` : ""}`;
       const n = { id, series: `Series ${id[0]}`, icao, category, severity, title, body, valid: from ? `${from} - ${to || "PERM"}` : "PERM", imported: true };
       if (q) { let la = +q[5] + q[6] / 60, lo = +q[8] + q[9] / 60; if (q[7] === "S") la = -la; if (q[10] === "W") lo = -lo; n.geo = { lat: la, lon: lo, r: +q[11] || 1 }; }
