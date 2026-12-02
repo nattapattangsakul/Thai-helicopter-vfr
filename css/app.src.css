@@ -203,6 +203,15 @@
   .fly-auto { position:absolute; z-index:520; left:50%; top:96px; transform:translateX(-50%); display:flex; gap:8px; align-items:center; font-size:13px; color:#d1fae5; background:rgba(6,78,59,.92); border:1px solid rgba(52,211,153,.6); border-radius:999px; padding:5px 6px 5px 14px; white-space:nowrap; box-shadow:0 10px 30px -10px rgba(0,0,0,.8); }
   .snap-tip { background:rgba(8,47,73,.95) !important; color:#a5f3fc !important; border:1px solid #22d3ee !important; font:600 12px "IBM Plex Mono",monospace; padding:2px 7px !important; box-shadow:0 4px 14px rgba(0,0,0,.5) !important; }
   .snap-tip::before { display:none; }
+  .asp-lbl { position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; white-space:nowrap; font-family:"IBM Plex Mono",monospace; text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000; }
+  .asp-lbl b { font-size:11px; color:var(--c); font-weight:700; }
+  .asp-lbl b i { font-style:normal; font-size:9.5px; margin-left:2px; opacity:.85; }
+  .asp-lbl span { font-size:9.5px; color:#e2e8f0; }
+  .asp-det { border-left:3px solid var(--c); padding-left:6px; }
+  .asp-det summary { cursor:pointer; font-size:11.5px; color:#e2e8f0; list-style:none; }
+  .asp-det summary::-webkit-details-marker { display:none; }
+  .asp-det summary b { color:var(--c); }
+  .asp-det summary .mono { color:#94a3b8; font-size:10.5px; }
   /* Measure tool */
   .ms-wrap { position:absolute; left:0; top:0; transform:translate(-50%, calc(-100% - 16px)); pointer-events:none; }
   .ms-wrap.ms-below { transform:translate(-50%, 16px); }

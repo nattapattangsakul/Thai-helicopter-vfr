@@ -1025,6 +1025,9 @@ function renderBrief() {
   [[dep, "ต้นทาง"], [dst, "ปลายทาง"]].forEach(([ap, t]) => { if (ap) { const f = flightCat(ap.icao); if (f.ok != null) add(f.ok ? (f.marg ? "warn" : "go") : "stop", `อากาศ${t} ${ap.icao}`, f.label + (f.src === "METAR" ? " (METAR)" : " (ค่าโมเดล)")); } });
   const hits = routeNotamHits(), act = hits.filter(h => h.active && h.inside);
   add(act.some(h => h.n.severity === "critical") ? "stop" : act.length ? "warn" : "go", "NOTAM ตามเส้นทาง", act.length ? `${act.length} รายการตัดผ่านเส้นทางในช่วงเวลาบิน` : hits.length ? `${hits.length} รายการใกล้เส้นทาง (ไม่ตัดผ่าน/ไม่อยู่ในช่วงเวลา)` : "ไม่พบในชุดข้อมูล");
+  { const ac = aspRouteCheck(); if (ac) { const inV = ac.filter(h => h.vert !== false), P = inV.filter(h => h.a.type === "P"), others = inV.filter(h => h.a.type !== "P"), below = ac.filter(h => h.vert === false);
+    const lst = hs => hs.slice(0, 6).map(h => `${aspName(h.a)} (${aspLim(h.a)}, ขา ${[...h.legs].join(",")}${h.a.activity ? `, ${h.a.activity}` : ""})`).join(" • ");
+    add(P.length ? "stop" : others.length ? "warn" : "go", "ห้วงอากาศ P/R/D (AIP)", !ac.length ? "เส้นทางไม่ผ่านเขต P/R/D/TRA" : `${P.length ? `ห้ามบิน: ${lst(P)}. ` : ""}${others.length ? `ผ่าน: ${lst(others)}${others.length > 6 ? ` และอีก ${others.length - 6}` : ""}. ` : ""}${below.length ? `อยู่นอกช่วงความสูง ${fmt(num(S.alt))} ft: ${below.map(h => aspName(h.a)).join(", ")}. ` : ""}${num(S.alt) > 0 ? "" : "ยังไม่กำหนดความสูงบิน — ถือว่าทับซ้อนทุกเขต. "}ตรวจเวลาใช้งาน/NOTAM และขออนุญาตตามที่กำหนด`); } }
   if (state.scan && state.scan.key === routeKey()) { const sc = state.scan; add(sc.powerErr || sc.power.length || sc.tall.length ? "warn" : "go", "สิ่งกีดขวาง (OSM)", `สายไฟแรงสูงตัดผ่าน ${sc.powerErr ? "ตรวจไม่ได้" : sc.power.length} • เสา/หอสูง ${sc.obst.length}${sc.tall.length ? ` (≥300 ft: ${sc.tall.length})` : ""}`); }
   const end = r[r.length - 1] || r[0];
   let sunHtml = `<p class="text-[12px] text-slate-400">เพิ่มเส้นทางเพื่อคำนวณ</p>`;
@@ -1475,7 +1478,7 @@ $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pa
 // =========================================================================
 $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[data-bm]"); if (b) setBasemap(b.dataset.bm); });
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
-const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst"];
+const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-asp-p", "tg-asp-r", "tg-asp-d", "tg-asp-tra"];
 function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.wxSrc = $("wx-src").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
 const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); if (typeof PL !== "undefined") pointsRedraw(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
@@ -1583,11 +1586,11 @@ map.on("click", async e => {
   if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
-  { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6] }).setLatLng([h.lat, h.lon]).setContent(h.popup()).openOn(map); return; } }
+  { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([h.lat, h.lon]).setContent(h.popup().replace(/<\/div>\s*$/, aspPopupHtml(h.lat, h.lon) + "</div>")).openOn(map); return; } }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
     <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>
-    <a href="${geUrl(lat, lng)}" target="_blank" rel="noopener" class="btn btn-sm w-full text-cyan-200">Google Earth ↗</a></div>`).openOn(map);
+    <a href="${geUrl(lat, lng)}" target="_blank" rel="noopener" class="btn btn-sm w-full text-cyan-200">Google Earth ↗</a>${aspPopupHtml(lat, lng)}</div>`, { maxWidth: 320 }).openOn(map);
   try { const m = await elevAt(lat, lng); const ft = Math.max(0, Math.round(m * 3.28084)); const el = $(pid); if (el) el.textContent = `ELEV ${fmt(ft)} ft (${Math.round(m)} m)`; $("hud-elev").textContent = `${fmt(ft)} ft`; } catch (_) { const el = $(pid); if (el) el.textContent = "ELEV —"; }
 });
 let elevDeb = null;
@@ -1673,7 +1676,7 @@ function initFlyMap() {
   FM.map = L.map("fly-map", { zoomControl: false, attributionControl: true, worldCopyJump: true, zoomSnap: .5, inertia: true }).setView([13.75, 100.5], 10);
   FM.map.attributionControl.setPrefix(false);
   FM.map.createPane("fmRoute").style.zIndex = 640; FM.map.createPane("fmOwn").style.zIndex = 700;
-  ["notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
+  ["asp", "notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
   setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat"); scheduleTerrainOverlay();
   FM.map.on("dragstart", () => setFollow(false)); msAttach(FM.map);
   FM.map.on("zoomend moveend", flyRange);
@@ -1688,7 +1691,8 @@ function centerFly(force) {
 function flyRange() { if (!FM.map) return; const b = FM.map.getBounds(), c = b.getCenter(); $("fm-range").textContent = `↔ ${Math.round(distNM(c.lat, b.getWest(), c.lat, b.getEast()))} NM`; }
 function drawFlyStatic() {
   if (!FM.map) return; const r = state.route, t = state.fly.target;
-  ["route", "wp", "ap", "notam"].forEach(k => FM.layers[k].clearLayers());
+  ["route", "wp", "ap", "notam", "asp"].forEach(k => FM.layers[k].clearLayers());
+  if (ASP.d) ASP.d.areas.forEach(a => { if (a.ring && $(ASP_TG[a.type]).checked) L.polygon(a.ring, { ...aspPolyOpts(a), renderer: FM.aspCanvas ??= L.canvas({ padding: .3 }) }).addTo(FM.layers.asp); });
   L.polyline(r.map(w => [w.lat, w.lon]), { pane: "fmRoute", color: "#f5a524", weight: 4, opacity: .55 }).addTo(FM.layers.route);
   const dto = state.fly.dto;
   if (dto) { L.polyline([[dto.from.lat, dto.from.lon], [dto.lat, dto.lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
@@ -2194,6 +2198,68 @@ window._osmPts = [];
 window.addOsm = i => { const p = window._osmPts[i]; if (p) window.addLL(p.lat, p.lon, p.name); };
 function heliIcon(sz = 22) { return L.divIcon({ className: "", html: `<div style="width:${sz}px;height:${sz}px;border-radius:99px;background:#4a044e;border:2px solid #e879f9;color:#f5d0fe;display:flex;align-items:center;justify-content:center;font:800 ${sz * .5}px 'IBM Plex Mono',monospace;box-shadow:0 0 8px rgba(232,121,249,.6)">H</div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }); }
 function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y-1 min-w-[200px]"><b class="text-fuchsia-300">H ${esc(name)}</b><div class="text-[11px] text-slate-300">${esc(t.aeroway === "heliport" ? "Heliport" : "Helipad")}${t.operator ? " • " + esc(t.operator) : ""}${t.surface ? " • " + esc(t.surface) : ""}${t.eleFt != null ? " • ELEV " + fmt(t.eleFt) + " ft" : t.ele ? " • ELEV " + esc(t.ele) + " m" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(lat, lon)}</div><div class="text-[10px] text-slate-500">OpenStreetMap — ตรวจสถานะ/อนุญาตใช้งานกับเจ้าของ (PPR)</div><button onclick="addOsm(${idx})" class="btn btn-sm btn-go w-full">+ เส้นทาง</button></div>`; }
+// =========================================================================
+// AIRSPACE — Prohibited / Restricted / Danger areas + TRA (AIP Thailand ENR 5.1)
+// data/airspace-th.json is built from the CAAT eAIP by scripts/fetch-airspace.mjs ("Update airspace"
+// GitHub Action, checks for a new AIRAC daily). Dashed outline = approximate (border/coastline segment
+// traced from a generic outline, or other interpretation noted per area).
+// =========================================================================
+const ASP_STYLE = { P: { c: "#ef4444", fo: .2, th: "Prohibited — เขตห้ามบิน" }, R: { c: "#f97316", fo: .14, th: "Restricted — เขตจำกัดการบิน" }, D: { c: "#facc15", fo: .1, th: "Danger — เขตอันตราย" }, TRA: { c: "#a78bfa", fo: .1, th: "TRA — เขตสงวนชั่วคราว" } };
+const ASP_TG = { P: "tg-asp-p", R: "tg-asp-r", D: "tg-asp-d", TRA: "tg-asp-tra" };
+const ASP = { d: null, p: null, groups: { P: L.layerGroup(), R: L.layerGroup(), D: L.layerGroup(), TRA: L.layerGroup() }, labels: L.layerGroup().addTo(map) };
+map.createPane("aspPane").style.zIndex = 395; map.getPane("aspPane").style.pointerEvents = "none";
+const aspCanvas = L.canvas({ pane: "aspPane", padding: .3 });
+function loadAirspace() {
+  return ASP.p ??= fetch("./data/airspace-th.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    d.areas.forEach((a, i) => { a.i = i; if (!a.ring) return; let s = 0, la = 0, lo = 0; a.bb = L.latLngBounds(a.ring);   // label point: vertex average (good enough for these shapes)
+      a.ring.slice(0, -1).forEach(p => { la += p[0]; lo += p[1]; s++; }); a.lp = [la / s, lo / s]; if (!L.polygon(a.ring).getBounds().contains(a.lp)) a.lp = a.bb.getCenter(); });
+    ASP.d = d; drawAirspace(); $("asp-src").textContent = `AIP ENR 5.1 • AIRAC ${d.airac} • ${d.areas.length} พื้นที่ • เส้นประ = ขอบเขตโดยประมาณ`; renderBrief(); return d;
+  }).catch(e => { ASP.p = null; $("asp-src").textContent = "โหลดข้อมูลห้วงอากาศไม่ได้ — ลองใหม่เมื่อมีอินเทอร์เน็ต"; throw e; });
+}
+const aspLim = a => `${a.upper.txt || "?"} / ${a.lower.txt || "?"}`;
+const aspName = a => `${a.id}${a.part ? ` (${a.part})` : ""}`;
+function aspPolyOpts(a) { const st = ASP_STYLE[a.type]; return { renderer: aspCanvas, color: st.c, weight: a.type === "P" ? 2.2 : 1.6, opacity: .95, fillColor: st.c, fillOpacity: st.fo, dashArray: a.approx ? "6 5" : null, interactive: false }; }
+function drawAirspace() {
+  if (!ASP.d) return; Object.values(ASP.groups).forEach(g => g.clearLayers());
+  ASP.d.areas.forEach(a => { if (a.ring) L.polygon(a.ring, aspPolyOpts(a)).addTo(ASP.groups[a.type]); });
+  aspLabels();
+}
+function aspLabels() {
+  ASP.labels.clearLayers(); if (!ASP.d || map.getZoom() < 8) return; const z = map.getZoom(), vb = map.getBounds().pad(.2), placed = [], rank = { P: 0, R: 1, D: 2, TRA: 3 };
+  const cand = ASP.d.areas.filter(a => a.ring && $(ASP_TG[a.type]).checked && vb.contains(a.lp)).map(a => { const p1 = map.latLngToContainerPoint(a.bb.getSouthWest()), p2 = map.latLngToContainerPoint(a.bb.getNorthEast()); return { a, px: Math.hypot(p2.x - p1.x, p2.y - p1.y), c: map.latLngToContainerPoint(a.lp) }; })
+    .filter(o => o.px >= (o.a.type === "P" ? 12 : 34)).sort((x, y) => rank[x.a.type] - rank[y.a.type] || y.px - x.px);
+  for (const { a, c } of cand) {   // skip labels that would overlap one already placed
+    const id = a.id.replace("VT ", "") + (a.part && /Area\s*\d/.test(a.part) ? " A" + a.part.match(/Area\s*(\d+)/)[1] : ""), lim = z >= 10 ? aspLim(a) : "";
+    const w = Math.max(id.length * 7.2, lim.length * 6) + 6, h = lim ? 26 : 14, box = [c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2];
+    if (placed.some(q => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue; placed.push(box);
+    const st = ASP_STYLE[a.type];
+    L.marker(a.lp, { pane: "aspPane", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="asp-lbl" style="--c:${st.c}"><b>${esc(id)}</b>${lim ? `<span>${esc(lim)}</span>` : ""}</div>` }) }).addTo(ASP.labels);
+  }
+}
+map.on("zoomend moveend", () => { if (ASP.d) aspLabels(); });
+Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); if (state.fly.on) drawFlyStatic(); }));
+// point-in-polygon (ray casting on lon/lat)
+function inRing(lat, lon, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
+function aspAt(lat, lon) { return ASP.d ? ASP.d.areas.filter(a => a.ring && a.bb.contains([lat, lon]) && inRing(lat, lon, a.ring)) : []; }
+function aspDetail(a) {
+  const st = ASP_STYLE[a.type], row = (k, v) => v ? `<div><span class="text-slate-500">${k}:</span> ${esc(v)}</div>` : "";
+  return `<details class="asp-det" style="--c:${st.c}"><summary><b>${esc(aspName(a))}</b> ${esc(a.name)} <span class="mono">${esc(aspLim(a))}</span></summary><div class="text-[11px] leading-snug space-y-0.5 mt-1 text-slate-300">
+    <div style="color:${st.c}" class="font-semibold">${st.th}${a.amc ? " • AMC Manageable (ดู AUP/UUP/NOTAM)" : ""}</div>
+    ${row("เวลาใช้งาน", a.activity)}${row("ประเภท", a.restriction)}${row("ลักษณะอันตราย", a.hazard)}${row("การเข้า", a.entry)}${row("ติดต่อขณะบิน", a.inflight)}${row("หน่วยงาน", a.contact)}
+    ${a.approx ? `<div class="text-amber-300">⚠ ขอบเขตโดยประมาณ: ${esc(a.notes.join("; "))}</div>` : a.notes && a.notes.length ? `<div class="text-slate-400">${esc(a.notes.join("; "))}</div>` : ""}
+    <div class="text-slate-500">ที่มา: AIP Thailand ENR 5.1, AIRAC ${esc(ASP.d.airac)} — ตรวจ NOTAM/AUP ก่อนบิน</div></div></details>`;
+}
+function aspPopupHtml(lat, lon) { const hit = aspAt(lat, lon); if (!hit.length) return ""; return `<div class="border-t border-[#1c2638] pt-1.5 space-y-1"><div class="text-[11px] text-slate-400">ห้วงอากาศที่จุดนี้</div>${hit.map(aspDetail).join("")}</div>`; }
+// ---- route check: sample each leg every ~0.5 NM, compare with planned cruise altitude ----
+function aspRouteCheck() {
+  if (!ASP.d || state.route.length < 2) return null; const alt = num(S.alt), hits = new Map();
+  for (let i = 0; i < state.route.length - 1; i++) { const a = state.route[i], b = state.route[i + 1], d = distNM(a.lat, a.lon, b.lat, b.lon), n = Math.max(1, Math.ceil(d / .5));
+    for (let k = 0; k <= n; k++) { const f = k / n, lat = a.lat + (b.lat - a.lat) * f, lon = a.lon + (b.lon - a.lon) * f;
+      aspAt(lat, lon).forEach(ar => { const h = hits.get(ar.i) || { a: ar, legs: new Set() }; h.legs.add(i + 1); hits.set(ar.i, h); }); } }
+  const out = [...hits.values()].map(h => { const lo = h.a.lower.ft ?? 0, up = h.a.upper.ft ?? 99999; return { ...h, vert: alt > 0 ? (alt >= lo && alt <= up) : null }; });
+  const rank = { P: 0, R: 1, D: 2, TRA: 3 }; out.sort((x, y) => rank[x.a.type] - rank[y.a.type]); return out;
+}
+
 // Helipads + tall obstacles for all of Thailand come from data/osm-th.json (built weekly by the
 // "Update OSM" GitHub Action) — fast, reliable and available offline. Only power lines (large
 // geometry, shown when zoomed in) are still queried live from Overpass.

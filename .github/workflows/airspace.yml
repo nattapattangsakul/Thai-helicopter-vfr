@@ -1,0 +1,39 @@
+name: Update airspace
+
+# Rebuilds data/airspace-th.json (P/R/D areas + TRA) from AIP Thailand ENR 5.1 of the AIRAC cycle
+# in effect on the CAAT eAIP (scripts/fetch-airspace.mjs) and commits it when it changed.
+# pages.yml deploys afterwards.
+on:
+  schedule:
+    - cron: "41 20 * * *"    # daily 03:41 ICT (picks up a new AIRAC on its effective date)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: airspace
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build airspace from the effective AIRAC
+        run: node scripts/fetch-airspace.mjs
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- data/airspace-th.json && ! git ls-files --others --exclude-standard data | grep -q .; then
+            echo "No change"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/airspace-th.json
+          git commit -m "Update airspace ENR 5.1 (AIRAC $(node -p "require('./data/airspace-th.json').airac"))"
+          git pull --rebase
+          git push

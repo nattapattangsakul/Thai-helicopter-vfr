@@ -21,6 +21,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `scripts/build.mjs` — vendors Leaflet/Lucide/pdf.js/jsPDF/html2canvas, self-hosts fonts, compiles
   Tailwind, renders icons, writes hashed assets, stamps `sw.js` and `data-build`.
 - `data/notam-j.json` — written by the "Update NOTAM" GitHub Action (`.github/workflows/notam.yml`).
+- `data/airspace-th.json` — P/R/D areas + TRA from AIP ENR 5.1 (CAAT eAIP, effective AIRAC), built by
+  `scripts/fetch-airspace.mjs` in the daily "Update airspace" Action. Border/coastline segments are traced
+  from `scripts/data/th-outline.json` (Natural Earth) and flagged `approx`.
+- `data/osm-th.json` — OSM helipads/obstacles for Thailand, weekly "Update OSM" Action (`scripts/fetch-osm.mjs`).
 - `.github/workflows/pages.yml` — deploys to GitHub Pages on push to `main` and after Update NOTAM.
 
 ## Commands
