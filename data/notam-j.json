@@ -2,8 +2,8 @@
  "source": "AEROTHAI NOTAM LIST SERIES J",
  "page": "https://www.aerothai.co.th/en/pilot/notam",
  "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20J_59.pdf",
- "listDate": null,
- "fetched": "2026-12-01T23:54:17.612Z",
+ "listDate": "1 DEC 2026",
+ "fetched": "2026-12-02T04:02:15.176Z",
  "count": 53,
  "cancelled": [],
  "list": [
