@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: ["Update NOTAM", "Update OSM"]
+    workflows: ["Update NOTAM", "Update OSM", "Update airspace"]
     types: [completed]
   workflow_dispatch:
 
