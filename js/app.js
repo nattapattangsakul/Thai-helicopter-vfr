@@ -1027,7 +1027,8 @@ function renderBrief() {
   add(act.some(h => h.n.severity === "critical") ? "stop" : act.length ? "warn" : "go", "NOTAM ตามเส้นทาง", act.length ? `${act.length} รายการตัดผ่านเส้นทางในช่วงเวลาบิน` : hits.length ? `${hits.length} รายการใกล้เส้นทาง (ไม่ตัดผ่าน/ไม่อยู่ในช่วงเวลา)` : "ไม่พบในชุดข้อมูล");
   { const ac = aspRouteCheck(); if (ac) { const inV = ac.filter(h => h.vert !== false), P = inV.filter(h => h.a.type === "P"), others = inV.filter(h => h.a.type !== "P"), below = ac.filter(h => h.vert === false);
     const lst = hs => hs.slice(0, 6).map(h => `${aspName(h.a)} (${aspLim(h.a)}, ขา ${[...h.legs].join(",")}${h.a.activity ? `, ${h.a.activity}` : ""})`).join(" • ");
-    add(P.length ? "stop" : others.length ? "warn" : "go", "ห้วงอากาศ P/R/D (AIP)", !ac.length ? "เส้นทางไม่ผ่านเขต P/R/D/TRA" : `${P.length ? `ห้ามบิน: ${lst(P)}. ` : ""}${others.length ? `ผ่าน: ${lst(others)}${others.length > 6 ? ` และอีก ${others.length - 6}` : ""}. ` : ""}${below.length ? `อยู่นอกช่วงความสูง ${fmt(num(S.alt))} ft: ${below.map(h => aspName(h.a)).join(", ")}. ` : ""}${num(S.alt) > 0 ? "" : "ยังไม่กำหนดความสูงบิน — ถือว่าทับซ้อนทุกเขต. "}ตรวจเวลาใช้งาน/NOTAM และขออนุญาตตามที่กำหนด`); } }
+    add(P.length ? "stop" : others.length ? "warn" : "go", "ห้วงอากาศ P/R/D (AIP)", !ac.length ? "เส้นทางไม่ผ่านเขต P/R/D/TRA" : `${P.length ? `ห้ามบิน: ${lst(P)}. ` : ""}${others.length ? `ผ่าน: ${lst(others)}${others.length > 6 ? ` และอีก ${others.length - 6}` : ""}. ` : ""}${below.length ? `อยู่นอกช่วงความสูง ${fmt(num(S.alt))} ft: ${below.map(h => aspName(h.a)).join(", ")}. ` : ""}${num(S.alt) > 0 ? "" : "ยังไม่กำหนดความสูงบิน — ถือว่าทับซ้อนทุกเขต. "}ตรวจเวลาใช้งาน/NOTAM และขออนุญาตตามที่กำหนด`); }
+    const ax = adizRouteCross(); if (ax.length) add("warn", "TADIZ (ENR 5.2)", `เส้นทาง${ax.map(x => `${x.dir} TADIZ ที่ขา ${x.leg}`).join(", ")} — ต้องมีแผนการบิน, บินนอกเส้นทางบินรายงาน ETA ที่ขอบเขตล่วงหน้า ≥ 10 นาที, ติดต่อไม่ได้ใช้ GCI 127.0/331.3 MHz`); }
   if (state.scan && state.scan.key === routeKey()) { const sc = state.scan; add(sc.powerErr || sc.power.length || sc.tall.length ? "warn" : "go", "สิ่งกีดขวาง (OSM)", `สายไฟแรงสูงตัดผ่าน ${sc.powerErr ? "ตรวจไม่ได้" : sc.power.length} • เสา/หอสูง ${sc.obst.length}${sc.tall.length ? ` (≥300 ft: ${sc.tall.length})` : ""}`); }
   const end = r[r.length - 1] || r[0];
   let sunHtml = `<p class="text-[12px] text-slate-400">เพิ่มเส้นทางเพื่อคำนวณ</p>`;
@@ -1478,7 +1479,7 @@ $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pa
 // =========================================================================
 $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[data-bm]"); if (b) setBasemap(b.dataset.bm); });
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
-const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-asp-p", "tg-asp-r", "tg-asp-d", "tg-asp-tra"];
+const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-asp-p", "tg-asp-r", "tg-asp-d", "tg-asp-tra", "tg-asp-adiz"];
 function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.wxSrc = $("wx-src").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
 const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); if (typeof PL !== "undefined") pointsRedraw(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
@@ -1693,6 +1694,7 @@ function drawFlyStatic() {
   if (!FM.map) return; const r = state.route, t = state.fly.target;
   ["route", "wp", "ap", "notam", "asp"].forEach(k => FM.layers[k].clearLayers());
   if (ASP.d) ASP.d.areas.forEach(a => { if (a.ring && $(ASP_TG[a.type]).checked) L.polygon(a.ring, { ...aspPolyOpts(a), renderer: FM.aspCanvas ??= L.canvas({ padding: .3 }) }).addTo(FM.layers.asp); });
+  if (ASP.d && ASP.d.tadiz && $("tg-asp-adiz").checked) L.polygon(ASP.d.tadiz.ring, { ...ADIZ_STYLE, renderer: FM.aspCanvas ??= L.canvas({ padding: .3 }) }).addTo(FM.layers.asp);
   L.polyline(r.map(w => [w.lat, w.lon]), { pane: "fmRoute", color: "#f5a524", weight: 4, opacity: .55 }).addTo(FM.layers.route);
   const dto = state.fly.dto;
   if (dto) { L.polyline([[dto.from.lat, dto.from.lon], [dto.lat, dto.lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
@@ -2206,14 +2208,15 @@ function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y
 // =========================================================================
 const ASP_STYLE = { P: { c: "#ef4444", fo: .2, th: "Prohibited — เขตห้ามบิน" }, R: { c: "#f97316", fo: .14, th: "Restricted — เขตจำกัดการบิน" }, D: { c: "#facc15", fo: .1, th: "Danger — เขตอันตราย" }, TRA: { c: "#a78bfa", fo: .1, th: "TRA — เขตสงวนชั่วคราว" } };
 const ASP_TG = { P: "tg-asp-p", R: "tg-asp-r", D: "tg-asp-d", TRA: "tg-asp-tra" };
-const ASP = { d: null, p: null, groups: { P: L.layerGroup(), R: L.layerGroup(), D: L.layerGroup(), TRA: L.layerGroup() }, labels: L.layerGroup().addTo(map) };
+const ASP = { d: null, p: null, groups: { P: L.layerGroup(), R: L.layerGroup(), D: L.layerGroup(), TRA: L.layerGroup(), ADIZ: L.layerGroup() }, labels: L.layerGroup().addTo(map) };
+const ADIZ_STYLE = { color: "#38bdf8", weight: 2.2, opacity: .9, dashArray: "10 6", fill: false, interactive: false };
 map.createPane("aspPane").style.zIndex = 395; map.getPane("aspPane").style.pointerEvents = "none";
 const aspCanvas = L.canvas({ pane: "aspPane", padding: .3 });
 function loadAirspace() {
   return ASP.p ??= fetch("./data/airspace-th.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     d.areas.forEach((a, i) => { a.i = i; if (!a.ring) return; let s = 0, la = 0, lo = 0; a.bb = L.latLngBounds(a.ring);   // label point: vertex average (good enough for these shapes)
       a.ring.slice(0, -1).forEach(p => { la += p[0]; lo += p[1]; s++; }); a.lp = [la / s, lo / s]; if (!L.polygon(a.ring).getBounds().contains(a.lp)) a.lp = a.bb.getCenter(); });
-    ASP.d = d; drawAirspace(); $("asp-src").textContent = `AIP ENR 5.1 • AIRAC ${d.airac} • ${d.areas.length} พื้นที่ • เส้นประ = ขอบเขตโดยประมาณ`; renderBrief(); return d;
+    ASP.d = d; drawAirspace(); $("asp-src").textContent = `AIP ENR 5.1/5.2 • AIRAC ${d.airac} • ${d.areas.length} พื้นที่ • เส้นประ = ขอบเขตโดยประมาณ`; renderAdizInfo(); renderBrief(); return d;
   }).catch(e => { ASP.p = null; $("asp-src").textContent = "โหลดข้อมูลห้วงอากาศไม่ได้ — ลองใหม่เมื่อมีอินเทอร์เน็ต"; throw e; });
 }
 const aspLim = a => `${a.upper.txt || "?"} / ${a.lower.txt || "?"}`;
@@ -2222,7 +2225,21 @@ function aspPolyOpts(a) { const st = ASP_STYLE[a.type]; return { renderer: aspCa
 function drawAirspace() {
   if (!ASP.d) return; Object.values(ASP.groups).forEach(g => g.clearLayers());
   ASP.d.areas.forEach(a => { if (a.ring) L.polygon(a.ring, aspPolyOpts(a)).addTo(ASP.groups[a.type]); });
+  const t = ASP.d.tadiz;
+  if (t) { L.polygon(t.ring, { ...ADIZ_STYLE, renderer: aspCanvas }).addTo(ASP.groups.ADIZ);
+    // labels on the sea boundary (Gulf of Thailand and Andaman Sea)
+    [[8.5, 102.6], [7.6, 95.8], [11.0, 101.9]].forEach(ll => { let best = null, bd = Infinity; t.ring.forEach(q => { const d = distNM(ll[0], ll[1], q[0], q[1]); if (d < bd) { bd = d; best = q; } });
+      L.marker(best, { pane: "aspPane", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="asp-lbl" style="--c:#38bdf8"><b>TADIZ</b></div>` }) }).addTo(ASP.groups.ADIZ); }); }
   aspLabels();
+}
+function renderAdizInfo() {
+  const t = ASP.d && ASP.d.tadiz, e = ASP.d && ASP.d.enr5 || {}, el = $("adiz-info"); if (!el) return;
+  el.innerHTML = `${t ? `<details class="asp-det" style="--c:#38bdf8"><summary><b>TADIZ</b> — กฎการบินเข้า/ผ่าน (ENR 5.2)</summary><div class="text-[11px] leading-snug mt-1 text-slate-300 space-y-1">
+      <div>• ทุกเที่ยวบิน (IFR/VFR) ใน Bangkok FIR ต้องยื่นแผนการบิน</div><div>• บินนอกเส้นทางบินเข้า TADIZ: รายงาน ETA ที่ขอบเขต TADIZ ล่วงหน้าอย่างน้อย 10 นาที</div>
+      <div>• ติดต่อ ATC ไม่ได้: ติดต่อ GCI 127.0 / 331.3 MHz เพื่อพิสูจน์ฝ่ายก่อนเข้า TADIZ</div><div>• ไม่ปฏิบัติตาม/ออกนอกแผน อาจถูก RTAF สกัดกั้น (ENR 1.12)</div>
+      <div class="text-amber-300">⚠ จุดในทะเลตาม AIP; แนวพรมแดนบกลากตามเส้นขอบประเทศ (โดยประมาณ)</div>
+      <div class="text-slate-500">ข้อความเต็ม: ${esc(t.rules.slice(0, 600))}…</div></div></details>` : ""}
+    <div class="text-[10.5px] text-slate-500 leading-snug mt-1">เขตฝึกทางทหาร (ENR 5.2): ${e.militaryExerciseByNotam ? "ประกาศผ่าน NOTAM / AIP SUP — ดูชั้น NOTAM" : "ดู AIP"} • ENR 5.3 กิจกรรมอันตรายอื่น: ${e.enr53Nil ? "NIL" : "มีข้อมูล — ตรวจใน AIP"} • ENR 5.5 กีฬาทางอากาศ: ${e.enr55Nil ? "NIL" : "มีข้อมูล — ตรวจใน AIP"} (AIRAC ${esc(ASP.d.airac)})</div>`;
 }
 function aspLabels() {
   ASP.labels.clearLayers(); if (!ASP.d || map.getZoom() < 8) return; const z = map.getZoom(), vb = map.getBounds().pad(.2), placed = [], rank = { P: 0, R: 1, D: 2, TRA: 3 };
@@ -2237,6 +2254,7 @@ function aspLabels() {
   }
 }
 map.on("zoomend moveend", () => { if (ASP.d) aspLabels(); });
+tg("tg-asp-adiz", ASP.groups.ADIZ, on => { if (on) loadAirspace().catch(() => {}); if (state.fly.on) drawFlyStatic(); });
 Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); if (state.fly.on) drawFlyStatic(); }));
 // point-in-polygon (ray casting on lon/lat)
 function inRing(lat, lon, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
@@ -2258,6 +2276,12 @@ function aspRouteCheck() {
       aspAt(lat, lon).forEach(ar => { const h = hits.get(ar.i) || { a: ar, legs: new Set() }; h.legs.add(i + 1); hits.set(ar.i, h); }); } }
   const out = [...hits.values()].map(h => { const lo = h.a.lower.ft ?? 0, up = h.a.upper.ft ?? 99999; return { ...h, vert: alt > 0 ? (alt >= lo && alt <= up) : null }; });
   const rank = { P: 0, R: 1, D: 2, TRA: 3 }; out.sort((x, y) => rank[x.a.type] - rank[y.a.type]); return out;
+}
+function adizRouteCross() {   // legs that cross the TADIZ boundary
+  const t = ASP.d && ASP.d.tadiz; if (!t || state.route.length < 2) return []; const legs = [];
+  for (let i = 0; i < state.route.length - 1; i++) { const a = state.route[i], b = state.route[i + 1], n = Math.max(1, Math.ceil(distNM(a.lat, a.lon, b.lat, b.lon) / .5)); let prev = null;
+    for (let k = 0; k <= n; k++) { const f = k / n, inside = inRing(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f, t.ring); if (prev != null && inside !== prev) { legs.push({ leg: i + 1, dir: inside ? "เข้า" : "ออก" }); break; } prev = inside; } }
+  return legs;
 }
 
 // Helipads + tall obstacles for all of Thailand come from data/osm-th.json (built weekly by the
