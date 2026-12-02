@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="152d1d8702">
+<html lang="th" data-build="ddef20205f">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.178f69e4dc.css" />
+<link rel="stylesheet" href="./assets/app.afbcdb9a69.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -92,6 +92,7 @@
       <label class="sw"><input type="checkbox" id="tg-vfr" checked/><span class="tr" style="--c:#f97316"></span><span class="tx">VFR Reporting Points</span></label>
       <label class="sw"><input type="checkbox" id="tg-cwp" checked/><span class="tr" style="--c:#22d3ee"></span><span class="tx">Waypoint ที่บันทึก</span></label>
       <label class="sw"><input type="checkbox" id="tg-notams" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">NOTAM<small>Series J ชุดที่บรรจุไว้ + ที่เพิ่มเอง</small></span></label>
+      <div class="flex items-center gap-1.5 flex-wrap px-2 pb-1"><span class="text-[11px] text-slate-400">ชุด NOTAM:</span><div id="notam-series-lp" class="flex gap-1.5 flex-wrap"></div></div>
       <label class="sw"><input type="checkbox" id="tg-terrain" checked/><span class="tr" style="--c:#ef4444"></span><span class="tx">ภูมิประเทศใกล้ความสูงบิน<small><b style="color:#f87171">แดง</b> ห่าง &lt; 500 ft • <b style="color:#facc15">เหลือง</b> 500–1,000 ft • SRTM ~30 m</small></span></label>
 
       <div class="sec-t pt-3">อากาศ (สด)</div>
@@ -463,11 +464,14 @@
       <section id="tab-notams" class="tab-panel hidden space-y-3">
         <div class="card !p-3 text-[12px] !space-y-1.5">
           <div class="flex items-center justify-between gap-2">
-            <a href="https://www.aerothai.co.th/en/pilot/notam" target="_blank" rel="noopener" class="font-semibold text-sky-300 hover:underline">AEROTHAI NOTAM (Series J) ↗</a>
+            <a href="https://www.aerothai.co.th/en/pilot/notam" target="_blank" rel="noopener" class="font-semibold text-sky-300 hover:underline">AEROTHAI NOTAM (Series A/C/G/H/J) ↗</a>
             <span id="notam-set-date" class="mono text-[11px] text-slate-400 text-right">ชุดข้อมูล: 1 NOV 2026</span>
           </div>
+          <p id="notam-series-date" class="mono text-[11px] text-slate-400"></p>
           <p id="notam-update-status" class="text-[11px] text-slate-400"></p>
-          <p class="text-[11px] text-amber-300/90">ระบบดึง "NOTAM LIST SERIES J" จาก AEROTHAI ให้อัตโนมัติวันละ 2 ครั้ง กด <b>อัปเดต NOTAM</b> เพื่อรับชุดล่าสุด — AEROTHAI ออกรายการนี้เป็นรอบ (ประมาณเดือนละครั้ง) NOTAM ที่ออกระหว่างรอบจะยังไม่อยู่ในรายการ ตรวจ NOTAM ล่าสุดก่อนบินทุกครั้ง</p>
+          <div class="flex items-center gap-1.5 flex-wrap pt-0.5"><span class="text-[11px] text-slate-400">แสดงชุด:</span><div id="notam-series" class="flex gap-1.5 flex-wrap"></div></div>
+          <p class="text-[10.5px] text-slate-500">J = พื้นที่/กิจกรรม (UAV, PJE, ร่มร่อน, เขต R/D) • A, C, H = สนามบิน/เส้นทางบิน/เครื่องช่วยเดินอากาศ (ไม่มีพิกัด → ป้าย <b class="text-amber-300">N</b> ที่สนามบิน) • G = ตามรายการ AEROTHAI</p>
+          <p class="text-[11px] text-amber-300/90">ระบบดึง "NOTAM LIST" Series A, C, G, H และ J จาก AEROTHAI ให้อัตโนมัติวันละ 2 ครั้ง กด <b>อัปเดต NOTAM</b> เพื่อรับชุดล่าสุด — AEROTHAI ออกรายการนี้เป็นรอบ (ประมาณเดือนละครั้ง) NOTAM ที่ออกระหว่างรอบจะยังไม่อยู่ในรายการ ตรวจ NOTAM ล่าสุดก่อนบินทุกครั้ง</p>
         </div>
         <div class="flex flex-wrap gap-1.5">
           <select id="notam-icao-filter" class="sel !w-auto !text-[13px]"><option value="ALL">ทุกพื้นที่</option><option value="ROUTE">เฉพาะตามเส้นทาง</option><option value="VTBB">VTBB (FIR)</option></select>
@@ -830,6 +834,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.eb897c148e.js"></script>
+<script src="./assets/app.b546b1c60c.js"></script>
 </body>
 </html>
