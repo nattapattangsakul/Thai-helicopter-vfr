@@ -1,0 +1,31 @@
+THAI HELI-VFR EFB
+Copyright (c) 2026 nattapattangsakul
+
+The source code, design and documentation in this repository (everything except the
+third-party material listed below) are licensed under the Creative Commons
+Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0):
+
+    https://creativecommons.org/licenses/by-nc/4.0/
+
+In short: you may use, copy, modify and share this work for non-commercial purposes,
+provided you give appropriate credit and indicate if changes were made. Commercial use —
+including selling the app, a modified version of it, or a paid service built on it —
+requires the copyright holder's written permission. The legal code at the link above is
+the binding text; this summary is not a substitute for it.
+
+NO WARRANTY — FLIGHT SAFETY
+This software is a planning aid only. It is not an approved source of aeronautical
+information and is not certified as an Electronic Flight Bag for any operation. Always
+verify against AIP Thailand, current NOTAM, official meteorological information and the
+aircraft's Rotorcraft Flight Manual. The software is provided "as is", without warranty of
+any kind, and the copyright holder accepts no liability for its use.
+
+THIRD-PARTY MATERIAL (keeps its own license)
+  vendor/leaflet/          Leaflet — BSD 2-Clause
+  vendor/lucide.min.js     Lucide — ISC
+  vendor/pdfjs/            pdf.js — Apache License 2.0
+  vendor/pdfgen/           jsPDF — MIT; html2canvas — MIT
+  fonts/                   IBM Plex Sans Thai, IBM Plex Mono — SIL Open Font License 1.1
+  data/osm-th.json         © OpenStreetMap contributors — Open Database License (ODbL) 1.0
+  scripts/data/th-outline.json   Natural Earth — public domain
+  Aeronautical data (AIP, NOTAM) remains the property of its publishers (CAAT, AEROTHAI).

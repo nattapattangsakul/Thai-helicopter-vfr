@@ -2727,12 +2727,29 @@ async function pdfToText(file) {
   }
   return txt;
 }
+// "1 DEC 2026" → Date (UTC midnight). Parsed by hand: Safari's Date.parse rejects this format.
+function parseListDate(s) {
+  const m = /^\s*(\d{1,2})\s+([A-Z]{3})\s+(\d{4})\s*$/i.exec(s || ""); if (!m) return null;
+  const mo = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"].indexOf(m[2].toUpperCase());
+  return mo < 0 ? null : new Date(Date.UTC(+m[3], mo, +m[1]));
+}
+const NOTAM_CHECK_STALE_H = 36;    // Action runs twice a day — 36 h means at least two runs missed
+const NOTAM_LIST_STALE_D = 40;     // AEROTHAI issues the list roughly monthly
+function notamStaleWarnings(js, ck, now = Date.now()) {
+  const w = [];
+  if (ck && ck.checked) { const h = (now - Date.parse(ck.checked)) / 36e5; if (h > NOTAM_CHECK_STALE_H) w.push(`⚠ ระบบดึง NOTAM อัตโนมัติไม่ได้ทำงานมา ${Math.floor(h / 24) ? `${Math.floor(h / 24)} วัน` : `${Math.floor(h)} ชม.`} — ตรวจ NOTAM จาก AEROTHAI โดยตรง`); }
+  if (js && js.server) { const ld = parseListDate(js.listDate); if (ld) { const d = Math.floor((now - ld) / 864e5); if (d > NOTAM_LIST_STALE_D) w.push(`⚠ รายการ Series J ออกมาแล้ว ${d} วัน — อาจมีรายการใหม่ที่ระบบยังดึงไม่ได้`); } }
+  return w;
+}
 function notamSetLabel() {
   const js = state.notamSet, ck = LS.get(K.jcheck, null), d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Bangkok" }).toUpperCase();
   const ss = state.notamSeries && state.notamSeries.series;
   $("notam-series-date").textContent = ss ? `Series อื่น: ${Object.entries(ss).sort().map(([k, v]) => `${k} ${v.nil ? "NIL" : v.count}`).join(" • ")} (ณ ${(Object.values(ss)[0] || {}).listDate || "?"})` : "Series A/C/G/H: กด อัปเดต NOTAM เพื่อโหลด";
   $("notam-set-date").textContent = js ? (js.server ? `Series J ณ ${js.listDate || "?"} • ${js.list.length} รายการ` : `นำเข้าเอง ${d8(js.date)} • ${js.list.length} รายการ`) : "Series J ณ 1 NOV 2026 (มากับแอป)";
-  $("notam-update-status").textContent = ck ? `ตรวจล่าสุด ${d8(ck.at)} ICT${ck.fetched ? ` • ระบบดึงจาก AEROTHAI ${d8(ck.fetched)} ICT` : ""}` : "ยังไม่เคยตรวจอัปเดต";
+  $("notam-update-status").textContent = ck ? `แอปตรวจล่าสุด ${d8(ck.at)} ICT${ck.checked ? ` • ระบบตรวจ AEROTHAI ล่าสุด ${d8(ck.checked)} ICT` : ""}${ck.fetched ? ` • รายการเปลี่ยนล่าสุด ${d8(ck.fetched)} ICT` : ""}` : "ยังไม่เคยตรวจอัปเดต";
+  const warn = notamStaleWarnings(js, ck);
+  $("notam-stale-warn").textContent = warn.join(" ");
+  $("notam-stale-warn").classList.toggle("hidden", !warn.length);
   $("btn-notam-reset").classList.toggle("hidden", !js);
 }
 function previewNotamImport(res, src) {
@@ -3095,7 +3112,12 @@ async function updateNotamsFromServer(manual) {
     if (!r.ok) throw new Error(r.status === 404 ? "ยังไม่มีข้อมูลบนเซิร์ฟเวอร์" : "HTTP " + r.status);
     const offline = !!r.headers.get("X-THV-Offline"), d = await r.json();
     if (!Array.isArray(d.list) || !d.list.length) throw new Error("ข้อมูลไม่ถูกต้อง");
-    LS.set(K.jcheck, { at: Date.now(), fetched: d.fetched, listDate: d.listDate });
+    // data/notam-check.json is stamped by the Pages deploy with the time of the last successful
+    // "Update NOTAM" run — the Action only commits notam-j.json when the list changes, so d.fetched
+    // alone cannot tell "list unchanged" from "Action stopped running".
+    let checked = null;
+    try { const rc = await fetch(`./data/notam-check.json?_=${Date.now()}`, { cache: "no-store" }); if (rc.ok) { const c = await rc.json(); if (c && c.checked && !isNaN(Date.parse(c.checked))) checked = c.checked; } } catch (_) {}
+    LS.set(K.jcheck, { at: Date.now(), fetched: d.fetched, listDate: d.listDate, checked });
     const cur = state.notamSet, same = cur && cur.server && cur.listDate === d.listDate && cur.fetched === d.fetched;
     if (!manual && cur && !cur.server && new Date(cur.date) > new Date(d.fetched)) { notamSetLabel(); return; }   // keep a newer manual import
     if (!same) {
@@ -3108,7 +3130,9 @@ async function updateNotamsFromServer(manual) {
       if (r2.ok) { const d2 = await r2.json(); if (d2 && d2.series) { const changed = !state.notamSeries || state.notamSeries.fetched !== d2.fetched; state.notamSeries = d2; LS.set(K.nser, d2); if (changed) { rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); }
         extraMsg = " • " + Object.entries(d2.series).sort().map(([k, v]) => `${k} ${v.nil ? "NIL" : v.count}`).join(" • "); } } } catch (_) {}
     notamSetLabel();
-    if (manual || !same) toast(same ? `NOTAM เป็นปัจจุบันแล้ว (รายการ ณ ${d.listDate || "ไม่ระบุวันที่"}) • J ${d.list.length}${extraMsg}` : `อัปเดต NOTAM แล้ว — รายการ ณ ${d.listDate || "ไม่ระบุวันที่"} • ${d.list.length} รายการ${offline ? " (จากแคช)" : ""}`);
+    const staleW = notamStaleWarnings(state.notamSet, LS.get(K.jcheck, null));
+    if (manual && same && staleW.length) toast(staleW[0]);
+    else if (manual || !same) toast(same ? `NOTAM เป็นปัจจุบันแล้ว (รายการ ณ ${d.listDate || "ไม่ระบุวันที่"}) • J ${d.list.length}${extraMsg}` : `อัปเดต NOTAM แล้ว — รายการ ณ ${d.listDate || "ไม่ระบุวันที่"} • ${d.list.length} รายการ${offline ? " (จากแคช)" : ""}`);
   } catch (err) { notamSetLabel(); if (manual) toast("อัปเดต NOTAM ไม่สำเร็จ: " + (err.message || err)); }
   finally { btn.disabled = false; }
 }

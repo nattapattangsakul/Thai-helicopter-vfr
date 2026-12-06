@@ -35,3 +35,9 @@ npm run serve   # http://localhost:8080
 โครงสร้าง: `index.html` (UI), `js/app.js` (ตรรกะทั้งหมด — build จะสร้างสำเนาชื่อตาม hash ใน `assets/`), `css/app.src.css` (Tailwind source), `scripts/sw.template.js` (service worker), `scripts/build.mjs`
 
 > ⚠️ ใช้ประกอบการวางแผนเท่านั้น ไม่ใช่แหล่งข้อมูลการบินอย่างเป็นทางการ ตรวจสอบกับ AIP Thailand, NOTAM, ข้อมูลอุตุนิยมวิทยา และ RFM ทุกครั้ง
+
+## ทดสอบ
+`node scripts/smoke-test.mjs` (ต้องมี Playwright + Chromium) — เปิดแอปขนาดมือถือ/แท็บเล็ต/คอมพิวเตอร์ เปิดทุกแท็บ สลับโหมดบิน และตรวจว่าไม่มี error — รันอัตโนมัติใน workflow `pages.yml` ทุก PR และก่อน deploy ทุกครั้ง ถ้าไม่ผ่านจะไม่ deploy
+
+## สัญญาอนุญาต
+โค้ดของแอปใช้สัญญาอนุญาต **CC BY-NC 4.0** (ใช้/แก้ไข/แจกต่อได้โดยไม่ใช่เชิงพาณิชย์ และต้องให้เครดิต) ส่วนไลบรารี ฟอนต์ และข้อมูลจากภายนอกใช้สัญญาอนุญาตของตัวเอง — ดู [LICENSE](LICENSE)
