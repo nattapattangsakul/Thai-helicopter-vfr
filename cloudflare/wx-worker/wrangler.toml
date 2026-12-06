@@ -3,3 +3,10 @@ name = "thv-wx"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+# Accounts + sync storage. database_id is filled in by .github/workflows/worker.yml
+# (it creates the "thv-sync" D1 database on first deploy and applies schema.sql).
+[[d1_databases]]
+binding = "DB"
+database_name = "thv-sync"
+database_id = "__D1_ID__"

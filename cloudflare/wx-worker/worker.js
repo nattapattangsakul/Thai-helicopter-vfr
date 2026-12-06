@@ -5,9 +5,12 @@
 //
 //   GET /metar?ids=VTBD,VTBS      -> raw METAR lines   (text/plain)
 //   GET /taf?ids=VTBD             -> raw TAF text      (text/plain)
+//   /auth/*, /sync, /backups     -> accounts + cross-device sync (sync.js, Cloudflare D1)
 //   GET /                         -> health check
 //
 // Only the endpoints above are relayed (it is not an open proxy) and only for ICAO codes.
+
+import { handleSync } from "./sync.js";
 
 const ALLOWED_ORIGINS = [
   "https://nattapattangsakul.github.io",
@@ -17,7 +20,7 @@ const UPSTREAM = { metar: "https://aviationweather.gov/api/data/metar", taf: "ht
 const CACHE_SECONDS = 120;
 
 function cors(origin) {
-  const h = { "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
+  const h = { "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
   if (ALLOWED_ORIGINS.includes(origin)) h["Access-Control-Allow-Origin"] = origin;
   return h;
 }
@@ -26,6 +29,11 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+    const path = url.pathname.replace(/^\/+|\/+$/g, "");
+    if (/^(auth\/(register|login|recover|password|logout|me|delete)|sync|backups(\/restore)?)$/.test(path)) {
+      try { return await handleSync(request, env, path, cors(origin)); }
+      catch (e) { return new Response(JSON.stringify({ error: "server error" }), { status: 500, headers: { "Content-Type": "application/json", ...cors(origin) } }); }
+    }
     if (request.method !== "GET") return new Response("method not allowed", { status: 405, headers: cors(origin) });
 
     const kind = url.pathname.replace(/^\/+|\/+$/g, "");
