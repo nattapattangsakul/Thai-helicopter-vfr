@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="4ba48d3350">
+<html lang="th" data-build="73a6aaf32f">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.afbcdb9a69.css" />
+<link rel="stylesheet" href="./assets/app.0983b57286.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -533,6 +533,41 @@
 
       <!-- ===== TAB: TOOLS ===== -->
       <section id="tab-tools" class="tab-panel hidden space-y-3">
+        <div id="acct-box" class="card">
+          <div class="flex items-center justify-between gap-2">
+            <div class="h2"><i data-lucide="cloud" class="text-sky-300"></i>บัญชี & ซิงก์ข้ามเครื่อง</div>
+            <span id="acct-status" class="text-[11.5px] text-right"></span>
+          </div>
+          <div id="acct-out" class="space-y-2">
+            <p class="text-[12px] text-slate-400 leading-relaxed">เข้าสู่ระบบเพื่อใช้ข้อมูลชุดเดียวกันบนทุกเครื่อง (เช่น บินด้วย iPad แล้วดูบนมือถือ) และสำรองขึ้นคลาวด์อัตโนมัติ — เส้นทาง, Waypoint, สมุดบันทึกการบิน + เส้นทาง GPS, ค่าเครื่อง, Checklist, SAR, รายงานตำแหน่ง • ไม่เข้าสู่ระบบก็ใช้งานได้ตามปกติ</p>
+            <div id="acct-tabs" class="seg !w-full"><button type="button" data-am="login" class="flex-1">เข้าสู่ระบบ</button><button type="button" data-am="register" class="flex-1">สมัครใหม่</button><button type="button" data-am="recover" class="flex-1">ลืมรหัสผ่าน</button></div>
+            <form id="acct-form" class="space-y-1.5" autocomplete="on">
+              <input id="acct-name" class="inp" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ชื่อผู้ใช้ (a-z 0-9 . _ -)" required minlength="3" maxlength="32" />
+              <div id="acct-rec-row" class="hidden"><input id="acct-rec" class="inp mono" autocapitalize="characters" spellcheck="false" placeholder="รหัสกู้คืน เช่น ABCD-EFGH-JKLM-NPQR" /></div>
+              <input id="acct-pass" class="inp" type="password" autocomplete="current-password" placeholder="รหัสผ่าน (อย่างน้อย 8 ตัว)" required minlength="8" maxlength="200" />
+              <div id="acct-invite-row" class="hidden"><input id="acct-invite" class="inp" autocapitalize="none" placeholder="รหัสเชิญ (ถ้ามี)" /></div>
+              <button id="acct-go" class="btn btn-amber w-full" type="submit">เข้าสู่ระบบ</button>
+              <p id="acct-msg" class="text-[12px] text-rose-300"></p>
+            </form>
+          </div>
+          <div id="acct-in" class="hidden space-y-2">
+            <div class="flex items-center justify-between gap-2"><span class="text-[13px]"><i data-lucide="user-round" class="w-4 h-4 inline -mt-0.5 text-sky-300"></i> <b id="acct-user" class="mono text-white"></b></span>
+              <span class="flex gap-1.5"><button id="acct-sync" class="btn btn-sm"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>ซิงก์</button><button id="acct-more" class="btn btn-sm"><i data-lucide="settings-2" class="w-3.5 h-3.5"></i>จัดการ</button></span></div>
+            <p class="text-[11px] text-slate-500">ข้อมูลซิงก์อัตโนมัติทุกครั้งที่แก้ไข • ระบบสำรองข้อมูลบนคลาวด์ให้วันละครั้ง (เก็บ 14 วัน) • ออฟไลน์ใช้งานได้ ซิงก์เมื่อกลับมาออนไลน์</p>
+            <div id="acct-panel" class="hidden space-y-2 rounded-xl p-2.5" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
+              <p id="acct-usage" class="text-[11.5px] text-slate-400"></p>
+              <div><div class="text-[12px] text-slate-300 font-semibold mb-0.5">ข้อมูลสำรองอัตโนมัติ</div><div id="acct-bks" class="space-y-1"></div></div>
+              <div><div class="text-[12px] text-slate-300 font-semibold mb-0.5">อุปกรณ์ที่เข้าสู่ระบบ</div><div id="acct-devs" class="space-y-0.5"></div></div>
+              <div class="grid grid-cols-3 gap-1.5"><button id="acct-pw" class="btn btn-sm">เปลี่ยนรหัสผ่าน</button><button id="acct-logout" class="btn btn-sm">ออกจากระบบ</button><button id="acct-del" class="btn btn-sm btn-red">ลบบัญชี</button></div>
+            </div>
+          </div>
+          <div id="acct-recbox" class="hidden rounded-xl p-3 space-y-1.5" style="background:rgba(120,53,15,.35);border:1px solid #f59e0b">
+            <div class="text-[13px] font-semibold text-amber-200">รหัสกู้คืนบัญชี — จดเก็บไว้ในที่ปลอดภัย</div>
+            <div id="acct-rcode" class="mono text-[18px] text-white tracking-wider text-center py-1"></div>
+            <p class="text-[11.5px] text-amber-100/80">ใช้ตั้งรหัสผ่านใหม่เมื่อลืมรหัสผ่าน (ไม่มีการส่งอีเมล) — รหัสนี้จะแสดงครั้งเดียว</p>
+            <div class="grid grid-cols-2 gap-1.5"><button id="acct-rcopy" type="button" class="btn btn-sm">คัดลอก</button><button id="acct-rdone" type="button" class="btn btn-sm btn-amber">จดไว้แล้ว</button></div>
+          </div>
+        </div>
         <div class="card">
           <div class="flex items-center justify-between gap-2">
             <div class="h2"><i data-lucide="book-open-check" class="text-emerald-300"></i>สมุดบันทึกการบิน (Flight Log)</div>
@@ -835,6 +870,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.14855fb09b.js"></script>
+<script src="./assets/app.e7588b625b.js"></script>
 </body>
 </html>

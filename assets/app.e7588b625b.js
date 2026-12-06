@@ -438,7 +438,7 @@ const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
 const isLg = () => window.innerWidth >= 1024;
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} idbSet(k, v); }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} idbSet(k, v); if (typeof syncMark === "function") syncMark(k); }
 };
 function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) return rej(); const r = indexedDB.open("ThaiHeliVfrDB", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv"); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
@@ -3131,7 +3131,8 @@ function endFlight(t, how) {
   if (c) {
     const last = c.track[c.track.length - 1] || [c.fromLL[0], c.fromLL[1]], h = (t - c.takeoff) / 3600e3;
     const rec = { id: c.id, takeoff: c.takeoff, landing: t, how: `${c.how}/${how}`, from: c.from, to: placeName(last[0], last[1]), route: c.route, callsign: c.callsign, aircraft: c.aircraft, hours: h, dist: c.dist, maxAlt: c.maxAlt, fuel: c.burn ? Math.round(c.burn * h) : null, pts: c.track.length, marks: SAR.marks.filter(m => m.t >= c.takeoff && m.t <= t).length };
-    FL.list.unshift(rec); FL.list = FL.list.slice(0, 300); LS.set(K.flights, FL.list); idbSet(`thv_trk_${c.id}`, c.track);
+    { const del = LS.get("thv8_flights_del", []); if (del.includes(rec.id)) LS.set("thv8_flights_del", del.filter(x => x !== rec.id)); }   // resumed after "still flying": not deleted any more
+    FL.list.unshift(rec); FL.list = FL.list.slice(0, 300); LS.set(K.flights, FL.list); idbSet(`thv_trk_${c.id}`, c.track); syncMark(`trk:${c.id}`);
     FL.lastUndo = { rec, cur: c, how }; FL.cur = null; saveCur(true);
     toast(`${how === "auto" ? "ตรวจพบ " : ""}Landing ${utc(new Date(t))} ที่ ${rec.to} • เวลาบิน ${hhmm(h)} • บันทึกแล้ว`); if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
     if (how === "auto") { $("fly-auto-msg").textContent = `ลงจอดที่ ${rec.to} ${utc(new Date(t))}`; $("fly-auto").style.display = ""; clearTimeout(FL.autoT); FL.autoT = setTimeout(() => $("fly-auto").style.display = "none", 120e3); }
@@ -3140,7 +3141,7 @@ function endFlight(t, how) {
 }
 $("fly-auto-undo").onclick = () => {   // auto-landing was a long hover: resume the same flight
   const u = FL.lastUndo; if (!u) return; $("fly-auto").style.display = "none";
-  FL.list = FL.list.filter(r => r.id !== u.rec.id); LS.set(K.flights, FL.list); FL.cur = u.cur; FL.lastUndo = null; FL.slowSince = null;
+  FL.list = FL.list.filter(r => r.id !== u.rec.id); LS.set(K.flights, FL.list); syncFlightDeleted(u.rec.id); FL.cur = u.cur; FL.lastUndo = null; FL.slowSince = null;
   state.fly.landed = null; saveFly(); saveCur(true); toast("ยกเลิก Landing — บันทึกเที่ยวบินต่อ"); updateFly(); renderLog();
 };
 function flightDetect(g) {   // called on every GPS fix
@@ -3184,7 +3185,7 @@ $("log-list").addEventListener("click", async e => {
   if (x) { const r = FL.list[+x.dataset.lgx], tr = await flightTrack(r); if (!tr.length) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="THAI HELI-VFR EFB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${esc(r.from)}-${esc(r.to)} ${new Date(r.takeoff).toISOString().slice(0, 10)}</name></metadata>\n  <trk><name>${esc(r.callsign || "flight")} ${esc(r.from)}-${esc(r.to)}</name><trkseg>\n${tr.map(p => `    <trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${(p[2] / 3.28084).toFixed(0)}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n")}\n  </trkseg></trk>\n</gpx>\n`;
     shareOrDownload(`flight-${new Date(r.takeoff).toISOString().slice(0, 10)}-${r.from}-${r.to}.gpx`.replace(/[^\w.-]+/g, "_"), gpx, "application/gpx+xml"); }
-  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); renderLog(); }
+  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); syncFlightDeleted(r.id); renderLog(); }
 });
 $("log-csv").onclick = () => {
   if (!FL.list.length) return toast("ยังไม่มีเที่ยวบิน");
@@ -3254,3 +3255,168 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 })();
 
 try { localStorage.removeItem("thv3_oaip_key"); } catch (_) {}   // openAIP airspace layer removed
+
+// =========================================================================
+// ACCOUNT + CROSS-DEVICE SYNC + AUTOMATIC CLOUD BACKUP
+// Server: cloudflare/wx-worker/sync.js (Cloudflare D1). Data stays on the device as before; when
+// signed in, every LS.set of a synced key is queued and pushed (debounced), and changes from other
+// devices are pulled on start, on return to the app, when back online and every minute.
+// Flight log entries are merged across devices; other keys: the newest edit wins.
+// =========================================================================
+const SYNC_API = localStorage.getItem("thv_dev_api") || WX_RELAY;
+const SYNC_KEYS = [K.set, K.route, K.routes, K.wps, K.notams, K.check, K.pad, K.sar, K.posrep, K.flights, "thv8_flights_del"];
+const SY = { m: Object.assign({ user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }, LS.get("thv10_sync", {})), applying: false, timer: null, busy: false, pullT: null };
+const syncSave = () => { try { localStorage.setItem("thv10_sync", JSON.stringify(SY.m)); } catch (_) {} };
+const deviceName = () => { const u = navigator.userAgent; const d = /iPad|Macintosh.*Mobile/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? (/Mobile/.test(u) ? "Android โทรศัพท์" : "Android แท็บเล็ต") : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "อุปกรณ์"; return `${d}${isStandalone() ? " (แอป)" : ""}`; };
+function syncMark(k, when) {   // called by LS.set
+  if (SY.applying || !SY.m.token) return;
+  if (!(SYNC_KEYS.includes(k) || k.startsWith("trk:"))) return;
+  SY.m.dirty[k] = when || Date.now(); syncSave(); clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 3000); renderSync();
+}
+async function api(path, body, method) {
+  const r = await fetch(SYNC_API + path, { method: method || (body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(SY.m.token ? { Authorization: "Bearer " + SY.m.token } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  if (r.status === 401 && SY.m.token && !/^\/auth\/(login|register|recover)/.test(path)) { SY.m.token = null; SY.m.err = "หมดเวลาเข้าสู่ระบบ — กรุณาเข้าสู่ระบบใหม่"; syncSave(); renderSync(); }
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+async function localValue(k) {
+  if (k.startsWith("trk:")) { const t = await idbGet(`thv_trk_${k.slice(4)}`); return JSON.stringify(t ?? null); }
+  const v = localStorage.getItem(k); return v == null ? "null" : v;
+}
+function applyItem(it) {   // write a value received from the server and refresh what is on screen
+  let v; try { v = JSON.parse(it.v); } catch (_) { return; }
+  SY.applying = true;
+  try {
+    if (it.k.startsWith("trk:")) { idbSet(`thv_trk_${it.k.slice(4)}`, v); return; }
+    if (v == null) return;
+    LS.set(it.k, v);
+    if (it.k === K.set) { Object.assign(S, v); fillInputs(); if ($("s-callsign")) $("s-callsign").value = S.callsign || ""; if ($("s-preset")) $("s-preset").value = S.preset || "custom"; $("s-autoflight").checked = S.autoFlight !== false; renderRouteLock(); renderRoute(); }
+    else if (it.k === K.route) { if (!state.fly.on) { state.route = Array.isArray(v) ? v : []; renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); } }
+    else if (it.k === K.routes) { state.savedRoutes = v; renderSavedRoutes(); }
+    else if (it.k === K.wps) { state.cwps = v; renderCwps(); if (typeof pointsRedraw === "function") pointsRedraw(); }
+    else if (it.k === K.notams) { state.customNotams = v; rebuildNotams(); renderNotams(); renderMapMarkers(); }
+    else if (it.k === K.check) renderChecklist();
+    else if (it.k === K.pad) PAD.forEach(id => { $(id).value = v[id] || ""; });
+    else if (it.k === K.sar) { Object.assign(SAR, v); renderSar(); }
+    else if (it.k === K.posrep) { POS.hist = v; renderPosHist(); }
+    else if (it.k === K.flights) { FL.list = v; renderLog(); }
+  } finally { SY.applying = false; }
+}
+async function syncPush() {
+  if (!SY.m.token || SY.busy || !navigator.onLine) { renderSync(); return; }
+  const keys = Object.keys(SY.m.dirty); if (!keys.length) return;
+  SY.busy = true; renderSync();
+  try {
+    for (let i = 0; i < keys.length; i += 40) {
+      const part = keys.slice(i, i + 40), sent = {};
+      const items = await Promise.all(part.map(async k => { sent[k] = SY.m.dirty[k]; return { k, v: await localValue(k), updated: SY.m.dirty[k] }; }));
+      const r = await api("/sync", { items });
+      part.forEach(k => { if (SY.m.dirty[k] === sent[k]) delete SY.m.dirty[k]; });
+      (r.items || []).forEach(applyItem);   // server copy is newer, or merged (flight log)
+    }
+    SY.m.last = Date.now(); SY.m.err = "";
+  } catch (e) { SY.m.err = navigator.onLine ? `ซิงก์ไม่สำเร็จ: ${e.message}` : "ออฟไลน์ — จะซิงก์เมื่อมีอินเทอร์เน็ต"; clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 30e3); }
+  finally { SY.busy = false; syncSave(); renderSync(); }
+}
+async function syncPull(full) {
+  if (!SY.m.token || !navigator.onLine) return;
+  try {
+    const r = await api(`/sync?since=${full ? 0 : SY.m.rev || 0}`);
+    (r.items || []).forEach(it => { const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
+    SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncSave();
+    if (Object.keys(SY.m.dirty).length) await syncPush();
+  } catch (e) { if (SY.m.token) { SY.m.err = `ดึงข้อมูลไม่สำเร็จ: ${e.message}`; syncSave(); } }
+  renderSync();
+}
+// queue everything on this device (first sign-in / new account); stamp 1 = "older than the account"
+function syncQueueAll(stamp) {
+  SYNC_KEYS.forEach(k => { if (localStorage.getItem(k) != null) SY.m.dirty[k] = stamp; });
+  (FL.list || []).forEach(f => { SY.m.dirty[`trk:${f.id}`] = stamp; }); syncSave();
+}
+async function signedIn(j, isNew) {
+  SY.m = { user: j.username, token: j.token, rev: 0, dirty: {}, last: 0, err: "" }; syncQueueAll(isNew ? Date.now() : 1);
+  await syncPull(true); await syncPush(); renderSync();
+  toast(isNew ? `สร้างบัญชี ${j.username} แล้ว — ข้อมูลในเครื่องถูกสำรองขึ้นคลาวด์` : `เข้าสู่ระบบ ${j.username} — ซิงก์ข้อมูลแล้ว`);
+}
+// ---- UI ----
+const ac = id => $(id);
+function renderSync() {
+  const box = ac("acct-box"); if (!box) return; const m = SY.m, li = !!m.token;
+  ac("acct-out").classList.toggle("hidden", li); ac("acct-in").classList.toggle("hidden", !li);
+  const pend = Object.keys(m.dirty).length, t = m.last ? new Date(m.last).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "--:--";
+  ac("acct-user").textContent = m.user || "";
+  ac("acct-status").innerHTML = !li ? "" : SY.busy ? `<span class="text-sky-300">กำลังซิงก์…</span>` : m.err ? `<span class="text-amber-300">${esc(m.err)}</span>` : pend ? `<span class="text-amber-300">รอซิงก์ ${pend} รายการ</span>` : `<span class="text-emerald-300">ซิงก์แล้ว ${t} ICT</span>`;
+  ac("acct-msg").textContent = !li && m.err ? m.err : "";
+  const dot = $("app-dot"); if (dot && li) dot.classList.toggle("hidden", !(m.err || pend));
+}
+let acctMode = "login";
+function acctSetMode(mode) {
+  acctMode = mode; ac("acct-invite-row").classList.toggle("hidden", mode !== "register"); ac("acct-rec-row").classList.toggle("hidden", mode !== "recover");
+  ac("acct-pass").placeholder = mode === "recover" ? "รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)" : "รหัสผ่าน (อย่างน้อย 8 ตัว)";
+  ac("acct-pass").autocomplete = mode === "login" ? "current-password" : "new-password";
+  ac("acct-go").textContent = { login: "เข้าสู่ระบบ", register: "สร้างบัญชี", recover: "ตั้งรหัสผ่านใหม่" }[mode];
+  ac("acct-tabs").querySelectorAll("[data-am]").forEach(b => b.classList.toggle("on", b.dataset.am === mode));
+}
+ac("acct-tabs").addEventListener("click", e => { const b = e.target.closest("[data-am]"); if (b) acctSetMode(b.dataset.am); });
+ac("acct-form").addEventListener("submit", async e => {
+  e.preventDefault(); const btn = ac("acct-go"), u = ac("acct-name").value.trim().toLowerCase(), p = ac("acct-pass").value;
+  if (!navigator.onLine) return toast("ต้องมีอินเทอร์เน็ตเพื่อเข้าสู่ระบบ");
+  btn.disabled = true; ac("acct-msg").textContent = "";
+  try {
+    const body = { username: u, password: p, device: deviceName() };
+    if (acctMode === "register") body.invite = ac("acct-invite").value.trim() || undefined;
+    if (acctMode === "recover") body.recovery = ac("acct-rec").value;
+    const j = await api(`/auth/${acctMode === "register" ? "register" : acctMode === "recover" ? "recover" : "login"}`, body);
+    ac("acct-pass").value = ""; ac("acct-rec").value = "";
+    if (j.recovery) showRecovery(j.recovery);
+    await signedIn(j, acctMode === "register");
+  } catch (err) { ac("acct-msg").textContent = err.message; }
+  finally { btn.disabled = false; }
+});
+function showRecovery(code) {
+  ac("acct-rcode").textContent = code; ac("acct-recbox").classList.remove("hidden");
+  ac("acct-rcopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("คัดลอกรหัสกู้คืนแล้ว"); } catch (_) { toast("คัดลอกไม่ได้ — จดรหัสไว้"); } };
+  ac("acct-rdone").onclick = () => ac("acct-recbox").classList.add("hidden");
+}
+ac("acct-sync").onclick = async () => { await syncPull(); await syncPush(); toast(SY.m.err || "ซิงก์แล้ว"); };
+ac("acct-logout").onclick = async () => {
+  if (Object.keys(SY.m.dirty).length && !confirm("ยังมีข้อมูลที่ยังไม่ได้ซิงก์ — ออกจากระบบเลยหรือไม่? (ข้อมูลยังอยู่ในเครื่องนี้)")) return;
+  try { await api("/auth/logout", {}); } catch (_) {}
+  SY.m = { user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }; syncSave(); renderSync(); toast("ออกจากระบบแล้ว — ข้อมูลยังอยู่ในเครื่องนี้");
+};
+ac("acct-more").onclick = async () => {
+  const p = ac("acct-panel"); p.classList.toggle("hidden"); if (p.classList.contains("hidden")) return;
+  ac("acct-devs").innerHTML = ac("acct-bks").innerHTML = `<span class="text-slate-500 text-[11px]">กำลังโหลด…</span>`;
+  try {
+    const [me, bk] = await Promise.all([api("/auth/me"), api("/backups")]); const d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+    ac("acct-usage").textContent = `ใช้พื้นที่ ${(me.bytes / 1024).toFixed(0)} KB / 20 MB • ${me.items} รายการ • สมัครเมื่อ ${d8(me.created)}`;
+    ac("acct-devs").innerHTML = me.devices.map(d => `<div class="flex justify-between text-[12px]"><span>${esc(d.device || "อุปกรณ์")}${d.current ? ' <span class="text-emerald-300">(เครื่องนี้)</span>' : ""}</span><span class="mono text-slate-400">${d8(d.last_seen)}</span></div>`).join("");
+    ac("acct-bks").innerHTML = bk.backups.length ? bk.backups.map(b => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="mono">${d8(b.created)} ICT • ${(b.bytes / 1024).toFixed(0)} KB</span><button class="btn btn-sm" data-bk="${b.id}">กู้คืน</button></div>`).join("") : `<span class="text-[11.5px] text-slate-500">ยังไม่มี — ระบบสำรองให้อัตโนมัติวันละครั้งเมื่อมีการซิงก์</span>`;
+  } catch (e) { ac("acct-devs").textContent = e.message; ac("acct-bks").textContent = ""; }
+};
+ac("acct-bks").addEventListener("click", async e => {
+  const b = e.target.closest("[data-bk]"); if (!b) return;
+  if (!confirm("กู้คืนข้อมูลจากชุดสำรองนี้? ข้อมูลปัจจุบันในทุกเครื่องจะถูกแทนที่ (ระบบสำรองสถานะปัจจุบันไว้ก่อน)")) return;
+  try { await api("/backups/restore", { id: +b.dataset.bk }); SY.m.dirty = {}; SY.m.rev = 0; syncSave(); await syncPull(true); toast("กู้คืนข้อมูลแล้ว"); ac("acct-panel").classList.add("hidden"); } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
+});
+ac("acct-pw").onclick = async () => {
+  const old = prompt("รหัสผ่านปัจจุบัน"); if (!old) return; const nw = prompt("รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)"); if (!nw) return;
+  try { await api("/auth/password", { old, password: nw }); toast("เปลี่ยนรหัสผ่านแล้ว — เครื่องอื่นต้องเข้าสู่ระบบใหม่"); } catch (e) { toast(e.message); }
+};
+ac("acct-del").onclick = async () => {
+  const pw = prompt(`ลบบัญชี ${SY.m.user} และข้อมูลบนคลาวด์ทั้งหมด (รวมข้อมูลสำรอง) — ไม่สามารถกู้คืนได้\nข้อมูลในเครื่องนี้ยังอยู่\n\nใส่รหัสผ่านเพื่อยืนยัน`); if (!pw) return;
+  try { await api("/auth/delete", { password: pw }); SY.m = { user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }; syncSave(); renderSync(); toast("ลบบัญชีแล้ว"); } catch (e) { toast(e.message); }
+};
+// flight log: deletions are synced as tombstones, tracks as their own items
+function syncFlightDeleted(id) { const del = LS.get("thv8_flights_del", []); if (!del.includes(id)) { del.push(id); LS.set("thv8_flights_del", del.slice(-500)); } syncMark(`trk:${id}`); }
+window.addEventListener("online", () => { syncPull(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncPull(); });
+setInterval(() => { if (document.visibilityState === "visible") syncPull(); }, 60e3);
+// is the account server deployed? (old Worker → 404): disable the form with a clear message instead of failing later
+async function syncProbe() {
+  if (SY.m.token || !navigator.onLine) return;
+  try { const r = await fetch(SYNC_API + "/auth/me", { cache: "no-store" }); const ready = r.status === 401;
+    ac("acct-go").disabled = !ready; ac("acct-msg").textContent = ready ? "" : "ระบบบัญชียังไม่เปิดใช้งานบนเซิร์ฟเวอร์ — ใช้งานแอปได้ตามปกติ ข้อมูลอยู่ในเครื่อง"; } catch (_) {}
+}
+acctSetMode("login"); renderSync(); if (SY.m.token) setTimeout(syncPull, 1500); else setTimeout(syncProbe, 2500);
