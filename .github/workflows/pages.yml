@@ -3,6 +3,7 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_run:
     workflows: ["Update NOTAM", "Update OSM", "Update airspace"]
     types: [completed]
@@ -12,13 +13,44 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: true
 
 jobs:
+  # Smoke test runs on every PR and before every deploy. A failure blocks the deploy,
+  # so a broken build never replaces the working site on pilots' devices.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check that committed build output is up to date (warning only)
+        run: |
+          npm run build
+          if ! git diff --quiet -- index.html sw.js assets css/app.css css/fonts.css; then
+            echo "::warning::Committed build output differs from a fresh 'npm run build' — run the build and commit it."
+            git diff --stat -- index.html sw.js assets css/app.css css/fonts.css
+          fi
+          git checkout -- . && git clean -fdq assets fonts vendor
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Smoke test
+        run: node scripts/smoke-test.mjs
+
   deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -33,6 +65,15 @@ jobs:
           cp -r index.html manifest.webmanifest sw.js assets css vendor fonts icons data _site/
           rm -f _site/css/app.src.css _site/css/app.css
           touch _site/.nojekyll
+      # The NOTAM Action commits only when the list changes, so record when it last ran
+      # successfully — the app warns when this gets old (Action stopped running).
+      - name: Stamp last NOTAM check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          t=$(gh run list -R "$GITHUB_REPOSITORY" --workflow notam.yml --status success --limit 1 --json updatedAt -q '.[0].updatedAt' 2>/dev/null || true)
+          if [ -n "$t" ]; then printf '{"checked":"%s"}\n' "$t"; else echo '{"checked":null}'; fi > _site/data/notam-check.json
+          cat _site/data/notam-check.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
