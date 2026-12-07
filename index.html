@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="7a3de2f6f7">
+<html lang="th" data-build="b2c8be08d4">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.4a8d2328e2.css" />
+<link rel="stylesheet" href="./assets/app.f41b61c697.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -36,7 +36,7 @@
       </div>
       <div class="leading-tight hidden sm:block">
         <h1 class="text-[14px] font-bold text-white tracking-tight">THAI HELI-VFR <span class="text-amber-300">EFB</span></h1>
-        <p class="text-[10.5px] text-slate-400">วางแผน • ชั้นข้อมูลสด • โหมดบิน</p>
+        <p class="text-[10.5px] text-slate-400">วางแผน • ชั้นข้อมูลสด • บันทึกการบิน</p>
       </div>
     </div>
     <div class="flex-1 min-w-0 flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[12px] mono" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
@@ -54,7 +54,8 @@
       <div id="clock-ict" class="text-[12px] font-semibold text-slate-100">--:--:-- ICT</div>
       <div id="clock-utc" class="text-[11px] text-slate-400">--:--Z</div>
     </div>
-    <button id="btn-fly" class="btn btn-amber shrink-0"><i data-lucide="plane-takeoff" class="w-4 h-4"></i><span class="hidden sm:inline">โหมดบิน</span></button>
+    <button id="fly-takeoff" class="btn btn-go shrink-0 !px-2.5" title="Takeoff / Landing — บันทึกเที่ยวบิน (ตรวจจับอัตโนมัติจาก GPS ได้)"><span id="fly-takeoff-ic"><i data-lucide="plane-takeoff" class="w-4 h-4"></i></span><span id="fly-takeoff-t">Takeoff</span></button>
+    <button id="btn-flydata" class="btn shrink-0 !px-2.5 relative" title="ข้อมูลการบิน (DIS/BRG/ETE/GS, HSI, น้ำมัน)" aria-label="ข้อมูลการบิน"><i data-lucide="gauge" class="w-4 h-4"></i><span id="flydata-dot" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span></button>
     <button id="btn-toggle-drawer" class="btn !px-2.5 shrink-0" title="แผง"><i data-lucide="panel-right" class="w-4 h-4"></i></button>
   </header>
 
@@ -70,7 +71,7 @@
     <button id="btn-pos" class="rail-btn pos-btn !w-10 !h-10" title="รายงานตำแหน่ง (Position Report) ให้ ATC">POS</button>
     <button id="btn-dto" class="rail-btn dto-btn !w-10 !h-10" title="Direct-To (D→): บินตรงไปจุดที่เลือก">D<span>→</span></button>
     <button id="btn-fit-route" class="rail-btn" title="ซูมให้เห็นเส้นทางทั้งหมด" aria-label="ซูมให้เห็นเส้นทางทั้งหมด"><i data-lucide="scan" class="w-[18px] h-[18px]"></i></button>
-    <a id="btn-google-earth" href="https://earth.google.com/web/" target="_blank" rel="noopener" class="rail-btn text-cyan-200" title="เปิด Google Earth"><i data-lucide="globe" class="w-[18px] h-[18px]"></i></a>
+    <a id="btn-fr24" href="https://www.flightradar24.com/" target="_blank" rel="noopener" class="rail-btn text-yellow-300" title="เปิด Flightradar24 (ตำแหน่งกลางแผนที่)" aria-label="เปิด Flightradar24"><i data-lucide="radar" class="w-[18px] h-[18px]"></i></a>
     <div class="h-px bg-white/10 mx-1.5 my-0.5"></div>
     <button id="btn-app" class="rail-btn relative" title="แอป: บัญชี &amp; ซิงก์ • ติดตั้ง • แผนที่ออฟไลน์ • สำรองข้อมูล"><i data-lucide="settings-2" class="w-[18px] h-[18px]"></i><span id="app-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#0a101e]"></span></button>
   </div>
@@ -143,7 +144,15 @@
     <span><span class="text-slate-400">BRG</span> <b id="fs-brg" class="text-white">--</b></span>
     <span><span class="text-slate-400">ETE</span> <b id="fs-ete" class="text-white">--</b></span>
     <span><span class="text-slate-400">GS</span> <b id="fs-gs" class="text-white">--</b></span>
-    <button id="fs-expand" class="btn btn-sm btn-amber">ขยาย</button>
+    <button id="fs-expand" class="btn btn-sm btn-amber">ข้อมูลการบิน</button>
+  </div>
+  <div id="fly-auto" class="fly-auto" style="display:none"><span id="fly-auto-msg"></span><button id="fly-auto-undo" class="btn btn-sm btn-amber !min-h-[30px]">ยังบินอยู่</button></div>
+  <!-- editing a saved route on the map -->
+  <div id="route-edit-bar" class="hidden glass absolute left-1/2 -translate-x-1/2 z-[925] rounded-2xl px-2.5 py-2 flex items-center gap-2 w-[min(520px,calc(100%-24px))]" style="top:calc(72px + env(safe-area-inset-top));border-color:rgba(52,211,153,.6)">
+    <i data-lucide="pencil-line" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+    <div class="min-w-0 flex-1"><div class="text-[10.5px] text-emerald-300 leading-none mb-0.5">แก้ไขเส้นทางที่บันทึก — ลากจุด/เส้นบนแผนที่</div><input id="re-name" class="inp !py-1 !min-h-0 !text-[13px]" maxlength="60" autocomplete="off" aria-label="ชื่อเส้นทาง" /></div>
+    <button id="re-cancel" class="btn btn-sm shrink-0">ยกเลิก</button>
+    <button id="re-save" class="btn btn-sm btn-go shrink-0"><i data-lucide="save" class="w-3.5 h-3.5"></i>บันทึก</button>
   </div>
 
   <!-- radar bar -->
@@ -431,7 +440,7 @@
           <div id="sar-sum" class="grid grid-cols-4 gap-1.5"></div>
           <div class="grid grid-cols-2 gap-1.5">
             <button id="sar-route" class="btn btn-sm btn-amber"><i data-lucide="route" class="w-3.5 h-3.5"></i>ใช้เป็นเส้นทางบิน</button>
-            <button id="sar-fly" class="btn btn-sm btn-go"><i data-lucide="plane-takeoff" class="w-3.5 h-3.5"></i>เริ่มค้นหา (โหมดบิน)</button>
+            <button id="sar-fly" class="btn btn-sm btn-go"><i data-lucide="plane-takeoff" class="w-3.5 h-3.5"></i>เริ่มค้นหา (ข้อมูลการบิน)</button>
           </div>
           <p class="text-[10.5px] text-slate-500">เส้นทาง = ฐาน → จุดเริ่มค้นหา (CSP) → รูปแบบค้นหา → ฐาน • ใช้แท็บน้ำมัน/บรีฟตรวจเชื้อเพลิงได้ตามปกติ</p>
         </div>
@@ -538,7 +547,7 @@
             <div class="h2"><i data-lucide="book-open-check" class="text-emerald-300"></i>สมุดบันทึกการบิน (Flight Log)</div>
             <button id="log-csv" class="btn btn-sm"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>CSV</button>
           </div>
-          <label class="flex items-start gap-2 text-[12.5px] text-slate-200"><input id="s-autoflight" type="checkbox" class="accent-emerald-500 w-4 h-4 mt-0.5" checked /><span>ตรวจจับ Takeoff / Landing อัตโนมัติจาก GPS ในโหมดบิน และบันทึกเที่ยวบินให้เอง<small class="block text-[11px] text-slate-500">Takeoff: GS ≥ 25 kt ต่อเนื่อง 8 วินาที • Landing: GS &lt; 5 kt ต่อเนื่อง 90 วินาที (hover นานกว่านี้ กด "ยังบินอยู่" ได้)</small></span></label>
+          <label class="flex items-start gap-2 text-[12.5px] text-slate-200"><input id="s-autoflight" type="checkbox" class="accent-emerald-500 w-4 h-4 mt-0.5" checked /><span>ตรวจจับ Takeoff / Landing อัตโนมัติจาก GPS และบันทึกเที่ยวบินให้เอง — เมื่อตรวจพบการบินจะเปิดหน้าต่างข้อมูลการบินให้<small class="block text-[11px] text-slate-500">Takeoff: GS ≥ 25 kt ต่อเนื่อง 8 วินาที • Landing: GS &lt; 5 kt ต่อเนื่อง 90 วินาที (hover นานกว่านี้ กด "ยังบินอยู่" ได้)</small></span></label>
           <div id="log-sum" class="grid grid-cols-3 gap-1.5"></div>
           <div id="log-list" class="space-y-1.5"></div>
         </div>
@@ -593,65 +602,47 @@
   </aside>
 </div>
 
-<!-- ================= FLY MODE (moving map + nav panel) ================= -->
-<div id="fly-overlay" class="no-print hidden fixed inset-0 z-[2000] flex flex-col bg-[#03060c]" style="padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);">
+<!-- ================= FLIGHT DATA POP-UP (opens by itself at takeoff; button in the header) ================= -->
+<div id="fly-overlay" class="no-print hidden fly-pop glass" role="dialog" aria-label="ข้อมูลการบิน">
   <!-- top bar -->
   <div class="fly-top flex items-center gap-1.5 px-2 py-1.5">
-    <button id="fly-exit" class="fbtn" title="ออกจากโหมดบิน" aria-label="ออกจากโหมดบิน"><i data-lucide="x" class="w-5 h-5"></i></button>
-    <button id="fly-prev" class="fbtn hidden sm:flex" title="จุดก่อนหน้า" aria-label="จุดก่อนหน้า"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
-    <label class="relative min-w-[84px] flex-1 sm:flex-none">
-      <span class="hidden sm:block text-[10px] leading-none text-slate-400 pl-0.5">มุ่งหน้า</span>
+    <button id="fly-prev" class="fbtn" title="จุดก่อนหน้า" aria-label="จุดก่อนหน้า"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+    <label class="relative min-w-[84px] flex-1">
+      <span class="block text-[10px] leading-none text-slate-400 pl-0.5">มุ่งหน้า</span>
       <select id="fly-wp" class="fly-wp-sel"></select>
     </label>
     <button id="fly-next" class="fbtn" title="จุดถัดไป" aria-label="จุดถัดไป"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
     <button id="fly-dto" class="fbtn dto-btn" title="Direct-To: บินตรงไปจุดที่เลือก" aria-label="Direct-To">D<span>→</span></button>
-    <div class="hidden md:flex flex-col leading-none mono ml-2"><span class="text-[10px] text-slate-400">FLT</span><b id="fly-timer" class="text-emerald-300 text-[17px]">00:00:00</b></div>
-    <div class="ml-auto flex items-center gap-1.5">
-      <span id="fly-gps" class="pill pill-warn !text-[10.5px] !py-1 hidden sm:inline-flex">GPS --</span>
-      <button id="fly-takeoff" class="btn btn-go !min-h-[40px] !px-3">Takeoff</button>
-      <button id="fly-night" class="fbtn hidden sm:flex" title="หรี่จอกลางคืน" aria-label="หรี่จอกลางคืน"><i data-lucide="moon" class="w-5 h-5"></i></button>
-      <button id="fly-min" class="fbtn" title="กลับหน้าวางแผน (โหมดบินทำงานต่อ)" aria-label="กลับหน้าวางแผน"><i data-lucide="panel-bottom-open" class="w-5 h-5"></i></button>
-    </div>
+    <div class="flex flex-col leading-none mono ml-1"><span class="text-[10px] text-slate-400">FLT</span><b id="fly-timer" class="text-emerald-300 text-[15px]">00:00:00</b></div>
+    <button id="fly-exit" class="fbtn ml-auto" title="ปิดหน้าต่างข้อมูลการบิน (การบันทึกเที่ยวบินทำงานต่อ)" aria-label="ปิดข้อมูลการบิน"><i data-lucide="x" class="w-5 h-5"></i></button>
   </div>
 
-  <div id="fly-body" class="flex-1 min-h-0">
-    <!-- moving map -->
-    <div id="fly-map-wrap" class="relative min-h-0 min-w-0">
-      <div id="fly-map" class="absolute inset-0"></div>
-      <!-- primary nav strip -->
-      <div class="fly-strip-top">
-        <div class="fcell"><span>DIS <b id="t-wpname" class="text-amber-300"></b></span><b id="t-dist">--</b><small>NM</small></div>
-        <div class="fcell"><span>BRG</span><b id="t-brg">--</b><small>°M</small></div>
-        <div class="fcell"><span>ETE</span><b id="t-ete">--</b><small id="t-eta">ETA --</small></div>
-        <div class="fcell"><span>GS</span><b id="t-gs">--</b><small>kt</small></div>
-      </div>
-      <!-- CDI / track -->
-      <div class="fly-cdi">
-        <div class="flex justify-between items-baseline mono text-[11px] text-slate-300 px-0.5">
-          <span>DTK <b id="t-dtk" class="text-fuchsia-300 text-[13px]">---</b></span>
-          <span id="t-xte-s" class="text-slate-400">XTE --</span>
-          <span>TRK <b id="t-trk" class="text-white text-[13px]">---</b></span>
-        </div>
-        <div class="cdi-bar"><i></i><i></i><i></i><i></i><i class="mid"></i><i></i><i></i><i></i><i></i><b id="cdi-needle"></b></div>
-        <div class="flex justify-between text-[9.5px] text-slate-500 mono px-0.5"><span>2 NM</span><span id="t-xte">--</span><span>2 NM</span></div>
-      </div>
-      <!-- map controls -->
-      <div class="fly-mapbtns">
-        <button id="fm-zin" class="fbtn" aria-label="ซูมเข้า"><i data-lucide="plus" class="w-5 h-5"></i></button>
-        <button id="fm-zout" class="fbtn" aria-label="ซูมออก"><i data-lucide="minus" class="w-5 h-5"></i></button>
-        <button id="fm-follow" class="fbtn on" title="ติดตามตำแหน่ง" aria-label="ติดตามตำแหน่ง"><i data-lucide="locate-fixed" class="w-5 h-5"></i></button>
-        <button id="fm-base" class="fbtn" title="เปลี่ยนแผนที่" aria-label="เปลี่ยนแผนที่"><i data-lucide="layers" class="w-5 h-5"></i></button>
-        <button id="fm-nrst" class="fbtn nrst-btn" title="Nearest: สนามบินใกล้ที่สุด (D→ แตะเดียว)" aria-label="Nearest">NRST</button>
-        <button id="fm-pos" class="fbtn pos-btn" title="รายงานตำแหน่ง (Position Report) ให้ ATC" aria-label="รายงานตำแหน่ง">POS</button>
-        <button id="fm-mark" class="fbtn mark-btn" title="MARK: บันทึกตำแหน่งปัจจุบัน (พบเป้าหมาย)" aria-label="MARK">MK</button>
-      </div>
-      <div id="fm-range" class="fly-range mono">-- NM</div>
-      <div id="fly-auto" class="fly-auto" style="display:none"><span id="fly-auto-msg"></span><button id="fly-auto-undo" class="btn btn-sm btn-amber !min-h-[30px]">ยังบินอยู่</button></div>
-      <div id="fly-nogps" class="fly-nogps" style="display:none"><i data-lucide="satellite-dish" class="w-4 h-4"></i><span>กำลังรอสัญญาณ GPS — อนุญาตการเข้าถึงตำแหน่ง</span></div>
+  <div id="fly-panel" class="overflow-y-auto overscroll-contain">
+    <div id="fly-nogps" class="fly-nogps" style="display:none"><i data-lucide="satellite-dish" class="w-4 h-4"></i><span>กำลังรอสัญญาณ GPS — อนุญาตการเข้าถึงตำแหน่ง</span></div>
+    <!-- primary nav strip -->
+    <div class="fly-strip-top">
+      <div class="fcell"><span>DIS <b id="t-wpname" class="text-amber-300"></b></span><b id="t-dist">--</b><small>NM</small></div>
+      <div class="fcell"><span>BRG</span><b id="t-brg">--</b><small>°M</small></div>
+      <div class="fcell"><span>ETE</span><b id="t-ete">--</b><small id="t-eta">ETA --</small></div>
+      <div class="fcell"><span>GS</span><b id="t-gs">--</b><small>kt</small></div>
     </div>
-
-    <!-- data panel -->
-    <div id="fly-panel" class="overflow-y-auto overscroll-contain">
+    <!-- CDI / track -->
+    <div class="fly-cdi">
+      <div class="flex justify-between items-baseline mono text-[11px] text-slate-300 px-0.5">
+        <span>DTK <b id="t-dtk" class="text-fuchsia-300 text-[13px]">---</b></span>
+        <span id="t-xte-s" class="text-slate-400">XTE --</span>
+        <span>TRK <b id="t-trk" class="text-white text-[13px]">---</b></span>
+      </div>
+      <div class="cdi-bar"><i></i><i></i><i></i><i></i><i class="mid"></i><i></i><i></i><i></i><i></i><b id="cdi-needle"></b></div>
+      <div class="flex justify-between text-[9.5px] text-slate-500 mono px-0.5"><span>2 NM</span><span id="t-xte">--</span><span>2 NM</span></div>
+    </div>
+    <div class="fly-acts">
+      <span id="fly-gps" class="pill pill-warn !text-[10.5px] !py-1">GPS --</span>
+      <button id="fm-nrst" class="fbtn nrst-btn" title="Nearest: สนามบินใกล้ที่สุด (D→ แตะเดียว)" aria-label="Nearest">NRST</button>
+      <button id="fm-pos" class="fbtn pos-btn" title="รายงานตำแหน่ง (Position Report) ให้ ATC" aria-label="รายงานตำแหน่ง">POS</button>
+      <button id="fm-mark" class="fbtn mark-btn" title="MARK: บันทึกตำแหน่งปัจจุบัน (พบเป้าหมาย)" aria-label="MARK">MK</button>
+      <button id="fly-night" class="fbtn" title="หรี่จอกลางคืน" aria-label="หรี่จอกลางคืน"><i data-lucide="moon" class="w-5 h-5"></i></button>
+    </div>
       <!-- instruments: HSI / RMI (GPS-derived, track-up) -->
       <div class="inst-card">
         <div class="flex items-center gap-1.5">
@@ -675,10 +666,9 @@
         <div class="ftile"><span>น้ำมันเมื่อถึง</span><b id="t-fdest">--</b><small id="t-fdest-s">lbs</small></div>
         <div class="ftile"><span>แสงกลางวัน</span><b id="t-sun">--</b><small id="t-sun-s">ถึงพระอาทิตย์ตก</small></div>
         <div class="ftile wide"><span>ความถี่ปลายทาง</span><div class="mono text-[13px] text-emerald-300 leading-relaxed" id="t-freq">--</div></div>
-        <div class="ftile wide md:hidden"><span>เวลาบิน</span><b id="t-flt" class="!text-emerald-300">00:00:00</b><small id="t-clock">--</small></div>
+        <div class="ftile wide"><span>เวลาบิน</span><b id="t-flt" class="!text-emerald-300">00:00:00</b><small id="t-clock">--</small></div>
       </div>
       <p class="px-3 pb-3 text-[10.5px] text-slate-500 leading-relaxed">ใช้ประกอบการเดินอากาศ VFR เท่านั้น — ไม่ใช่อุปกรณ์นำร่องหลัก/ระบบหลีกเลี่ยงการชน • น้ำมันคำนวณจากเวลาบิน × อัตราสิ้นเปลือง ตรวจเกจจริงเสมอ</p>
-    </div>
   </div>
 </div>
 
@@ -854,7 +844,7 @@
         </div>
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
-          <span><b class="text-amber-300">F</b> โหมดบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span><span><b class="text-amber-300">M</b> วัดระยะ (มือถือ: กดสองนิ้วค้าง)</span>
+          <span><b class="text-amber-300">F</b> ข้อมูลการบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span><span><b class="text-amber-300">M</b> วัดระยะ (มือถือ: กดสองนิ้วค้าง)</span>
           <span><b class="text-amber-300">D</b> Direct-To</span><span><b class="text-amber-300">N</b> Nearest</span><span><b class="text-amber-300">P</b> รายงานตำแหน่ง</span><span><b class="text-amber-300">1–8</b> สลับแท็บ</span><span><b class="text-amber-300">Ctrl/⌘+Z</b> ย้อนกลับเส้นทาง</span><span><b class="text-amber-300">Esc</b> ปิด</span>
         </div>
       </div>
@@ -872,6 +862,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.058f8a16f1.js"></script>
+<script src="./assets/app.58a25af218.js"></script>
 </body>
 </html>

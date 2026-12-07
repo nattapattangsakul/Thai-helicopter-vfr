@@ -26,7 +26,7 @@
     { "src": "icons/screenshot-narrow.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "แผนบินบนสมาร์ทโฟน" }
   ],
   "shortcuts": [
-    { "name": "โหมดบิน", "short_name": "FLY", "url": "./?action=fly", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "ข้อมูลการบิน", "short_name": "FLY", "url": "./?action=fly", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "บรีฟฟิ่ง Go/No-Go", "short_name": "Brief", "url": "./?tab=brief", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "อากาศ METAR/TAF", "short_name": "Weather", "url": "./?tab=weather", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
