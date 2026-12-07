@@ -20,18 +20,45 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `scripts/sw.template.js` → `sw.js` (precache list + version stamped by the build).
 - `scripts/build.mjs` — vendors Leaflet/Lucide/pdf.js/jsPDF/html2canvas, self-hosts fonts, compiles
   Tailwind, renders icons, writes hashed assets, stamps `sw.js` and `data-build`.
-- `data/notam-j.json` — written by the "Update NOTAM" GitHub Action (`.github/workflows/notam.yml`).
+- `data/notam-j.json` (Series J, format kept for old app versions) and `data/notam-series.json`
+  (Series A/C/G/H; an empty series is stored as `nil: true`) — written twice a day by the
+  "Update NOTAM" Action (`.github/workflows/notam.yml` → `scripts/fetch-notam.mjs`).
+  `data/notam-check.json` is stamped at deploy time (NOTAM freshness warning in the app).
 - `data/airspace-th.json` — P/R/D areas + TRA from AIP ENR 5.1 (CAAT eAIP, effective AIRAC), built by
   `scripts/fetch-airspace.mjs` in the daily "Update airspace" Action. Border/coastline segments are traced
   from `scripts/data/th-outline.json` (Natural Earth) and flagged `approx`.
 - `data/osm-th.json` — OSM helipads/obstacles for Thailand, weekly "Update OSM" Action (`scripts/fetch-osm.mjs`).
-- `.github/workflows/pages.yml` — deploys to GitHub Pages on push to `main` and after Update NOTAM.
+- `cloudflare/wx-worker/` — Cloudflare Worker `thv-wx` (`https://thv-wx.nattapatpumlamjiak.workers.dev`):
+  `worker.js` = METAR/TAF relay (`/metar`, `/taf`); `sync.js` = accounts + sync + backups on Cloudflare D1
+  database `thv-sync` (`schema.sql`, applied idempotently on every deploy). Deployed by
+  `.github/workflows/worker.yml` (creates the D1 DB on first run and fills `__D1_ID__` in `wrangler.toml`).
+- `.github/workflows/pages.yml` — runs `scripts/smoke-test.mjs` (Playwright) on every PR and before
+  deploy, then deploys to GitHub Pages on push to `main` and after the Update NOTAM / OSM / airspace Actions.
+- `.github/workflows/{osm,airspace}.yml` — weekly OSM data, daily airspace (new AIRAC).
+
+## Main features (where to look in `js/app.js`)
+- FLY mode (`FM`, `updateFly`, HSI/RMI, D→ `navLeg`), SAR, Position Report (`POS`), auto takeoff/landing +
+  flight logbook (`FL`, `flightDetect`, tracks in IndexedDB `thv_trk_<id>`), measure tool (`MS`, two-finger hold).
+- Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
+  anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
+  Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
+- Airspace (`ASP`): P/R/D/TRA + TADIZ layers with toggles, tap-to-inspect, route check in the briefing.
+- NOTAM series chips (`S.ntmSer`, `notamSer`): aerodrome NOTAMs without coordinates are grouped as an
+  "N n" badge per airport (`aeroNotamGroups`), not drawn as circles.
+- Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
+  Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
+  (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
+  Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
+  points the app at a local `wrangler dev` for testing.
 
 ## Commands
 ```bash
 npm install
 npm run build     # REQUIRED after any change to index.html, js/, css/ or scripts/sw.template.js
 npm run serve     # http://localhost:8080 (service worker needs http://localhost or https)
+# Worker (local, for sync tests; wrangler is not a repo dependency):
+#   npx wrangler@4 d1 execute thv-sync --local --file=schema.sql   (in cloudflare/wx-worker)
+#   npx wrangler@4 dev --local --port 8787
 ```
 Built outputs (`assets/`, `css/app.css`, `vendor/`, `fonts/`, `icons/*.png`, `sw.js`) are committed.
 
@@ -41,6 +68,9 @@ pre-installed in cloud sessions — `require('playwright')`): load at phone (iPh
 tablet and 1440 px sizes, collect `pageerror`s, and exercise the changed feature. Simulate GPS with
 `context.setGeolocation()` for FLY mode / D→ / SAR. Also check the update path: a page controlled by
 the previous service worker must pick up the new hashed assets without errors.
+Run `node scripts/smoke-test.mjs` before merging (CI runs it too). For drags on touch devices use CDP
+`Input.dispatchTouchEvent` (Playwright `touchscreen` only taps). Sign-up is limited to 5 accounts/day per
+IP on the live Worker — test sync against `wrangler dev`, and delete any test account you create.
 
 ## Gotchas
 - Browser CORS: aviationweather.gov and aerothai.co.th send no CORS headers — METAR/TAF come from the
@@ -50,4 +80,12 @@ the previous service worker must pick up the new hashed assets without errors.
 - `window.print()` does nothing in installed mobile apps — Flight Log is generated as a PDF on device.
 - Aviation data (ILS, frequencies, NOTAM, presets) is a planning aid; never invent values — mark
   unconfirmed data as such and cite the source.
+- GitHub Pages deploys sometimes fail with "No artifacts named github-pages" (GitHub side) — re-run
+  `pages.yml` via workflow_dispatch until the live `data-build` matches.
+- Public Overpass is unreliable from phones and refuses requests from Cloudflare Workers — helipads and
+  obstacles come from the weekly static file; only power lines are queried live (mirrors raced in parallel).
+- The Cloudflare API token (GitHub secret) needs Workers + **D1: Edit**. Optional secret `SYNC_INVITE`
+  makes sign-up require an invite code.
+- AEROTHAI NOTAM PDFs sometimes split words ("sti ll valid on"); the parser tolerates this — check
+  `listDate` is not null after parser changes.
 - Commit messages and PR text must not contain model identifiers.
