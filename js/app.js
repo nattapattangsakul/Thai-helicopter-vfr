@@ -767,7 +767,10 @@ function renderRoute() {
     lines.push(L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: active ? "#f472b6" : "#f5a524", weight: active ? 6 : 4.5, opacity: .95, pane: "routePane" }).addTo(L_route));
     const leg = state.legs[i];
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
-    if (!edit) continue;   // locked: no drag handles to insert points
+    if (!edit) {   // locked: no drag handle, but keep the leg's heading / distance label
+      if (leg) L.marker(mid, { pane: "routePane", interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap"><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(L_route);
+      continue;
+    }
     // wide invisible band over the leg: press anywhere on the line and drag to insert a point there
     const hit = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { pane: "routePane", weight: 26, opacity: 0, interactive: true, className: "route-hit" }).addTo(L_route);
     if (hit._path) hit._path.addEventListener("pointerdown", ev => legDragStart(ev, i, lines[i], a, b));
@@ -1553,7 +1556,7 @@ function renderSavedRoutes() {
 $("saved-routes-list").addEventListener("click", e => {
   const l = e.target.closest("[data-srl]"), ed = e.target.closest("[data-sre]"), d = e.target.closest("[data-srd]");
   const find = id => state.savedRoutes.find(s => s.id === id);
-  if (l) { if (RE.id) routeEditDone(false, true); const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); fitRoute(); toast(`โหลด "${s.name}"`); }
+  if (l) { if (RE.id) routeEditDone(false, true); const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); if (!isLg() && sheetState === "full") { setSheet("half"); setTimeout(fitRoute, 350); } else fitRoute(); toast(`โหลด "${s.name}"`); }
   if (ed) routeEditStart(find(ed.dataset.sre));
   if (d) { state.savedRoutes = state.savedRoutes.filter(s => s.id !== d.dataset.srd); LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); }
 });
@@ -1598,7 +1601,10 @@ $("btn-invert-route").onclick = () => { if (state.route.length < 2) return; stat
 function mapPad() {
   const top = 76, sheet = isLg() ? 0 : parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")) || 0;
   const right = isLg() && !document.body.classList.contains("panel-collapsed") ? 470 : 24;
-  return { paddingTopLeft: [64, top], paddingBottomRight: [right, sheet + 24] };
+  // the padding must leave room for the route: with the sheet pulled up it can exceed the map height,
+  // and Leaflet then picks the maximum zoom (map "zooms right in")
+  const sz = map.getSize(), bottom = Math.min(sheet + 24, Math.max(24, sz.y - top - Math.max(140, sz.y * .3))), r = Math.min(right, Math.max(24, sz.x - 64 - 160));
+  return { paddingTopLeft: [64, top], paddingBottomRight: [r, bottom], maxZoom: 13 };
 }
 function fitRoute() { if (state.route.length >= 2) map.fitBounds(L.latLngBounds(state.route.map(w => [w.lat, w.lon])), mapPad()); else if (state.route[0]) map.flyTo([state.route[0].lat, state.route[0].lon], 10); }
 $("btn-fit-route").onclick = () => {
