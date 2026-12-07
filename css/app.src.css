@@ -165,6 +165,10 @@
   .cdi-bar i { width:7px; height:7px; border-radius:9px; border:1.5px solid #94a3b8; }
   .cdi-bar i.mid { width:3px; height:20px; border-radius:2px; background:#e2e8f0; border:0; }
   .cdi-bar b { position:absolute; top:1px; width:6px; height:20px; margin-left:-3px; left:50%; border-radius:3px; background:#e879f9; box-shadow:0 0 10px #e879f9; transition:left .5s; }
+  /* pop-up top bar must fit a 360 px phone: smaller buttons, the waypoint name shrinks first */
+  .fly-top .fbtn { width:38px; height:38px; border-radius:11px; }
+  .fly-top .fly-wp-sel { font-size:18px; }
+  @media (max-width:380px) { .fly-top { gap:4px; padding-left:6px; padding-right:6px; } .fly-top .fbtn { width:35px; height:35px; } .fly-top .fly-wp-sel { font-size:16px; } }
   .fly-acts { display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:6px 8px 0; }
   .fly-acts .pill { margin-right:auto; }
   .fly-nogps { margin:8px 8px 0; justify-content:center; display:flex; gap:6px; align-items:center; font-size:12.5px; color:#fde68a; background:rgba(120,53,15,.85); border:1px solid rgba(245,165,36,.6); border-radius:999px; padding:5px 12px; white-space:nowrap; }
