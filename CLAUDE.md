@@ -37,8 +37,13 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `.github/workflows/{osm,airspace}.yml` — weekly OSM data, daily airspace (new AIRAC).
 
 ## Main features (where to look in `js/app.js`)
-- FLY mode (`FM`, `updateFly`, HSI/RMI, D→ `navLeg`), SAR, Position Report (`POS`), auto takeoff/landing +
-  flight logbook (`FL`, `flightDetect`, tracks in IndexedDB `thv_trk_<id>`), measure tool (`MS`, two-finger hold).
+- No separate FLY mode: Takeoff/Landing button in the header (`fly-takeoff`, `renderTkof`), auto takeoff/landing
+  from GPS (`flightDetect`, GPS starts at boot when auto-detect is on) → the flight data pop-up (`#fly-overlay`,
+  `openFly`/`closeFly`, `updateFly`, HSI/RMI, D→ `navLeg`) opens over the planning map; header gauge button toggles it,
+  `#fly-strip` shows while airborne with it closed. `airborne()` / `navActive()`; `state.fly.on` = pop-up open.
+  SAR, Position Report (`POS`), flight logbook (`FL`, tracks in IndexedDB `thv_trk_<id>`), measure tool (`MS`).
+- Rail: Flightradar24 link (`btn-fr24`, centred on the map). Saved route "แก้" → `routeEditStart`: loads it, unlocks
+  dragging, edit bar with save/cancel (`routeEditDone`, state in `RE`).
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.

@@ -56,12 +56,13 @@ try {
     }
     ok(`${tabs.length} tabs opened`);
 
-    // FLY mode with a simulated GPS fix
-    if (await page.$("#btn-fly")) {
-      await page.evaluate(() => document.getElementById("btn-fly").click());
-      await page.waitForTimeout(800);
-      await page.evaluate(() => document.getElementById("btn-fly").click());
-      ok("FLY mode toggled");
+    // flight data pop-up opens and closes over the planning map
+    if (await page.$("#btn-flydata")) {
+      await page.evaluate(() => document.getElementById("btn-flydata").click());
+      await page.waitForTimeout(500);
+      const open = await page.evaluate(() => !document.getElementById("fly-overlay").classList.contains("hidden"));
+      await page.evaluate(() => document.getElementById("btn-flydata").click());
+      open ? ok("flight data pop-up toggled") : fail(name, "flight data pop-up did not open");
     }
 
     // service worker installs (offline use depends on it)

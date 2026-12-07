@@ -762,7 +762,7 @@ function renderRoute() {
   const r = state.route, lines = [], edit = routeEditable();
   for (let i = 0; i < r.length - 1; i++) {
     const a = r[i], b = r[i + 1];
-    const active = state.fly.on && i + 1 === state.fly.target;
+    const active = navActive() && !state.fly.dto && i + 1 === state.fly.target;
     L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#000", weight: active ? 9 : 7.5, opacity: .35, pane: "routePane", interactive: false }).addTo(L_route);
     lines.push(L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: active ? "#f472b6" : "#f5a524", weight: active ? 6 : 4.5, opacity: .95, pane: "routePane" }).addTo(L_route));
     const leg = state.legs[i];
@@ -836,7 +836,7 @@ function renderRoute() {
 
   renderFuelTab(); renderBrief(); drawProfile();
   if ($("notam-icao-filter").value === "ROUTE") renderNotams();
-  if (state.fly.on) updateFly();
+  if (navActive()) updateFly();
 }
 
 window.removeWp = i => { state.route.splice(i, 1); map.closePopup(); afterRouteChange(); };
@@ -1252,7 +1252,7 @@ function renderSeriesChips() {
   ["notam-series", "notam-series-lp"].forEach(id => { const el = $(id); if (el) el.innerHTML = html; });
 }
 ["notam-series", "notam-series-lp"].forEach(id => $(id).addEventListener("click", e => { const b = e.target.closest("[data-ser]"); if (!b) return; const k = b.dataset.ser;
-  S.ntmSer = { ...(S.ntmSer || {}), [k]: !serOn(k) }; saveS(); rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); if (state.fly.on) drawFlyStatic();
+  S.ntmSer = { ...(S.ntmSer || {}), [k]: !serOn(k) }; saveS(); rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief();
   toast(`NOTAM Series ${k}: ${serOn(k) ? "แสดง" : "ซ่อน"}`); }));
 
 // =========================================================================
@@ -1549,10 +1549,37 @@ function renderSavedRoutes() {
 $("saved-routes-list").addEventListener("click", e => {
   const l = e.target.closest("[data-srl]"), ed = e.target.closest("[data-sre]"), d = e.target.closest("[data-srd]");
   const find = id => state.savedRoutes.find(s => s.id === id);
-  if (l) { const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); fitRoute(); toast(`โหลด "${s.name}"`); }
-  if (ed) { const s = find(ed.dataset.sre); $("edit-route-id").value = s.id; $("save-route-name").value = s.name; $("save-route-form").classList.remove("hidden"); toast("แก้ชื่อหรือปรับเส้นทางแล้วกดบันทึกเพื่ออัปเดต"); }
+  if (l) { if (RE.id) routeEditDone(false, true); const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); fitRoute(); toast(`โหลด "${s.name}"`); }
+  if (ed) routeEditStart(find(ed.dataset.sre));
   if (d) { state.savedRoutes = state.savedRoutes.filter(s => s.id !== d.dataset.srd); LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); }
 });
+// ---- edit a saved route on the map: it is shown with dragging unlocked and a bar with "บันทึก" (save back) / "ยกเลิก" ----
+const RE = { id: null, prev: null, lock: null };
+function routeEditStart(s) {
+  if (!s) return; if (RE.id) routeEditDone(false, true);
+  Object.assign(RE, { id: s.id, prev: state.route.map(w => ({ ...w })), lock: S.routeLock });
+  state.route = (s.route || []).map(w => ({ ...w })); afterRouteChange();
+  if (S.routeLock !== false) { S.routeLock = false; saveS(); renderRouteLock(); renderRoute(); }
+  $("save-route-form").classList.add("hidden"); $("re-name").value = s.name; $("route-edit-bar").classList.remove("hidden"); lucide.createIcons();
+  if (!isLg()) setSheet("peek"); setTimeout(fitRoute, 350);
+  toast("ลากจุดเพื่อย้าย • ลากบนเส้นเพื่อแทรกจุด • แตะจุดเพื่อแก้ไข แล้วกด บันทึก");
+}
+// save: write the edited route back to the saved route (it stays the active route); cancel: restore the route that was active before
+function routeEditDone(save, quiet) {
+  const s = state.savedRoutes.find(x => x.id === RE.id);
+  if (save) {
+    if (state.route.length < 2) return toast("ต้องมีอย่างน้อย 2 จุด");
+    const name = $("re-name").value.trim() || (s && s.name) || state.route.map(w => w.id).join(" - ");
+    if (s) Object.assign(s, { name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
+    else state.savedRoutes.unshift({ id: RE.id || `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
+    LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); toast(`บันทึก "${name}" แล้ว`);
+  } else if (!quiet) { state.route = RE.prev || []; afterRouteChange(); toast("ยกเลิกการแก้ไข — กลับไปเส้นทางเดิม"); }
+  if (RE.lock !== false && S.routeLock === false) { S.routeLock = RE.lock ?? true; saveS(); renderRouteLock(); renderRoute(); }
+  Object.assign(RE, { id: null, prev: null, lock: null }); $("route-edit-bar").classList.add("hidden");
+}
+$("re-save").onclick = () => routeEditDone(true);
+$("re-cancel").onclick = () => routeEditDone(false);
+$("re-name").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); routeEditDone(true); } });
 $("btn-open-save-route").onclick = () => { if (state.route.length < 2) return toast("ต้องมีอย่างน้อย 2 จุด"); $("edit-route-id").value = ""; $("save-route-name").value = state.route.map(w => w.id).join(" - "); $("save-route-form").classList.remove("hidden"); };
 $("btn-cancel-save-route").onclick = () => $("save-route-form").classList.add("hidden");
 $("save-route-form").addEventListener("submit", e => {
@@ -1620,8 +1647,9 @@ $("addmode-off").onclick = () => setAddMode(false);
 $("btn-zoom-in").onclick = () => map.zoomIn(); $("btn-zoom-out").onclick = () => map.zoomOut();
 $("btn-layers").onclick = () => { const p = $("layer-panel"); p.classList.toggle("hidden"); $("btn-layers").classList.toggle("on", !p.classList.contains("hidden")); };
 $("btn-layers-close").onclick = () => { $("layer-panel").classList.add("hidden"); $("btn-layers").classList.remove("on"); };
-const geUrl = (la, lo) => `https://earth.google.com/web/@${la.toFixed(6)},${lo.toFixed(6)},1200a,6000d,35y,0h,0t,0r`;
-map.on("moveend", () => { const c = map.getCenter(); $("btn-google-earth").href = geUrl(c.lat, c.lng); scheduleOsm(); if (map.hasLayer(L_wind)) scheduleWind(); });
+// Flightradar24: the web link opens the FR24 app when it is installed (universal / app link), centred on the map
+const fr24Url = (la, lo, z) => `https://www.flightradar24.com/${la.toFixed(2)},${lo.toFixed(2)}/${Math.max(6, Math.min(14, Math.round(z)))}`;
+map.on("moveend", () => { const c = map.getCenter(); $("btn-fr24").href = fr24Url(c.lat, c.lng, map.getZoom()); scheduleOsm(); if (map.hasLayer(L_wind)) scheduleWind(); });
 
 async function elevAt(lat, lon) { const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`)).json(); return d.elevation[0]; }
 // =========================================================================
@@ -1695,7 +1723,7 @@ function msAttach(m) {   // one tap closes, label follows zoom
   el.addEventListener("touchend", cancel, { capture: true, passive: true }); el.addEventListener("touchcancel", cancel, { capture: true, passive: true });
 }
 msAttach(map);
-function measureFromCenter() { const m = state.fly.on && !state.fly.min && FM.map ? FM.map : map, s = m.getSize(), c = m.containerPointToLatLng(L.point(s.x * .35, s.y * .45)), d = m.containerPointToLatLng(L.point(s.x * .65, s.y * .4)); startMeasure(c, d, m); }
+function measureFromCenter() { const m = map, s = m.getSize(), c = m.containerPointToLatLng(L.point(s.x * .35, s.y * .45)), d = m.containerPointToLatLng(L.point(s.x * .65, s.y * .4)); startMeasure(c, d, m); }
 map.on("click", async e => {
   if (MS.on) { clearMeasure(); return; }   // one tap closes the measure tool
   const { lat, lng } = e.latlng;
@@ -1705,8 +1733,7 @@ map.on("click", async e => {
   { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([h.lat, h.lon]).setContent(h.popup().replace(/<\/div>\s*$/, aspPopupHtml(h.lat, h.lon) + "</div>")).openOn(map); return; } }
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
-    <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>
-    <a href="${geUrl(lat, lng)}" target="_blank" rel="noopener" class="btn btn-sm w-full text-cyan-200">Google Earth ↗</a>${aspPopupHtml(lat, lng)}</div>`, { maxWidth: 320 }).openOn(map);
+    <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>${aspPopupHtml(lat, lng)}</div>`, { maxWidth: 320 }).openOn(map);
   try { const m = await elevAt(lat, lng); const ft = Math.max(0, Math.round(m * 3.28084)); const el = $(pid); if (el) el.textContent = `ELEV ${fmt(ft)} ft (${Math.round(m)} m)`; $("hud-elev").textContent = `${fmt(ft)} ft`; } catch (_) { const el = $(pid); if (el) el.textContent = "ELEV —"; }
 });
 let elevDeb = null;
@@ -1722,7 +1749,7 @@ function onGps(pos) {
   if (lastFix && (gs == null || trk == null)) { const d = distNM(lastFix.lat, lastFix.lon, c.latitude, c.longitude), dt = (now - lastFix.t) / 3600e3; if (dt > 0 && d > .003) { if (gs == null) gs = d / dt; if (trk == null) trk = brgT(lastFix.lat, lastFix.lon, c.latitude, c.longitude); } }
   state.gps = { lat: c.latitude, lon: c.longitude, alt: c.altitude != null ? c.altitude * 3.28084 : null, gs: gs ?? 0, trk: trk ?? (state.gps?.trk ?? 0), acc: c.accuracy, t: now };
   lastFix = { lat: c.latitude, lon: c.longitude, t: now };
-  onFlyFix(); flightDetect(state.gps); drawGps(); if (state.fly.on) { updateFly(); if (!state.fly.min) drawFlyDynamic(); }
+  onFlyFix(); flightDetect(state.gps); drawGps(); if (navActive()) updateFly();
 }
 // Planning map as a moving map: helicopter symbol, track vector, trail and optional follow.
 // Following pauses while the user touches the map and stops when the map is dragged, so the
@@ -1745,7 +1772,7 @@ function drawGps() {
     .bindPopup(`<div class="text-xs space-y-1"><b>ตำแหน่ง GPS</b><div class="mono text-cyan-300">${fmtLL(g.lat, g.lon)}</div><div class="mono">GS ${Math.round(g.gs)} kt • TRK ${pad3(toMag(g.trk))}°M${g.alt != null ? ` • ${fmt(g.alt)} ft` : ""}</div><button onclick="addLL(${g.lat},${g.lon},'MY-POS')" class="btn btn-sm w-full">+ ใช้เป็นจุดในเส้นทาง</button></div>`).addTo(L_gps);
   $("hud-gps").classList.remove("hidden");
   $("hud-gs").textContent = `${Math.round(g.gs)} kt`; $("hud-trk").textContent = g.gs > 3 ? `${pad3(toMag(g.trk))}°M` : "---"; $("hud-alt").textContent = g.alt != null ? `${fmt(g.alt)} ft` : "--";
-  if (mainFollow && !state.addWpMode && !map._popup && Date.now() - lastMapTouch > 8000 && !(state.fly.on && !state.fly.min)) map.panTo([g.lat, g.lon], { animate: true, duration: .5 });
+  if (mainFollow && !state.addWpMode && !map._popup && Date.now() - lastMapTouch > 8000) map.panTo([g.lat, g.lon], { animate: true, duration: .5 });
 }
 map.on("dragstart", () => { if (mainFollow) { setMainFollow(false); toast("หยุดติดตามตำแหน่ง — แก้ไขแผนที่ได้ตามปกติ"); } });
 map.getContainer().addEventListener("pointerdown", () => { lastMapTouch = Date.now(); }, { passive: true });
@@ -1779,103 +1806,52 @@ const ownIcon = (g, sz = 56) => g && g.gs > 3
   ? L.divIcon({ className: "", html: HELI_SVG(sz, g.trk || 0), iconSize: [sz, sz], iconAnchor: [sz / 2, sz * 26 / 64] })
   : L.divIcon({ className: "", html: `<div class="own-dot"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
 
-// ---- moving map ----
-const FM = { map: null, base: null, baseKey: null, layers: {}, own: null, acc: null, follow: true, trail: [], lastRouteKey: "" };
-const FLY_BASES = ["sat", "esri", "topo", "dark"];
-function cloneBase(k) { const l = BASEMAPS[k].l; return l.getLayers ? L.layerGroup(l.getLayers().map(c => L.tileLayer(c._url, c.options))) : L.tileLayer(l._url, l.options); }
-function setFlyBase(k) {
-  if (!FM.map) return; if (FM.base) FM.map.removeLayer(FM.base);
-  FM.baseKey = k; FM.base = cloneBase(k).addTo(FM.map); (FM.base.getLayers ? FM.base.getLayers().slice().reverse() : [FM.base]).forEach(l => l.bringToBack());
-}
-function initFlyMap() {
-  if (FM.map) return;
-  FM.map = L.map("fly-map", { zoomControl: false, attributionControl: true, worldCopyJump: true, zoomSnap: .5, inertia: true }).setView([13.75, 100.5], 10);
-  FM.map.attributionControl.setPrefix(false);
-  FM.map.createPane("fmRoute").style.zIndex = 640; FM.map.createPane("fmOwn").style.zIndex = 700;
-  ["asp", "notam", "ap", "sar", "route", "wp", "trail", "own"].forEach(k => FM.layers[k] = L.layerGroup().addTo(FM.map));
-  setFlyBase(FLY_BASES.includes(S.basemap) ? S.basemap : "sat"); scheduleTerrainOverlay();
-  FM.map.on("dragstart", () => setFollow(false)); msAttach(FM.map);
-  FM.map.on("zoomend moveend", flyRange);
-  const fmDeclutter = () => { const z = FM.map.getZoom(), c = FM.map.getContainer().classList; c.toggle("z-lo", z < 10); c.toggle("z-min", z < 8); };
-  FM.map.on("zoomend", fmDeclutter); fmDeclutter();
-}
-function setFollow(on) { FM.follow = on; $("fm-follow").classList.toggle("on", on); if (on) centerFly(true); }
-function centerFly(force) {
-  const g = state.gps; if (!FM.map) return;
-  if (g && (FM.follow || force)) { const z = FM.map.getZoom(); FM.map.setView([g.lat, g.lon], z, { animate: !force }); }
-}
-function flyRange() { if (!FM.map) return; const b = FM.map.getBounds(), c = b.getCenter(); $("fm-range").textContent = `↔ ${Math.round(distNM(c.lat, b.getWest(), c.lat, b.getEast()))} NM`; }
-function drawFlyStatic() {
-  if (!FM.map) return; const r = state.route, t = state.fly.target;
-  ["route", "wp", "ap", "notam", "asp"].forEach(k => FM.layers[k].clearLayers());
-  if (ASP.d) ASP.d.areas.forEach(a => { if (a.ring && $(ASP_TG[a.type]).checked) L.polygon(a.ring, { ...aspPolyOpts(a), renderer: FM.aspCanvas ??= L.canvas({ padding: .3 }) }).addTo(FM.layers.asp); });
-  if (ASP.d && ASP.d.tadiz && $("tg-asp-adiz").checked) L.polygon(ASP.d.tadiz.ring, { ...ADIZ_STYLE, renderer: FM.aspCanvas ??= L.canvas({ padding: .3 }) }).addTo(FM.layers.asp);
-  L.polyline(r.map(w => [w.lat, w.lon]), { pane: "fmRoute", color: "#f5a524", weight: 4, opacity: .55 }).addTo(FM.layers.route);
-  const dto = state.fly.dto;
-  if (dto) { L.polyline([[dto.from.lat, dto.from.lon], [dto.lat, dto.lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
-    if (dto.idx == null) L.marker([dto.lat, dto.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-8px,-8px)"><span style="width:16px;height:16px;transform:rotate(45deg);background:#e879f9;border:2px solid #fff;flex:none"></span><span class="fwp tgt">D→ ${esc(dto.id)}</span></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(FM.layers.wp); }
-  else if (r[t - 1] && r[t]) L.polyline([[r[t - 1].lat, r[t - 1].lon], [r[t].lat, r[t].lon]], { pane: "fmRoute", color: "#e879f9", weight: 6, opacity: .95 }).addTo(FM.layers.route);
-  r.forEach((w, i) => L.marker([w.lat, w.lon], { pane: "fmRoute", icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;transform:translate(-7px,-7px)"><span style="width:14px;height:14px;border-radius:99px;background:${i === t ? "#e879f9" : i < t ? "#64748b" : "#f5a524"};border:2px solid #fff;flex:none"></span><span class="fwp ${i === t ? "tgt" : ""}">${esc(w.id)}</span></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(FM.layers.wp));
-  if (!FM.points) FM.points = new PointLayer({ fly: true, pane: "fmPoints" }).addTo(FM.map); else FM.points.redraw();
-  const now = new Date();
-  state.notams.forEach(n => { const v = notamValidity(n); if (v && (v.from > new Date(now.getTime() + 6 * 3600e3))) return; const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info;
-    const o = { color: st.s, weight: 1.4, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op, interactive: false };
-    if (g.type === "poly") L.polygon(g.pts, o).addTo(FM.layers.notam); else if (g.type === "line") g.pts.forEach(p => L.circle(p, { ...o, radius: g.r * 1852 }).addTo(FM.layers.notam)); else L.circle(g.center, { ...o, radius: Math.max(.05, g.r) * 1852 }).addTo(FM.layers.notam); });
-  FM.lastRouteKey = routeKey() + "|" + t + "|" + (dto ? dto.id + dto.at : ""); renderSarMap();
-}
-function drawFlyDynamic() {
-  if (!FM.map) return; const g = state.gps, tgt = navLeg().to;
-  FM.layers.own.clearLayers(); FM.layers.trail.clearLayers();
-  if (FM.trail.length > 1) L.polyline(FM.trail, { color: "#22d3ee", weight: 3, opacity: .8, interactive: false }).addTo(FM.layers.trail);
-  if (!g) return;
-  if (g.acc && g.acc < 2000) L.circle([g.lat, g.lon], { pane: "fmOwn", radius: g.acc, color: "#38bdf8", weight: 1, fillOpacity: .06, interactive: false }).addTo(FM.layers.own);
-  if (tgt) L.polyline([[g.lat, g.lon], [tgt.lat, tgt.lon]], { pane: "fmRoute", color: "#22c55e", weight: 2.5, dashArray: "8,6", interactive: false }).addTo(FM.layers.own);
-  if (g.gs > 3) { const dNm = g.gs * 5 / 60, R = 3440.065, b = toRad(g.trk), la1 = toRad(g.lat), lo1 = toRad(g.lon), dr = dNm / R;   // 5-minute track vector
-    const la2 = Math.asin(Math.sin(la1) * Math.cos(dr) + Math.cos(la1) * Math.sin(dr) * Math.cos(b)), lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(dr) * Math.cos(la1), Math.cos(dr) - Math.sin(la1) * Math.sin(la2));
-    L.polyline([[g.lat, g.lon], [toDeg(la2), toDeg(lo2)]], { pane: "fmOwn", color: "#fff", weight: 2.5, opacity: .9, interactive: false }).addTo(FM.layers.own); }
-  L.marker([g.lat, g.lon], { pane: "fmOwn", icon: ownIcon(g), interactive: false }).addTo(FM.layers.own);
-  centerFly(false);
-}
+// ---- flight state on the planning map (the full-screen moving map was removed) ----
+// FM.trail = flown trail drawn on the planning map; FM.layers kept for SAR (no second map any more).
+const FM = { map: null, layers: {}, trail: [] };
+function airborne() { return !!(state.fly.takeoff && !state.fly.landed); }
+function navActive() { return state.fly.on || airborne() || !!state.fly.dto; }
+function drawFlyStatic() { renderRoute(); drawGps(); }
+function drawFlyDynamic() { drawGps(); }
 function onFlyFix() {
-  const g = state.gps; if (!g || (g.gs < 3 && !state.fly.on)) return;
+  const g = state.gps; if (!g || (g.gs < 3 && !airborne())) return;
   const last = FM.trail[FM.trail.length - 1];
   if (!last || distNM(last[0], last[1], g.lat, g.lon) > .03) { FM.trail.push([g.lat, g.lon]); if (FM.trail.length > 4000) FM.trail.shift(); }
 }
-
+// compact nav strip on the map while flying (or on a D→) with the pop-up closed
+function syncFlyStrip() {
+  const show = !state.fly.on && (airborne() || !!state.fly.dto) && (state.route.length > 1 || !!state.fly.dto);
+  $("fly-strip").classList.toggle("hidden", !show);
+  $("btn-flydata").classList.toggle("btn-amber", state.fly.on); $("flydata-dot").classList.toggle("hidden", !airborne());
+}
+function renderTkof() {
+  const up = airborne(), b = $("fly-takeoff");
+  b.className = `btn shrink-0 !px-2.5 ${up ? "btn-amber" : "btn-go"}`;
+  $("fly-takeoff-t").textContent = up ? "Landing" : "Takeoff";
+  $("fly-takeoff-ic").innerHTML = `<i data-lucide="${up ? "plane-landing" : "plane-takeoff"}" class="w-4 h-4"></i>`; lucide.createIcons();
+  syncFlyStrip();
+}
 function openFly() {
-  if (state.route.length < 2 && !state.fly.dto) return toast("วางแผนเส้นทางอย่างน้อย 2 จุด หรือใช้ D→ ก่อนเข้าโหมดบิน");
-  state.fly.on = true; state.fly.min = false; fillFlyWp(); $("fly-overlay").classList.remove("hidden"); $("fly-strip").classList.add("hidden");
-  initFlyMap(); setTimeout(() => {
-    FM.map.invalidateSize(); drawFlyStatic();
-    if (state.gps) { FM.map.setView([state.gps.lat, state.gps.lon], 11); setFollow(true); }
-    else { const pts = state.route.map(w => [w.lat, w.lon]); if (state.fly.dto) pts.push([state.fly.dto.lat, state.fly.dto.lon], [state.fly.dto.from.lat, state.fly.dto.from.lon]); if (pts.length > 1) FM.map.fitBounds(L.latLngBounds(pts), { padding: [40, 40] }); else if (pts[0]) FM.map.setView(pts[0], 10); FM.follow = true; }
-    drawFlyDynamic(); flyRange();
-  }, 30);
-  startGps(false); setWake(true); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
+  state.fly.on = true; fillFlyWp(); $("fly-overlay").classList.remove("hidden"); syncFlyStrip();
+  startGps(false); renderRoute(); setInstMode(INST.mode); lucide.createIcons();
   if (S.legWind && navigator.onLine && state.route.length > 1 && (!state.legWinds || state.legWinds.key !== legWindKey() || Date.now() - state.legWinds.at > 45 * 60e3)) fetchLegWinds(true).then(ok => ok && updateFly());
 }
-function closeFly() { if (MS.on && MS.m !== map) clearMeasure(); state.fly.on = false; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.add("hidden"); document.body.classList.remove("night-dim"); setWake(false); renderRoute(); }
-$("btn-fly").onclick = openFly; $("fly-exit").onclick = () => { if (state.fly.takeoff && !state.fly.landed && !confirm("ยังไม่ได้กด Landing — ออกจากโหมดบิน?")) return; closeFly(); };
-$("fly-min").onclick = () => { if (MS.on && MS.m !== map) clearMeasure(); state.fly.min = true; $("fly-overlay").classList.add("hidden"); $("fly-strip").classList.remove("hidden"); if (!isLg()) setSheet("peek"); setTimeout(() => { map.invalidateSize(); if (state.gps) map.setView([state.gps.lat, state.gps.lon], Math.max(map.getZoom(), 11)); }, 50); };
-$("fs-expand").onclick = () => { state.fly.min = false; $("fly-overlay").classList.remove("hidden"); $("fly-strip").classList.add("hidden"); setTimeout(() => { FM.map && FM.map.invalidateSize(); drawFlyStatic(); drawFlyDynamic(); }, 30); };
+function closeFly() { state.fly.on = false; $("fly-overlay").classList.add("hidden"); document.body.classList.remove("night-dim"); $("fly-night").classList.remove("on"); syncFlyStrip(); renderRoute(); }
+$("btn-flydata").onclick = () => state.fly.on ? closeFly() : openFly();
+$("fly-exit").onclick = closeFly;
+$("fs-expand").onclick = openFly;
 $("fly-night").onclick = () => { document.body.classList.toggle("night-dim"); $("fly-night").classList.toggle("on", document.body.classList.contains("night-dim")); };
-const flyTarget = i => { state.fly.target = i; saveFly(); fillFlyWp(); renderRoute(); drawFlyStatic(); updateFly(); };
+const flyTarget = i => { state.fly.target = i; saveFly(); fillFlyWp(); drawFlyStatic(); updateFly(); };
 $("fly-wp").onchange = e => { if (e.target.value === "dto") return; if (state.fly.dto) { state.fly.dto = null; } flyTarget(+e.target.value); };
 $("fly-prev").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target > 1) flyTarget(state.fly.target - 1); };
 $("fly-next").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target < state.route.length - 1) flyTarget(state.fly.target + 1); };
-$("fm-zin").onclick = () => FM.map && FM.map.zoomIn(1);
-$("fm-zout").onclick = () => FM.map && FM.map.zoomOut(1);
-$("fm-follow").onclick = () => { if (!state.gps) return toast("ยังไม่มีสัญญาณ GPS"); setFollow(true); };
-$("fm-base").onclick = () => { const k = FLY_BASES[(FLY_BASES.indexOf(FM.baseKey) + 1) % FLY_BASES.length]; setFlyBase(k); toast(`แผนที่: ${BASEMAPS[k].n}`); };
 function alongTrackNM(p, a, b) { const d13 = distNM(a.lat, a.lon, p.lat, p.lon) / 3440.065, x = xteNM(p, a, b) / 3440.065; return Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(x)))) * 3440.065 * (Math.cos(toRad(brgT(a.lat, a.lon, p.lat, p.lon) - brgT(a.lat, a.lon, b.lat, b.lon))) < 0 ? -1 : 1); }
 function updateFly() {
   const r = state.route, f = state.fly, g = state.gps, nav = navLeg(), tgt = nav.to, prev = nav.from;
   const leg = nav.dto ? (prev && tgt ? planLeg(prev, tgt) : null) : state.legs[f.target - 1], dest = nav.dto && nav.idx == null ? tgt : r[r.length - 1];
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  if (FM.map && f.on && !f.min && FM.lastRouteKey !== routeKey() + "|" + f.target + "|" + (f.dto ? f.dto.id + f.dto.at : "")) drawFlyStatic();
   const tko = f.takeoff, end = f.landed || Date.now(), elapsedH = tko ? (end - tko) / 3600e3 : 0, flt = tko ? new Date(end - tko).toISOString().slice(11, 19) : "00:00:00";
   set("fly-timer", flt); set("t-flt", flt); set("t-clock", `${ict(new Date())} ICT • ${utc(new Date())}`);
-  $("fly-takeoff").textContent = !tko || f.landed ? "Takeoff" : "Landing"; $("fly-takeoff").className = `btn !min-h-[40px] !px-3 ${!tko || f.landed ? "btn-go" : "btn-amber"}`;
   // fuel
   const burn = num(S.burn), fob = num(S.fob), fuelRem = tko ? fob - num(S.taxi) - burn * elapsedH : fob, resLb = burn * num(S.res) / 60;
   set("t-fuel", fob ? fmt(fuelRem) : "--"); set("t-fuel-s", burn > 0 ? `lbs • endurance ${hhmm(Math.max(0, fuelRem) / burn)} • reserve ${fmt(resLb)}` : "lbs");
@@ -1899,8 +1875,8 @@ function updateFly() {
   // daylight
   if (dest) { const st = sunTimes(new Date(), dest.lat, dest.lon, 90.833), m = st.set ? (st.set - Date.now()) / 6e4 : null; set("t-sun", m == null ? "--" : m > 0 ? hhmm(m / 60) : "หลังตะวันตก"); set("t-sun-s", st.set ? `ตก ${ict(st.set)} ICT ที่ ${dest.id}` : "--"); $("t-sun").style.color = m != null && m < 30 ? "#ef4444" : ""; }
   $("fly-nogps").style.display = g ? "none" : "";
-  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1 hidden sm:inline-flex"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); updateInstruments({ hdg: null, dtk: leg ? leg.mc : null, wp: tgt && tgt.id }); return; }
-  const age = (Date.now() - g.t) / 1000; $("fly-gps").className = `pill ${age < 10 && g.acc < 100 ? "pill-go" : "pill-warn"} !text-[10.5px] !py-1 hidden sm:inline-flex`; $("fly-gps").textContent = `GPS ±${Math.round(g.acc)}m${age > 10 ? " เก่า" : ""}`;
+  if (!g) { $("fly-gps").className = "pill pill-warn !text-[10.5px] !py-1"; $("fly-gps").textContent = "รอ GPS"; ["t-dist", "t-brg", "t-ete", "t-gs", "t-xte", "t-alt", "t-ddist", "t-trk", "t-fdest"].forEach(id => set(id, "--")); set("t-eta", "ETA --"); updateInstruments({ hdg: null, dtk: leg ? leg.mc : null, wp: tgt && tgt.id }); return; }
+  const age = (Date.now() - g.t) / 1000; $("fly-gps").className = `pill ${age < 10 && g.acc < 100 ? "pill-go" : "pill-warn"} !text-[10.5px] !py-1`; $("fly-gps").textContent = `GPS ±${Math.round(g.acc)}m${age > 10 ? " เก่า" : ""}`;
   set("t-gs", Math.round(g.gs)); set("t-alt", g.alt != null ? fmt(g.alt) : "--"); set("t-trk", g.gs > 3 ? pad3(toMag(g.trk)) + "°" : "---");
   if (!tgt) return;
   const d = distNM(g.lat, g.lon, tgt.lat, tgt.lon), b = toMag(brgT(g.lat, g.lon, tgt.lat, tgt.lon));
@@ -1932,7 +1908,7 @@ function updateFly() {
   }
   if ((d < .5 || passed) && f.target < r.length - 1 && !f._seq) { f._seq = true; const from = tgt.id; flyTarget(f.target + 1); toast(`ผ่าน ${from} → มุ่งหน้า ${r[f.target].id}`); if (navigator.vibrate) navigator.vibrate(200); setTimeout(() => f._seq = false, 4000); }
 }
-setInterval(() => { if (state.fly.on) updateFly(); }, 1000);
+setInterval(() => { if (navActive()) updateFly(); }, 1000);
 // ---- HSI / RMI (GPS-derived). Heading reference = GPS track (°M) while moving: a GPS cannot sense
 // the nose heading, so the card is "track-up". Course, bearing and deviation come from the active leg.
 const INST = { mode: LS.get("thv6_inst", "hsi"), vor: LS.get("thv6_rmivor", "AUTO"), built: "" };
@@ -2026,11 +2002,11 @@ function activateDto(p) {
   f.dto = { id: p.id, name: p.name || "", lat: p.lat, lon: p.lon, from, idx: p.idx, at: Date.now() }; f._dtoArr = false;
   if (p.idx != null && p.idx > 0) f.target = p.idx;
   saveFly(); closeDtoSheet(); map.closePopup();
-  if (!f.on) openFly(); else { fillFlyWp(); drawFlyStatic(); drawFlyDynamic(); updateFly(); }
+  if (!f.on) openFly(); else { fillFlyWp(); drawFlyStatic(); updateFly(); }
   drawGps(); toast(`D→ ${p.id}${g ? "" : " (ยังไม่มี GPS — เริ่มจากกลางแผนที่)"}`);
 }
 function cancelDto(silent) {
-  const f = state.fly; if (!f.dto) return; f.dto = null; saveFly(); fillFlyWp(); drawFlyStatic(); drawFlyDynamic(); updateFly(); drawGps(); closeDtoSheet();
+  const f = state.fly; if (!f.dto) return; f.dto = null; saveFly(); fillFlyWp(); drawFlyStatic(); updateFly(); syncFlyStrip(); closeDtoSheet();
   if (!silent) toast(`ยกเลิก D→ — กลับเข้าเส้นทาง → ${state.route[f.target] ? state.route[f.target].id : ""}`);
 }
 window.dtoKey = key => { const p = dtoResolve(key); if (p) activateDto(p); };
@@ -2369,8 +2345,8 @@ function aspLabels() {
   }
 }
 map.on("zoomend moveend", () => { if (ASP.d) aspLabels(); });
-tg("tg-asp-adiz", ASP.groups.ADIZ, on => { if (on) loadAirspace().catch(() => {}); if (state.fly.on) drawFlyStatic(); });
-Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); if (state.fly.on) drawFlyStatic(); }));
+tg("tg-asp-adiz", ASP.groups.ADIZ, on => { if (on) loadAirspace().catch(() => {}); });
+Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); }));
 // point-in-polygon (ray casting on lon/lat)
 function inRing(lat, lon, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
 function aspAt(lat, lon) { return ASP.d ? ASP.d.areas.filter(a => a.ring && a.bb.contains([lat, lon]) && inRing(lat, lon, a.ring)) : []; }
@@ -2573,7 +2549,7 @@ document.addEventListener("keydown", e => {
   else if (k === "d") openDtoSheet();
   else if (k === "n") openDtoSheet("nrst");
   else if (k === "p") openPosSheet();
-  else if (/^[1-8]$/.test(e.key) && !state.fly.on) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
+  else if (/^[1-8]$/.test(e.key) ) { switchTab(TAB_ORDER[+e.key - 1]); if (!isLg() && sheetState === "peek") setSheet("half"); }
 });
 function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }) + " ICT"; $("clock-utc").textContent = utc(n); }
 
@@ -2638,7 +2614,7 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/cl
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (reloading || !hadController) return; reloading = true;
-    if (state.fly.on) { $("update-banner").classList.remove("hidden"); $("btn-update-now").onclick = () => location.reload(); }
+    if (airborne()) { $("update-banner").classList.remove("hidden"); $("btn-update-now").onclick = () => location.reload(); }
     else location.reload();
   });
 }
@@ -2788,7 +2764,7 @@ function handleLaunchParams() {
   if (act === "fly") setTimeout(openFly, 300);
   if (t || act || q.get("source")) history.replaceState(null, "", location.pathname);
 }
-document.addEventListener("visibilitychange", () => { if (state.fly.on && document.visibilityState === "visible") setWake(true); });
+document.addEventListener("visibilitychange", () => { if (airborne() && document.visibilityState === "visible") setWake(true); });
 
 // =========================================================================
 // 18. NOTAM IMPORT — AEROTHAI Series J list (PDF or pasted text)
@@ -3111,7 +3087,9 @@ function startFlight(t, how) {
   f.takeoff = t; f.landed = null; FM.trail = []; if (f.target < 1) f.target = 1; fillFlyWp(); saveFly();
   const p = g ? { lat: g.lat, lon: g.lon } : state.route[0] || { lat: map.getCenter().lat, lon: map.getCenter().lng };
   FL.cur = { id: t, takeoff: t, how, from: placeName(p.lat, p.lon), fromLL: [p.lat, p.lon], route: state.route.map(w => w.id), callsign: S.callsign || "", aircraft: (HELI_PRESETS[S.preset] || {}).name || "Custom", burn: num(S.burn), track: g ? [[+g.lat.toFixed(5), +g.lon.toFixed(5), g.alt != null ? Math.round(g.alt) : null, t]] : [], dist: 0, maxAlt: g && g.alt != null ? Math.round(g.alt) : null };
-  saveCur(true); toast(`${how === "auto" ? "ตรวจพบ " : ""}Takeoff ${utc(new Date(t))} จาก ${FL.cur.from}`); if (navigator.vibrate) navigator.vibrate(150); updateFly(); renderLog();
+  saveCur(true); toast(`${how === "auto" ? "ตรวจพบ " : ""}Takeoff ${utc(new Date(t))} จาก ${FL.cur.from}`); if (navigator.vibrate) navigator.vibrate(150);
+  renderTkof(); setWake(true); startGps(false); openFly(); if (state.gps) { setMainFollow(true); lastMapTouch = 0; }   // flight detected: flight data pops up over the map
+  updateFly(); renderLog();
 }
 function endFlight(t, how) {
   const f = state.fly, c = FL.cur; f.landed = t; saveFly();
@@ -3124,12 +3102,12 @@ function endFlight(t, how) {
     toast(`${how === "auto" ? "ตรวจพบ " : ""}Landing ${utc(new Date(t))} ที่ ${rec.to} • เวลาบิน ${hhmm(h)} • บันทึกแล้ว`); if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
     if (how === "auto") { $("fly-auto-msg").textContent = `ลงจอดที่ ${rec.to} ${utc(new Date(t))}`; $("fly-auto").style.display = ""; clearTimeout(FL.autoT); FL.autoT = setTimeout(() => $("fly-auto").style.display = "none", 120e3); }
   } else toast(`Landing ${utc(new Date(t))}`);
-  updateFly(); renderLog();
+  renderTkof(); setWake(false); updateFly(); renderLog();
 }
 $("fly-auto-undo").onclick = () => {   // auto-landing was a long hover: resume the same flight
   const u = FL.lastUndo; if (!u) return; $("fly-auto").style.display = "none";
   FL.list = FL.list.filter(r => r.id !== u.rec.id); LS.set(K.flights, FL.list); syncFlightDeleted(u.rec.id); FL.cur = u.cur; FL.lastUndo = null; FL.slowSince = null;
-  state.fly.landed = null; saveFly(); saveCur(true); toast("ยกเลิก Landing — บันทึกเที่ยวบินต่อ"); updateFly(); renderLog();
+  state.fly.landed = null; saveFly(); saveCur(true); toast("ยกเลิก Landing — บันทึกเที่ยวบินต่อ"); renderTkof(); setWake(true); updateFly(); renderLog();
 };
 function flightDetect(g) {   // called on every GPS fix
   const f = state.fly, airborne = f.takeoff && !f.landed;
@@ -3137,12 +3115,16 @@ function flightDetect(g) {   // called on every GPS fix
     const tr = FL.cur.track, last = tr[tr.length - 1], d = last ? distNM(last[0], last[1], g.lat, g.lon) : 0;
     if (!last || d >= .05 || g.t - last[3] >= 30e3) { if (last) FL.cur.dist += d; tr.push([+g.lat.toFixed(5), +g.lon.toFixed(5), g.alt != null ? Math.round(g.alt) : null, g.t]); if (tr.length > 6000) tr.splice(1, 1); if (g.alt != null) FL.cur.maxAlt = Math.max(FL.cur.maxAlt ?? -1e9, Math.round(g.alt)); saveCur(); }
   }
-  if (!$("s-autoflight").checked || !f.on || g.acc > 60) return;
+  if (!$("s-autoflight").checked || g.acc > 60) return;
   if (!airborne) { if (g.gs >= 15) { FL.fastSince ??= g.t; if (g.gs >= 25 && g.t - FL.fastSince >= 8e3) { const t0 = FL.fastSince; FL.fastSince = null; startFlight(t0, "auto"); } } else FL.fastSince = null; }
   else { if (g.gs < 5) { FL.slowSince ??= g.t; if (g.t - FL.slowSince >= 90e3) { const t0 = FL.slowSince; FL.slowSince = null; endFlight(t0, "auto"); } } else FL.slowSince = null; }
 }
-$("fly-takeoff").onclick = () => { const f = state.fly; if (!f.takeoff || f.landed) startFlight(Date.now(), "manual"); else endFlight(Date.now(), "manual"); };
-$("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange = e => { S.autoFlight = e.target.checked; saveS(); };
+// Takeoff / Landing button on the planning map (header); a manual landing asks first so a stray tap cannot end the flight
+$("fly-takeoff").onclick = () => { if (!airborne()) startFlight(Date.now(), "manual"); else if (confirm(`ยืนยัน Landing — จบเที่ยวบินและบันทึก?`)) endFlight(Date.now(), "manual"); };
+// automatic detection needs the GPS running while the planning map is open
+function autoFlightGps() { if (!$("s-autoflight").checked || !navigator.geolocation) return; const go = () => startGps(false); if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: "geolocation" }).then(p => { if (p.state !== "denied") go(); }, go); else go(); }
+$("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange = e => { S.autoFlight = e.target.checked; saveS(); autoFlightGps(); };
+renderTkof(); if (airborne()) { setWake(true); startGps(false); } autoFlightGps();
 // ---- logbook UI ----
 const L_track = L.layerGroup().addTo(map);
 function hideTrack() { L_track.clearLayers(); map.closePopup(); $("trk-chip").classList.add("hidden"); renderLog(); }
@@ -3157,7 +3139,7 @@ function renderLog() {
       <div class="flex items-center justify-between gap-2"><span class="mono text-[13px] text-white font-semibold truncate">${esc(r.from)} → ${esc(r.to)}</span><span class="mono text-[13px] text-emerald-300 shrink-0">${hhmm(r.hours)}</span></div>
       <div class="mono text-[11px] text-slate-400">${dday(r.takeoff)} • ${dz(r.takeoff)}–${dz(r.landing)} • ${r.dist.toFixed(1)} NM${r.fuel ? ` • ~${fmt(r.fuel)} lb` : ""}${r.callsign ? ` • ${esc(r.callsign)}` : ""}${r.how.includes("auto") ? ` • <span class="text-sky-300">อัตโนมัติ</span>` : ""}</div>
       <div class="flex gap-1.5">${L_track.getLayers().length && L_track._id === r.id ? `<button class="btn btn-sm flex-1 text-red-300" data-lgv="${i}"><i data-lucide="eye-off" class="w-3.5 h-3.5"></i>ซ่อนเส้นทาง</button>` : `<button class="btn btn-sm flex-1" data-lgv="${i}"><i data-lucide="map" class="w-3.5 h-3.5"></i>เส้นทางที่บิน</button>`}<button class="btn btn-sm flex-1" data-lgx="${i}"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>GPX</button><button class="btn btn-sm btn-red !px-2" data-lgd="${i}" aria-label="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div>`).join("")
-    : `<p class="text-[12px] text-slate-500">ยังไม่มีเที่ยวบิน — เข้าโหมดบินแล้วเริ่มบิน ระบบจะบันทึกให้อัตโนมัติ (หรือกด Takeoff / Landing เอง)</p>`);
+    : `<p class="text-[12px] text-slate-500">ยังไม่มีเที่ยวบิน — เมื่อเริ่มบิน ระบบจะตรวจจับ Takeoff / Landing จาก GPS และบันทึกให้อัตโนมัติ (หรือกดปุ่ม Takeoff / Landing ที่แถบด้านบน)</p>`);
   lucide.createIcons();
 }
 async function flightTrack(r) { const t = await idbGet(`thv_trk_${r.id}`); return Array.isArray(t) ? t : []; }
@@ -3279,7 +3261,7 @@ function applyItem(it) {   // write a value received from the server and refresh
     if (v == null) return;
     LS.set(it.k, v);
     if (it.k === K.set) { Object.assign(S, v); fillInputs(); if ($("s-callsign")) $("s-callsign").value = S.callsign || ""; if ($("s-preset")) $("s-preset").value = S.preset || "custom"; $("s-autoflight").checked = S.autoFlight !== false; renderRouteLock(); renderRoute(); }
-    else if (it.k === K.route) { if (!state.fly.on) { state.route = Array.isArray(v) ? v : []; renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); } }
+    else if (it.k === K.route) { if (!airborne() && !RE.id) { state.route = Array.isArray(v) ? v : []; renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); } }
     else if (it.k === K.routes) { state.savedRoutes = v; renderSavedRoutes(); }
     else if (it.k === K.wps) { state.cwps = v; renderCwps(); if (typeof pointsRedraw === "function") pointsRedraw(); }
     else if (it.k === K.notams) { state.customNotams = v; rebuildNotams(); renderNotams(); renderMapMarkers(); }
