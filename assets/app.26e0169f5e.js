@@ -584,9 +584,9 @@ let radarLayer = null;
 // canvas instead of ~300 DOM markers (smooth zoom), and labels are placed with collision avoidance
 // (right → left → above → below; a label that fits nowhere is skipped, the symbol stays). Taps are
 // hit-tested on the canvas and open the same popups as before.
-const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
-const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
-const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
+const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div>${elevDiv(v.lat, v.lon)}<div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
+const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div>${elevDiv(p.lat, p.lon)}<div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
+const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div>${elevDiv(c.lat, c.lon)}<div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const PointLayer = L.Layer.extend({
@@ -871,7 +871,7 @@ function renderRoute() {
   r.forEach((w, idx) => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
     const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
-    m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div><div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="editRouteWp(${idx})" class="btn btn-sm flex-1 text-amber-300">แก้ไข</button><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red">ลบ</button></div></div>`);
+    m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div>${(ap => ap ? `<div class="mono text-[11px] font-bold text-amber-300">ELEV ${fmt(ap.elev)} ft (AIP)</div>` : elevDiv(w.lat, w.lon))(AIRPORTS.find(a => a.icao === w.id))}<div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="editRouteWp(${idx})" class="btn btn-sm flex-1 text-amber-300">แก้ไข</button><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red">ลบ</button></div></div>`);
     m.on("dragstart", () => { m._snap = null; routeDragStart(); });
     m.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
     m.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap);
@@ -1560,7 +1560,7 @@ function renderCwps() {
   populateSelectors();
 }
 window.delCwp = i => { state.cwps.splice(i, 1); LS.set(K.wps, state.cwps); map.closePopup(); renderCwps(); };
-$("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const c = state.cwps[+f.dataset.cwf]; map.flyTo([c.lat, c.lon], 12); } if (d) window.delCwp(+d.dataset.cwd); });
+$("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 $("btn-toggle-cwp-form").onclick = () => $("cwp-form").classList.toggle("hidden");
 $("btn-cwp-cancel").onclick = () => $("cwp-form").classList.add("hidden");
 function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = parseUserCoords($("cwp-coords").value); if (!n) return toast("ใส่ชื่อ Waypoint"); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
@@ -1577,9 +1577,13 @@ function wpDlgMode(edit) {
 }
 // coordinates typed in the dialog; unchanged text keeps the exact original position (the shown text is rounded)
 const wpDlgCoords = () => { const v = $("wp-dlg-coords").value.trim(); return v === wpDlg.coordsInit ? { lat: wpDlg.lat, lon: wpDlg.lon } : parseUserCoords(v); };
+function wpDlgInfo(lat, lon) {   // VOR fix + terrain elevation of the point in the waypoint dialog
+  const el = $("wp-dlg-info"), fix = vorFixStr(lat, lon); el.textContent = `${fix} • ELEV …`;
+  elevFtAt(lat, lon).then(r => { if (wpDlg && wpDlg.lat === lat && wpDlg.lon === lon) el.textContent = `${fix} • ELEV ${fmt(Math.max(0, Math.round(r.ft)))} ft`; }, () => { el.textContent = `${fix} • ELEV —`; });
+}
 window.openWpDlg = (lat, lon) => {
   wpDlg = { lat, lon, mode: "new" }; map.closePopup(); wpDlgMode(false);
-  $("wp-dlg-ll").textContent = fmtLL(lat, lon); $("wp-dlg-info").textContent = `${vorFixStr(lat, lon)} • ELEV ${$("hud-elev").textContent}`;
+  $("wp-dlg-ll").textContent = fmtLL(lat, lon); wpDlgInfo(lat, lon);
   const n = $("wp-dlg-name"); n.value = `WP${state.cwps.length + 1}`;
   $("wp-dlg").classList.remove("hidden"); lucide.createIcons();
   setTimeout(() => { n.focus(); n.select(); }, 60);
@@ -1589,7 +1593,7 @@ function closeWpDlg() { $("wp-dlg").classList.add("hidden"); wpDlg = null; docum
 function openWpEdit(mode, idx) {
   const w = mode === "cwp" ? state.cwps[idx] : state.route[idx]; if (!w) return;
   wpDlg = { lat: w.lat, lon: w.lon, mode, idx }; map.closePopup(); wpDlgMode(true);
-  $("wp-dlg-ll").textContent = fmtLL(w.lat, w.lon); $("wp-dlg-info").textContent = vorFixStr(w.lat, w.lon);
+  $("wp-dlg-ll").textContent = fmtLL(w.lat, w.lon); wpDlgInfo(w.lat, w.lon);
   const n = $("wp-dlg-name"); n.value = w.id; $("wp-dlg").classList.remove("hidden"); lucide.createIcons(); setTimeout(() => { n.focus(); n.select(); }, 60);
 }
 window.editCwp = i => openWpEdit("cwp", i);
@@ -1743,6 +1747,23 @@ const fr24Url = (la, lo, z) => `https://www.flightradar24.com/${la.toFixed(2)},$
 map.on("moveend", () => { const c = map.getCenter(); $("btn-fr24").href = fr24Url(c.lat, c.lng, map.getZoom()); scheduleOsm(); if (map.hasLayer(L_wind)) scheduleWind(); });
 
 async function elevAt(lat, lon) { const d = await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`)).json(); return d.elevation[0]; }
+// ---- terrain elevation line in waypoint pop-ups: <div data-elev="lat,lon"> is filled when the pop-up opens.
+// Open-Meteo (Copernicus DEM 90 m) first, SRTM terrarium tiles as fallback (also works offline once cached).
+const ELEV_MEMO = new Map();
+const elevDiv = (lat, lon) => `<div class="mono text-[11px] font-bold text-amber-300" data-elev="${(+lat).toFixed(5)},${(+lon).toFixed(5)}">ELEV …</div>`;
+function elevFtAt(lat, lon) {
+  const k = `${lat.toFixed(4)},${lon.toFixed(4)}`; if (ELEV_MEMO.has(k)) return ELEV_MEMO.get(k);
+  const p = elevAt(lat, lon).then(m => ({ ft: m * 3.28084, src: "DEM 90 m" })).catch(() => demElevFt(lat, lon).then(ft => ({ ft, src: "SRTM" })));
+  p.catch(() => ELEV_MEMO.delete(k)); ELEV_MEMO.set(k, p); if (ELEV_MEMO.size > 300) ELEV_MEMO.delete(ELEV_MEMO.keys().next().value); return p;
+}
+function fillElev(root) {
+  if (!root) return;
+  root.querySelectorAll("[data-elev]:not([data-done])").forEach(el => {
+    el.dataset.done = "1"; const [la, lo] = el.dataset.elev.split(",").map(Number);
+    elevFtAt(la, lo).then(r => { const ft = Math.max(0, Math.round(r.ft)); el.textContent = `ELEV ${fmt(ft)} ft (${Math.round(ft / 3.28084)} m) • ภูมิประเทศ ${r.src}`; }, () => { el.textContent = "ELEV — (ต้องมีอินเทอร์เน็ต)"; el.classList.replace("text-amber-300", "text-slate-500"); });
+  });
+}
+map.on("popupopen", e => fillElev(e.popup.getElement()));
 // =========================================================================
 // MEASURE TOOL — hold two fingers still on the map (~0.6 s) to measure between them.
 // Shows distance, magnetic heading/GS/time/fuel out and back (planning TAS, burn and wind).
@@ -2381,7 +2402,7 @@ const obstType = t => t["generator:source"] === "wind" ? "กังหันล�
 window._osmPts = [];
 window.addOsm = i => { const p = window._osmPts[i]; if (p) window.addLL(p.lat, p.lon, p.name); };
 function heliIcon(sz = 22) { return L.divIcon({ className: "", html: `<div style="width:${sz}px;height:${sz}px;border-radius:99px;background:#4a044e;border:2px solid #e879f9;color:#f5d0fe;display:flex;align-items:center;justify-content:center;font:800 ${sz * .5}px 'IBM Plex Mono',monospace;box-shadow:0 0 8px rgba(232,121,249,.6)">H</div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }); }
-function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y-1 min-w-[200px]"><b class="text-fuchsia-300">H ${esc(name)}</b><div class="text-[11px] text-slate-300">${esc(t.aeroway === "heliport" ? "Heliport" : "Helipad")}${t.operator ? " • " + esc(t.operator) : ""}${t.surface ? " • " + esc(t.surface) : ""}${t.eleFt != null ? " • ELEV " + fmt(t.eleFt) + " ft" : t.ele ? " • ELEV " + esc(t.ele) + " m" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(lat, lon)}</div><div class="text-[10px] text-slate-500">OpenStreetMap — ตรวจสถานะ/อนุญาตใช้งานกับเจ้าของ (PPR)</div><button onclick="addOsm(${idx})" class="btn btn-sm btn-go w-full">+ เส้นทาง</button></div>`; }
+function heliPopup(name, t, lat, lon, idx) { return `<div class="text-xs space-y-1 min-w-[200px]"><b class="text-fuchsia-300">H ${esc(name)}</b><div class="text-[11px] text-slate-300">${esc(t.aeroway === "heliport" ? "Heliport" : "Helipad")}${t.operator ? " • " + esc(t.operator) : ""}${t.surface ? " • " + esc(t.surface) : ""}${t.eleFt != null ? " • ELEV " + fmt(t.eleFt) + " ft" : t.ele ? " • ELEV " + esc(t.ele) + " m" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(lat, lon)}</div>${t.eleFt != null || t.ele ? "" : elevDiv(lat, lon)}<div class="text-[10px] text-slate-500">OpenStreetMap — ตรวจสถานะ/อนุญาตใช้งานกับเจ้าของ (PPR)</div><button onclick="addOsm(${idx})" class="btn btn-sm btn-go w-full">+ เส้นทาง</button></div>`; }
 // =========================================================================
 // AIRSPACE — Prohibited / Restricted / Danger areas + TRA (AIP Thailand ENR 5.1)
 // data/airspace-th.json is built from the CAAT eAIP by scripts/fetch-airspace.mjs ("Update airspace"
