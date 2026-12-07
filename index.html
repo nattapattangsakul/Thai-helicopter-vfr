@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="cfac1d88c9">
+<html lang="th" data-build="7a3de2f6f7">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.0983b57286.css" />
+<link rel="stylesheet" href="./assets/app.4a8d2328e2.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -687,16 +687,18 @@
   <div class="absolute inset-0 bg-black/50" data-close></div>
   <form id="wp-dlg-form" class="glass absolute left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl p-3.5 space-y-2.5" style="top:calc(12px + env(safe-area-inset-top))">
     <div class="flex items-center justify-between gap-2">
-      <h2 id="wp-dlg-title" class="text-[15px] font-bold text-white flex items-center gap-2"><i data-lucide="map-pin-plus" class="w-4 h-4 text-cyan-300"></i>บันทึก Waypoint</h2>
+      <h2 id="wp-dlg-title" class="text-[15px] font-bold text-white flex items-center gap-2"><i data-lucide="map-pin-plus" class="w-4 h-4 text-cyan-300"></i><span id="wp-dlg-title-t">บันทึก Waypoint</span></h2>
       <button type="button" class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
     <div class="mono text-[12px] text-cyan-300" id="wp-dlg-ll">--</div>
     <div class="mono text-[11.5px] text-slate-400" id="wp-dlg-info">--</div>
     <div><label class="lbl" for="wp-dlg-name">ชื่อ Waypoint</label><input id="wp-dlg-name" class="inp !text-[16px]" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" /></div>
+    <div><label class="lbl" for="wp-dlg-coords">พิกัด (DD, DDM, DMS หรือ 134523N1003006E)</label><input id="wp-dlg-coords" class="inp mono !text-[14px]" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" /></div>
     <div class="grid grid-cols-3 gap-1.5">
       <button type="button" class="btn btn-sm" data-close>ยกเลิก</button>
-      <button type="submit" class="btn btn-sm text-cyan-300" data-act="save">บันทึก WP</button>
-      <button type="button" class="btn btn-sm btn-go" data-act="route">บันทึก + เส้นทาง</button>
+      <button type="button" id="wp-dlg-move" class="btn btn-sm text-amber-300 hidden" data-act="move">ลากย้ายบนแผนที่</button>
+      <button type="submit" id="wp-dlg-save" class="btn btn-sm text-cyan-300" data-act="save">บันทึก WP</button>
+      <button type="button" id="wp-dlg-route" class="btn btn-sm btn-go" data-act="route">บันทึก + เส้นทาง</button>
     </div>
   </form>
 </div>
@@ -870,6 +872,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.e7588b625b.js"></script>
+<script src="./assets/app.058f8a16f1.js"></script>
 </body>
 </html>

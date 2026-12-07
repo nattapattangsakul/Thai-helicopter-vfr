@@ -586,7 +586,7 @@ let radarLayer = null;
 // hit-tested on the canvas and open the same popups as before.
 const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div><div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
 const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div><div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
-const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
+const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div><div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const PointLayer = L.Layer.extend({
@@ -817,6 +817,34 @@ function snapEnd() { if (snapRing) { snapRing.remove(); snapRing = null; } }
 const RDRAG = { on: false, pending: false };   // a redraw during a drag would remove the dragged marker
 function routeDragStart() { RDRAG.on = true; }
 function routeDragEnd() { RDRAG.on = false; snapEnd(); }
+// press on a leg + drag → insert a waypoint where the finger is released (with the magnetic snap);
+// a tap without movement does nothing special (the map popup still opens)
+function legDragStart(ev, i, line, a, b) {
+  if (ev.button > 0 || RDRAG.on) return;
+  const id = ev.pointerId, x0 = ev.clientX, y0 = ev.clientY; let ghost = null, pts = 1;
+  map.dragging.disable();   // runs before Leaflet's own listener on the map container, so the map does not pan
+  const cpt = e => { const r = map.getContainer().getBoundingClientRect(); return map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); };
+  const move = e => {
+    if (e.pointerId !== id) { pts++; return end(e, true); }   // a second finger: pinch-zoom wins
+    if (!ghost) { if (Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return; routeDragStart();
+      ghost = L.marker(cpt(e), { pane: "routePane", zIndexOffset: 900, interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="wp-num" style="background:#f5a524;color:#1a1205">+</div>` }) }).addTo(map); }
+    ghost.setLatLng(cpt(e)); snapDrag(ghost); const p = ghost.getLatLng(); line.setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]);
+  };
+  const end = (e, cancel) => {
+    document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+    map.dragging.enable();
+    if (!ghost) {   // a plain tap on the line: behave like a tap on the map (waypoint / info popup)
+      if (!cancel) { const ll = cpt(e), r = map.getContainer().getBoundingClientRect(), cp0 = L.point(e.clientX - r.left, e.clientY - r.top);
+        setTimeout(() => { if (!map._popup || !map.hasLayer(map._popup)) map.fire("click", { latlng: ll, containerPoint: cp0, layerPoint: map.containerPointToLayerPoint(cp0), originalEvent: e }); }, 60); }
+      return; }
+    const sn = !cancel && ghost._snap && snapWp(ghost._snap), p = ghost.getLatLng(); ghost.remove(); routeDragEnd();
+    if (cancel) { renderRoute(); return; }
+    state.route.splice(i + 1, 0, sn || { id: `WPT${state.route.length + 1}`, name: "", lat: p.lat, lon: p.lng, elev: 0, kind: "USR" }); afterRouteChange();
+    toast(sn ? `🧲 แทรก ${sn.id} เข้าเส้นทาง` : `แทรกจุดบินใหม่ที่ขา ${i + 1} แล้ว`);
+  };
+  const up = e => { if (e.pointerId === id) end(e, e.type === "pointercancel"); };
+  document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+}
 function renderRoute() {
   if (RDRAG.on) { RDRAG.pending = true; computeLegs(); return; }
   RDRAG.pending = false;
@@ -831,7 +859,10 @@ function renderRoute() {
     const leg = state.legs[i];
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
     if (!edit) continue;   // locked: no drag handles to insert points
-    const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(0)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
+    // wide invisible band over the leg: press anywhere on the line and drag to insert a point there
+    const hit = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { pane: "routePane", weight: 26, opacity: 0, interactive: true, className: "route-hit" }).addTo(L_route);
+    if (hit._path) hit._path.addEventListener("pointerdown", ev => legDragStart(ev, i, lines[i], a, b));
+    const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
     h.on("dragstart", () => { h._snap = null; routeDragStart(); });
     h.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
     h.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap), p = e.target.getLatLng();
@@ -840,7 +871,7 @@ function renderRoute() {
   r.forEach((w, idx) => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
     const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
-    m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div><div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red flex-1">ลบ</button></div></div>`);
+    m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div><div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="editRouteWp(${idx})" class="btn btn-sm flex-1 text-amber-300">แก้ไข</button><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red">ลบ</button></div></div>`);
     m.on("dragstart", () => { m._snap = null; routeDragStart(); });
     m.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
     m.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap);
@@ -878,12 +909,12 @@ function renderRoute() {
   $("tot-ete").textContent = hhmm(T.h);
   $("tot-fuel").textContent = T.trip ? `${fmt(T.trip)} lb` : "--";
   $("tot-eta").textContent = T.h > 0 ? ict(T.eta) : "--:--";
-  $("sum-dist").textContent = `${T.dist.toFixed(0)} NM`;
+  $("sum-dist").textContent = `${T.dist.toFixed(1)} NM`;
   $("sum-ete").textContent = hhmm(T.h);
   $("sum-fuel").textContent = T.trip ? `${fmt(T.trip)}` : "--";
   $("sum-eta").textContent = T.h > 0 ? ict(T.eta) : "--:--";
   $("hdr-route").textContent = r.length ? r.map(w => w.id).join(" › ") : "ยังไม่มีเส้นทาง";
-  $("hdr-dist").textContent = `${T.dist.toFixed(0)} NM`;
+  $("hdr-dist").textContent = `${T.dist.toFixed(1)} NM`;
   $("hdr-ete").textContent = hhmm(T.h);
   $("hdr-fuel").textContent = T.trip ? `${fmt(T.trip)} lb` : "--";
   const bn = $("fuel-status-banner");
@@ -1031,7 +1062,7 @@ function renderFuelTab() {
   const row = (k, v, sub, cls = "") => `<div class="flex items-baseline justify-between py-1.5 border-b border-[#1c2638] ${cls}"><span>${k}${sub ? ` <span class="text-[11px] text-slate-500">${sub}</span>` : ""}</span><span class="mono">${fmt(v)} lb <span class="text-slate-500 text-[11px]">${burn > 0 ? hhmm(v / burn) : ""}</span></span></div>`;
   $("fuel-plan").innerHTML = (num(S.burn) > 0 ? `
     ${row("Start / Taxi / Hover", fp.taxi)}
-    ${row("Trip fuel", fp.trip, state.legs.length ? `${state.totals.dist.toFixed(0)} NM` : "ยังไม่มีเส้นทาง")}
+    ${row("Trip fuel", fp.trip, state.legs.length ? `${state.totals.dist.toFixed(1)} NM` : "ยังไม่มีเส้นทาง")}
     ${row("Contingency", fp.cont, `${num(S.cont)}% ของ trip`)}
     ${row("Alternate", fp.altn, ap ? `${ap.icao} ${fp.altnDist.toFixed(0)} NM` : "ไม่ได้เลือก")}
     ${row("Final reserve", fp.reserve, `${num(S.res)} นาที`)}
@@ -1538,20 +1569,67 @@ $("cwp-form").addEventListener("submit", e => { e.preventDefault(); cwpFromForm(
 // ---- save-waypoint dialog: the name is typed in a dialog pinned to the top of the screen, so the
 // on-screen keyboard cannot cover it, and the map popup closes to leave the map free ----
 let wpDlg = null;
+function wpDlgMode(edit) {
+  $("wp-dlg-title-t").textContent = edit ? (wpDlg.mode === "route" ? `แก้ไขจุดบิน WP ${wpDlg.idx + 1}` : "แก้ไข Waypoint") : "บันทึก Waypoint";
+  $("wp-dlg-route").classList.toggle("hidden", !!edit); $("wp-dlg-move").classList.toggle("hidden", !edit);
+  $("wp-dlg-save").textContent = edit ? "บันทึกการแก้ไข" : "บันทึก WP";
+  $("wp-dlg-coords").value = wpDlg.coordsInit = fmtLL(wpDlg.lat, wpDlg.lon);
+}
+// coordinates typed in the dialog; unchanged text keeps the exact original position (the shown text is rounded)
+const wpDlgCoords = () => { const v = $("wp-dlg-coords").value.trim(); return v === wpDlg.coordsInit ? { lat: wpDlg.lat, lon: wpDlg.lon } : parseUserCoords(v); };
 window.openWpDlg = (lat, lon) => {
-  wpDlg = { lat, lon }; map.closePopup();
+  wpDlg = { lat, lon, mode: "new" }; map.closePopup(); wpDlgMode(false);
   $("wp-dlg-ll").textContent = fmtLL(lat, lon); $("wp-dlg-info").textContent = `${vorFixStr(lat, lon)} • ELEV ${$("hud-elev").textContent}`;
   const n = $("wp-dlg-name"); n.value = `WP${state.cwps.length + 1}`;
   $("wp-dlg").classList.remove("hidden"); lucide.createIcons();
   setTimeout(() => { n.focus(); n.select(); }, 60);
 };
 function closeWpDlg() { $("wp-dlg").classList.add("hidden"); wpDlg = null; document.activeElement && document.activeElement.blur && document.activeElement.blur(); }
+// edit a saved waypoint (◆) or a route point: name + coordinates, or drag it on the map
+function openWpEdit(mode, idx) {
+  const w = mode === "cwp" ? state.cwps[idx] : state.route[idx]; if (!w) return;
+  wpDlg = { lat: w.lat, lon: w.lon, mode, idx }; map.closePopup(); wpDlgMode(true);
+  $("wp-dlg-ll").textContent = fmtLL(w.lat, w.lon); $("wp-dlg-info").textContent = vorFixStr(w.lat, w.lon);
+  const n = $("wp-dlg-name"); n.value = w.id; $("wp-dlg").classList.remove("hidden"); lucide.createIcons(); setTimeout(() => { n.focus(); n.select(); }, 60);
+}
+window.editCwp = i => openWpEdit("cwp", i);
+window.editRouteWp = i => openWpEdit("route", i);
+function applyWpEdit(name, lat, lon) {
+  const d = wpDlg;
+  if (d.mode === "cwp") {
+    const c = state.cwps[d.idx], old = c.id;
+    if (state.cwps.some((x, j) => j !== d.idx && x.id.toLowerCase() === name.toLowerCase())) { toast(`มี Waypoint ชื่อ ${name} อยู่แล้ว`); return false; }
+    Object.assign(c, { id: name, name, lat, lon }); LS.set(K.wps, state.cwps); renderCwps();
+    let n = 0; state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id: name, name, lat, lon }); n++; } });   // keep route points that use it in step
+    if (n) afterRouteChange(); toast(`แก้ไข ${name} แล้ว${n ? ` (อัปเดตในเส้นทาง ${n} จุด)` : ""}`);
+  } else {
+    const w = state.route[d.idx], moved = Math.abs(w.lat - lat) > 1e-7 || Math.abs(w.lon - lon) > 1e-7, renamed = name !== w.id;
+    if (!moved && !renamed) return true;
+    Object.assign(w, { id: name, name, lat, lon }); if ((moved || renamed) && w.kind !== "USR" && w.kind !== "CW") w.kind = "USR";
+    afterRouteChange(); toast(`แก้ไขจุดบิน WP ${d.idx + 1} แล้ว`);
+  }
+  return true;
+}
+// drag the waypoint being edited to a new position (works with the route lock on)
+function wpDlgMove() {
+  const d = wpDlg, name = $("wp-dlg-name").value.trim().toUpperCase().slice(0, 24) || "WP"; closeWpDlg(); wpDlg = d;
+  const mk = L.marker([d.lat, d.lon], { draggable: true, pane: "routePane", zIndexOffset: 1000, icon: L.divIcon({ className: "", iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="ms-end"><i style="background:#f5a524;color:#1a1205">✥</i></div>` }) }).addTo(map);
+  map.panTo([d.lat, d.lon]); toast(`ลาก ${name} ไปตำแหน่งใหม่ แล้วปล่อย`);
+  mk.on("dragstart", () => routeDragStart()); mk.on("dragend", () => { routeDragEnd(); const p = mk.getLatLng(); mk.remove(); wpDlg = d; applyWpEdit(name, p.lat, p.lng); wpDlg = null; });
+}
 function wpDlgCommit(addRoute) {
-  if (!wpDlg) return; const n = $("wp-dlg-name").value.trim().toUpperCase().slice(0, 24) || `WP${state.cwps.length + 1}`, { lat, lon } = wpDlg;
+  if (!wpDlg) return;
+  if (wpDlg.mode !== "new") {
+    const n = $("wp-dlg-name").value.trim().toUpperCase().slice(0, 24), c = wpDlgCoords();
+    if (!n) return toast("ใส่ชื่อ Waypoint"); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง");
+    if (applyWpEdit(n, c.lat, c.lon)) closeWpDlg(); return;
+  }
+  { const c = wpDlgCoords(); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); wpDlg.lat = c.lat; wpDlg.lon = c.lon; }
+  const n = $("wp-dlg-name").value.trim().toUpperCase().slice(0, 24) || `WP${state.cwps.length + 1}`, { lat, lon } = wpDlg;
   upsertCwp(n, lat, lon); if (addRoute) window.addLL(lat, lon, n); closeWpDlg(); toast(addRoute ? `บันทึก ${n} และเพิ่มเข้าเส้นทางแล้ว` : `บันทึก ${n} แล้ว`);
 }
 $("wp-dlg-form").addEventListener("submit", e => { e.preventDefault(); wpDlgCommit(false); });
-$("wp-dlg").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeWpDlg(); else if (e.target.closest('[data-act="route"]')) wpDlgCommit(true); });
+$("wp-dlg").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeWpDlg(); else if (e.target.closest('[data-act="route"]')) wpDlgCommit(true); else if (e.target.closest('[data-act="move"]')) wpDlgMove(); });
 window.saveMapWp = (lat, lon, inputId) => { const n = ($(inputId)?.value || "").trim() || `WP-${lat.toFixed(2)}-${lon.toFixed(2)}`; upsertCwp(n, lat, lon); map.closePopup(); toast(`บันทึก ${n} แล้ว`); };
 
 function renderSavedRoutes() {
