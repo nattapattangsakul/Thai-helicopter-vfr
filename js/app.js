@@ -393,6 +393,7 @@ function rebuildNotams() {
   state.notams = shown.filter(n => !notamExpired(n, now)); state.notamsExpired = shown.length - state.notams.length;
   state.notamCounts = {}; NOTAM_SERIES.forEach(k => state.notamCounts[k] = all.filter(n => notamSer(n) === k && !notamExpired(n, now)).length);
   if (typeof renderSeriesChips === "function") renderSeriesChips();
+  if (typeof ASP !== "undefined" && ASP.d) drawAirspace();   // NOTAM "VT Rx ACT" changes area status
 }
 
 function saveS() { LS.set(K.set, S); }
@@ -1088,9 +1089,9 @@ function renderBrief() {
   { const aps = [...new Set(r.filter(w => w.kind === "AP").map(w => w.id))], adn = aps.map(ic => ({ ic, ns: state.notams.filter(n => n.icao === ic && notamAero(n)) })).filter(x => x.ns.length);
     if (aps.length) { const clsd = adn.flatMap(x => x.ns.filter(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body)).map(n => `${x.ic} ${n.id}`));
       add(clsd.length ? "warn" : adn.length ? "info" : "go", "NOTAM สนามบิน (Series A/C/H)", adn.length ? `${adn.map(x => `${x.ic} ${x.ns.length} รายการ`).join(" • ")}${clsd.length ? ` — มีปิดทางวิ่ง/สนามบิน: ${clsd.slice(0, 4).join(", ")}` : ""} — อ่านรายละเอียดในแท็บ NOTAM หรือแตะป้าย N บนแผนที่` : `ไม่มี NOTAM สนามบินสำหรับ ${aps.join(", ")}${NOTAM_SERIES.some(k => !serOn(k)) ? " (บางชุดถูกซ่อนอยู่)" : ""}`); } }
-  { const ac = aspRouteCheck(); if (ac) { const inV = ac.filter(h => h.vert !== false), P = inV.filter(h => h.a.type === "P"), others = inV.filter(h => h.a.type !== "P"), below = ac.filter(h => h.vert === false);
-    const lst = hs => hs.slice(0, 6).map(h => `${aspName(h.a)} (${aspLim(h.a)}, ขา ${[...h.legs].join(",")}${h.a.activity ? `, ${h.a.activity}` : ""})`).join(" • ");
-    add(P.length ? "stop" : others.length ? "warn" : "go", "ห้วงอากาศ P/R/D (AIP)", !ac.length ? "เส้นทางไม่ผ่านเขต P/R/D/TRA" : `${P.length ? `ห้ามบิน: ${lst(P)}. ` : ""}${others.length ? `ผ่าน: ${lst(others)}${others.length > 6 ? ` และอีก ${others.length - 6}` : ""}. ` : ""}${below.length ? `อยู่นอกช่วงความสูง ${fmt(num(S.alt))} ft: ${below.map(h => aspName(h.a)).join(", ")}. ` : ""}${num(S.alt) > 0 ? "" : "ยังไม่กำหนดความสูงบิน — ถือว่าทับซ้อนทุกเขต. "}ตรวจเวลาใช้งาน/NOTAM และขออนุญาตตามที่กำหนด`); }
+  { const ac = aspRouteCheck(); if (ac) { const inV0 = ac.filter(h => h.vert !== false), inV = inV0.filter(h => h.act === "on" || h.act === "unk"), idle = inV0.filter(h => h.act === "off" || h.act === "notam"), P = inV.filter(h => h.a.type === "P"), others = inV.filter(h => h.a.type !== "P"), below = ac.filter(h => h.vert === false);
+    const lst = hs => hs.slice(0, 6).map(h => `${aspName(h.a)} (${aspLim(h.a)}, ขา ${[...h.legs].join(",")}${h.act === "unk" ? ", เวลาใช้งานไม่ชัด" : ", ใช้งานช่วงบิน"}${h.a.activity ? ` — ${h.a.activity}` : ""})`).join(" • ");
+    add(P.length ? "stop" : others.length ? "warn" : "go", "ห้วงอากาศ P/R/D (AIP)", !ac.length ? "เส้นทางไม่ผ่านเขต P/R/D/TRA" : `${P.length ? `ห้ามบิน: ${lst(P)}. ` : ""}${others.length ? `ผ่าน: ${lst(others)}${others.length > 6 ? ` และอีก ${others.length - 6}` : ""}. ` : ""}${idle.length ? `ไม่ใช้งานช่วง ETD–ETA: ${idle.map(h => `${aspName(h.a)}${h.act === "notam" ? " (เปิดตาม NOTAM — ไม่พบ)" : ""}`).join(", ")}. ` : ""}${below.length ? `อยู่นอกช่วงความสูง ${fmt(num(S.alt))} ft: ${below.map(h => aspName(h.a)).join(", ")}. ` : ""}${num(S.alt) > 0 ? "" : "ยังไม่กำหนดความสูงบิน — ถือว่าทับซ้อนทุกเขต. "}ตรวจเวลาใช้งาน/NOTAM และขออนุญาตตามที่กำหนด`); }
     const ax = adizRouteCross(); if (ax.length) add("warn", "TADIZ (ENR 5.2)", `เส้นทาง${ax.map(x => `${x.dir} TADIZ ที่ขา ${x.leg}`).join(", ")} — ต้องมีแผนการบิน, บินนอกเส้นทางบินรายงาน ETA ที่ขอบเขตล่วงหน้า ≥ 10 นาที, ติดต่อไม่ได้ใช้ GCI 127.0/331.3 MHz`); }
   if (state.scan && state.scan.key === routeKey()) { const sc = state.scan; add(sc.powerErr || sc.power.length || sc.tall.length ? "warn" : "go", "สิ่งกีดขวาง (OSM)", `สายไฟแรงสูงตัดผ่าน ${sc.powerErr ? "ตรวจไม่ได้" : sc.power.length} • เสา/หอสูง ${sc.obst.length}${sc.tall.length ? ` (≥300 ft: ${sc.tall.length})` : ""}`); }
   const end = r[r.length - 1] || r[0];
@@ -2339,7 +2340,8 @@ function loadAirspace() {
 }
 const aspLim = a => `${a.upper.txt || "?"} / ${a.lower.txt || "?"}`;
 const aspName = a => `${a.id}${a.part ? ` (${a.part})` : ""}`;
-function aspPolyOpts(a) { const st = ASP_STYLE[a.type]; return { renderer: aspCanvas, color: st.c, weight: a.type === "P" ? 2.2 : 1.6, opacity: .95, fillColor: st.c, fillOpacity: st.fo, dashArray: a.approx ? "6 5" : null, interactive: false }; }
+function aspPolyOpts(a) { const st = ASP_STYLE[a.type], live = !(ASP.d && ["off", "notam"].includes(aspStatusAt(a, new Date()))); return { ...aspPolyOpts0(a, st), ...(live ? {} : { opacity: .4, fillOpacity: st.fo * .25 }) }; }
+function aspPolyOpts0(a, st) { return { renderer: aspCanvas, color: st.c, weight: a.type === "P" ? 2.2 : 1.6, opacity: .95, fillColor: st.c, fillOpacity: st.fo, dashArray: a.approx ? "6 5" : null, interactive: false }; }
 function drawAirspace() {
   if (!ASP.d) return; Object.values(ASP.groups).forEach(g => g.clearLayers());
   ASP.d.areas.forEach(a => { if (a.ring) L.polygon(a.ring, aspPolyOpts(a)).addTo(ASP.groups[a.type]); });
@@ -2372,15 +2374,75 @@ function aspLabels() {
   }
 }
 map.on("zoomend moveend", () => { if (ASP.d) aspLabels(); });
+setInterval(() => { if (ASP.d) drawAirspace(); }, 5 * 60e3);   // active / inactive styling follows the clock
 tg("tg-asp-adiz", ASP.groups.ADIZ, on => { if (on) loadAirspace().catch(() => {}); });
 Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); }));
 // point-in-polygon (ray casting on lon/lat)
 function inRing(lat, lon, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
 function aspAt(lat, lon) { return ASP.d ? ASP.d.areas.filter(a => a.ring && a.bb.contains([lat, lon]) && inRing(lat, lon, a.ring)) : []; }
+// ---- activity time (AIP "Time of activity", UTC) ----
+// Status at a moment: "on" active, "off" inactive, "notam" activated only by NOTAM (none found), "unk" cannot tell.
+// Day names refer to the day on which a UTC window ENDS (= the local Thai day: "MON-FRI 2300-1000" is Mon 06:00–17:00 ICT).
+// When unsure we say "may be active" — never "inactive".
+const ASP_DAYS = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+function aspSchedule(a) {
+  if (a._sch !== undefined) return a._sch;
+  const t = String(a.activity || "").toUpperCase(); let s = null;
+  if (/\bH24\b/.test(t)) s = { h24: true };
+  else if (/SUNRISE\s+TO\s+SUNSET/.test(t)) s = { sun: "day" };
+  else if (/SUNSET\s+TO\s+SUNRISE/.test(t)) s = { sun: "night" };
+  else if (/NOTIFIED BY NOTAM/.test(t) && !/\d{4}/.test(t)) s = { notam: true };
+  else {
+    let days = null; const r = t.match(/\b(MON|TUE|WED|THU|FRI|SAT|SUN)\s*-\s*(MON|TUE|WED|THU|FRI|SAT|SUN)\b/);
+    if (r) { days = new Set(); for (let d = ASP_DAYS[r[1]]; ; d = (d + 1) % 7) { days.add(d); if (d === ASP_DAYS[r[2]]) break; } }
+    else { const l = [...t.matchAll(/\b(MON|TUE|WED|THU|FRI|SAT|SUN)\b/g)].map(m => ASP_DAYS[m[1]]); if (l.length) days = new Set(l); }
+    if (/EVERYDAY|DAILY|BETWEEN/.test(t) && !days) days = null;
+    const tm = t.match(/(\d{2})(\d{2})\s*-\s*(\d{2})(\d{2})/);
+    if (tm) s = { days, from: +tm[1] * 60 + +tm[2], to: +tm[3] * 60 + +tm[4] };
+    else if (days) s = { days, allDay: true };   // e.g. "MON - FRI" with no hours: the whole local day
+  }
+  if (s && !s.h24 && (a.amc || /PLANNED ACTIVATION|\bAUP\b|\bUUP\b/.test((a.remarks || "").toUpperCase()))) s.byNotam = true;   // AMC: real activation via AUP/UUP/NOTAM
+  return (a._sch = s);
+}
+function aspNotamOn(a, t) {   // a NOTAM in the app's list activates this area at time t
+  const code = a.id.replace(/\s+/g, ""), re = new RegExp(`\\bVT\\s?${code.slice(2, 3)}\\s?${code.slice(3)}\\b(?![A-Z0-9])`);
+  return (state.notams || []).some(n => re.test(n.body || "") && /\bACT|ACTIVATED|WILL BE ACTIVE/.test(n.body || "") && (() => { const v = notamValidity(n); return !v || (v.from <= t && v.to >= t); })());
+}
+function aspStatusAt(a, t) {
+  if (aspNotamOn(a, t)) return "on";
+  const s = aspSchedule(a); if (!s) return "unk";
+  if (s.h24) return "on";
+  if (s.notam) return "notam";
+  if (s.sun) { const c = a.lp || a.ring[0], st = sunTimes(t, c[0], c[1], 90.833); if (!st || !st.rise || !st.set) return "unk"; const day = t >= st.rise && t < st.set; return (s.sun === "day") === day ? "on" : "off"; }
+  const d = new Date(t), m = d.getUTCHours() * 60 + d.getUTCMinutes(), dow = d.getUTCDay(), next = (dow + 1) % 7;
+  if (s.allDay) return s.days.has(new Date(+t + 7 * 3600e3).getUTCDay()) ? "on" : "off";
+  const okDay = x => !s.days || s.days.has(x);
+  if (s.from <= s.to) return m >= s.from && m < s.to && okDay(dow) ? "on" : "off";
+  return (m >= s.from && okDay(next)) || (m < s.to && okDay(dow)) ? "on" : "off";   // crosses 0000 UTC
+}
+// over a time window: "on" if active at any moment, else the most cautious other status
+function aspStatusDuring(a, t0, t1) {
+  let seen = new Set(); for (let t = +t0; t <= +t1; t += 10 * 60e3) { const s = aspStatusAt(a, new Date(t)); if (s === "on") return "on"; seen.add(s); }
+  seen.add(aspStatusAt(a, new Date(t1)));
+  return seen.has("on") ? "on" : seen.has("unk") ? "unk" : seen.has("notam") ? "notam" : "off";
+}
+function aspNextChange(a, t) {   // next time the status changes (within 8 days)
+  const s0 = aspStatusAt(a, t), step = 10 * 60e3, start = Math.ceil((+t + 1) / step) * step;   // on the 10-min grid: schedules start/end on round times
+  for (let x = start; x < +t + 8 * 864e5; x += step) if (aspStatusAt(a, new Date(x)) !== s0) { for (let y = x - step + 60e3; y < x; y += 60e3) if (aspStatusAt(a, new Date(y)) !== s0) return new Date(y); return new Date(x); }
+  return null;
+}
+const ASP_ST_TXT = { on: ["ใช้งานอยู่", "#f87171"], off: ["ไม่ใช้งานตอนนี้", "#94a3b8"], notam: ["ใช้งานเมื่อมี NOTAM — ไม่พบ NOTAM เปิดใช้", "#94a3b8"], unk: ["อ่านเวลาใช้งานไม่ได้ — ถือว่าอาจใช้งาน", "#fbbf24"] };
+function aspStatusHtml(a) {
+  const now = new Date(), s = aspStatusAt(a, now), nx = s === "on" || s === "off" ? aspNextChange(a, now) : null, [txt, col] = ASP_ST_TXT[s];
+  const when = nx ? ` — ${s === "on" ? "ถึง" : "เริ่ม"} ${nx.toISOString().slice(11, 16)}Z (${ict(nx)} ICT${nx.toDateString() !== now.toDateString() ? " " + nx.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Bangkok" }) : ""})` : "";
+  const amc = aspSchedule(a) && aspSchedule(a).byNotam && s === "on" ? " • ตามตาราง — การเปิดจริงดู AUP/UUP/NOTAM" : "";
+  return `<div class="font-semibold" style="color:${col}">● ${txt}${when}${amc}</div>`;
+}
 function aspDetail(a) {
   const st = ASP_STYLE[a.type], row = (k, v) => v ? `<div><span class="text-slate-500">${k}:</span> ${esc(v)}</div>` : "";
   return `<details class="asp-det" style="--c:${st.c}"><summary><b>${esc(aspName(a))}</b> ${esc(a.name)} <span class="mono">${esc(aspLim(a))}</span></summary><div class="text-[11px] leading-snug space-y-0.5 mt-1 text-slate-300">
     <div style="color:${st.c}" class="font-semibold">${st.th}${a.amc ? " • AMC Manageable (ดู AUP/UUP/NOTAM)" : ""}</div>
+    ${aspStatusHtml(a)}
     ${row("เวลาใช้งาน", a.activity)}${row("ประเภท", a.restriction)}${row("ลักษณะอันตราย", a.hazard)}${row("การเข้า", a.entry)}${row("ติดต่อขณะบิน", a.inflight)}${row("หน่วยงาน", a.contact)}
     ${a.approx ? `<div class="text-amber-300">⚠ ขอบเขตโดยประมาณ: ${esc(a.notes.join("; "))}</div>` : a.notes && a.notes.length ? `<div class="text-slate-400">${esc(a.notes.join("; "))}</div>` : ""}
     <div class="text-slate-500">ที่มา: AIP Thailand ENR 5.1, AIRAC ${esc(ASP.d.airac)} — ตรวจ NOTAM/AUP ก่อนบิน</div></div></details>`;
@@ -2392,7 +2454,8 @@ function aspRouteCheck() {
   for (let i = 0; i < state.route.length - 1; i++) { const a = state.route[i], b = state.route[i + 1], d = distNM(a.lat, a.lon, b.lat, b.lon), n = Math.max(1, Math.ceil(d / .5));
     for (let k = 0; k <= n; k++) { const f = k / n, lat = a.lat + (b.lat - a.lat) * f, lon = a.lon + (b.lon - a.lon) * f;
       aspAt(lat, lon).forEach(ar => { const h = hits.get(ar.i) || { a: ar, legs: new Set() }; h.legs.add(i + 1); hits.set(ar.i, h); }); } }
-  const out = [...hits.values()].map(h => { const lo = h.a.lower.ft ?? 0, up = h.a.upper.ft ?? 99999; return { ...h, vert: alt > 0 ? (alt >= lo && alt <= up) : null }; });
+  const t0 = getEtd(), t1 = state.totals && state.totals.eta && state.totals.eta > t0 ? state.totals.eta : new Date(+t0 + 3600e3);
+  const out = [...hits.values()].map(h => { const lo = h.a.lower.ft ?? 0, up = h.a.upper.ft ?? 99999; return { ...h, vert: alt > 0 ? (alt >= lo && alt <= up) : null, act: aspStatusDuring(h.a, t0, t1) }; });
   const rank = { P: 0, R: 1, D: 2, TRA: 3 }; out.sort((x, y) => rank[x.a.type] - rank[y.a.type]); return out;
 }
 function adizRouteCross() {   // legs that cross the TADIZ boundary
