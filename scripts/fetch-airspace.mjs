@@ -3,6 +3,11 @@
 //   node scripts/fetch-airspace.mjs            (fetch the effective AIRAC from aip.caat.or.th)
 //   node scripts/fetch-airspace.mjs file.html  (parse a saved ENR 5.1 page, for testing)
 // Run daily by the "Update airspace" GitHub Action; writes only when the data changed.
+// Before writing, the result goes through scripts/lib/sanity.mjs: an abnormal result (many areas lost,
+// shapes or limits unreadable …) keeps the published file and exits 1, so the Action fails and GitHub
+// sends a failure e-mail. FORCE_PUBLISH=1 publishes anyway.
+// Env: SAVE_RAW=<dir> also saves the ENR 5.1 / 5.2 / 5.3 / 5.5 pages (parser test fixtures, see
+//      tests/README.md); DRY_RUN=1 writes nothing under data/.
 //
 // Geometry is rebuilt from the textual description: point lists, circles, semi-circles and arcs
 // (centre/radius/direction as published). Segments that follow a national border, coastline or the
@@ -10,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkAirspace, reportProblems } from "./lib/sanity.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "data/airspace-th.json");
@@ -231,17 +237,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     try { html52 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.2-en-GB.html`); } catch (e) { console.warn("! ENR 5.2 not available:", e.message); }
     try { html53 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.3-en-GB.html`); html55 = await get(`${BASE}${airac}-AIRAC/html/eAIP/VT-ENR-5.5-en-GB.html`); } catch (e) { console.warn("! ENR 5.3/5.5 not available:", e.message); }
   }
+  if (process.env.SAVE_RAW) {
+    const dir = process.env.SAVE_RAW; fs.mkdirSync(dir, { recursive: true });
+    for (const [f, h] of [["enr-5.1.html", html], ["enr-5.2.html", html52], ["enr-5.3.html", html53], ["enr-5.5.html", html55]]) if (h) fs.writeFileSync(path.join(dir, f), h);
+    fs.writeFileSync(path.join(dir, "source.json"), JSON.stringify({ airac, url, saved: new Date().toISOString() }, null, 1) + "\n");
+  }
   const { areas, problems } = parseEnr51(html);
   const geomOk = areas.filter(a => a.ring).length;
   console.log(`AIRAC ${airac}: ${areas.length} areas (${geomOk} with geometry, ${areas.filter(a => a.approx).length} approximate)`);
   problems.forEach(p => console.warn("!", p));
-  if (areas.length < 40 || geomOk < areas.length * .9) throw new Error("too few areas parsed — refusing to publish");
   const tadiz = html52 ? parseTadiz(html52) : null;
   console.log(tadiz ? `TADIZ: ${tadiz.ring.length} points (gulf ${tadiz.gulfPts}, andaman ${tadiz.andamanPts})` : "! TADIZ not parsed");
   const nil = h => h ? /\bNIL\b/.test(oneLine(strip(h)).slice(0, 400)) : null;   // ENR 5.3 / 5.5 currently "NIL (not applicable)"
   const enr5 = { militaryExerciseByNotam: html52 ? /Military Exercise Areas will be notified by NOTAM or AIP-Supplement/i.test(oneLine(strip(html52))) : null, enr53Nil: nil(html53), enr55Nil: nil(html55) };
   const body = { source: "AIP Thailand ENR 5.1 / 5.2 — CAAT eAIP", airac, url, areas, tadiz, enr5 };
   const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, "utf8")) : null;
+  if (reportProblems(`Airspace AIRAC ${airac}`, checkAirspace(body, prev))) process.exit(1);
+  if (process.env.DRY_RUN === "1") { console.log("dry run — nothing written"); process.exit(0); }
   if (prev && prev.airac === airac && JSON.stringify(prev.areas) === JSON.stringify(areas) && JSON.stringify(prev.tadiz) === JSON.stringify(tadiz) && JSON.stringify(prev.enr5) === JSON.stringify(enr5)) { console.log("unchanged"); process.exit(0); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ ...body, fetched: new Date().toISOString() }) + "\n");

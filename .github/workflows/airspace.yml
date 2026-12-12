@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "41 20 * * *"    # daily 03:41 ICT (picks up a new AIRAC on its effective date)
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish even if the result looks abnormal (check ENR 5.1 on the eAIP first)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,7 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # An abnormal result (scripts/lib/sanity.mjs) keeps the published file and fails the job,
+      # so GitHub e-mails the failure and the app keeps the previous airspace.
       - name: Build airspace from the effective AIRAC
+        env:
+          FORCE_PUBLISH: ${{ inputs.force && '1' || '' }}
         run: node scripts/fetch-airspace.mjs
       - name: Commit if changed
         run: |

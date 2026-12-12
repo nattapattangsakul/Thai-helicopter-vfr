@@ -9,6 +9,11 @@ on:
     - cron: "17 22 * * *"    # daily 05:17 ICT
     - cron: "47 10 * * *"    # daily 17:47 ICT
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish even if the result looks abnormal (check the AEROTHAI PDFs first)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,7 +32,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # An abnormal result (scripts/lib/sanity.mjs) keeps the published series and fails this step;
+      # the series that looked normal are still committed, then the job fails so GitHub e-mails it.
       - name: Fetch and parse Series J, A, C, G, H
+        id: fetch
+        continue-on-error: true
+        env:
+          FORCE_PUBLISH: ${{ inputs.force && '1' || '' }}
         run: node scripts/fetch-notam.mjs
       - name: Commit if changed
         run: |
@@ -39,3 +50,8 @@ jobs:
           git add data/notam-j.json data/notam-series.json
           git commit -m "Update NOTAM Series J ($(node -p "require('./data/notam-j.json').listDate"))"
           git push
+      - name: Fail if a series was not published
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "::error::NOTAM update incomplete — see the 'Fetch and parse' step. The app keeps the previous list and warns when it gets old."
+          exit 1
