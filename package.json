@@ -7,7 +7,8 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs && node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/gh-annotations.mjs --test-reporter-destination=stdout tests/*.test.mjs"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "^5.1.0",

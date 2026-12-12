@@ -35,7 +35,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # NOTAM / AIP parser tests and checks on the published data (tests/, TAE-30)
       - name: Parser tests
-        run: npm test
+        run: npm run test:ci
       - name: Check that committed build output is up to date (warning only)
         run: |
           npm run build
