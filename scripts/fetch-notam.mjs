@@ -31,7 +31,8 @@ async function get(url, type) {
 
 export async function pdfText(data) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise; let txt = "";
+  // pdf.js takes over (detaches) the buffer it is given — pass a copy so the caller can still save it
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(data), useSystemFonts: true, isEvalSupported: false }).promise; let txt = "";
   for (let i = 1; i <= doc.numPages; i++) {   // same line reconstruction as the in-app importer
     const c = await (await doc.getPage(i)).getTextContent(); let lastY = null;
     for (const it of c.items) { const y = it.transform ? it.transform[5] : null; if (lastY != null && y != null && Math.abs(y - lastY) > 2) txt += "\n"; else if (txt && !/\s$/.test(txt)) txt += " "; txt += it.str; if (it.hasEOL) txt += "\n"; lastY = y; }
