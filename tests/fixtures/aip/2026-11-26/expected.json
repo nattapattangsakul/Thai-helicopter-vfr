@@ -1,0 +1,1502 @@
+{
+ "count": 99,
+ "types": {
+  "P": 5,
+  "R": 21,
+  "D": 66,
+  "TRA": 7
+ },
+ "problems": [],
+ "areas": [
+  {
+   "id": "VT P4",
+   "part": null,
+   "upper": "FL240",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    15.1167,
+    100.9833
+   ]
+  },
+  {
+   "id": "VT P7",
+   "part": null,
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.7125,
+    100.8833
+   ]
+  },
+  {
+   "id": "VT P36",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunset to Sunrise",
+   "amc": false,
+   "approx": false,
+   "kind": "semicircle",
+   "points": 47,
+   "first": [
+    13.2201,
+    102.2139
+   ]
+  },
+  {
+   "id": "VT P37",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunset to Sunrise",
+   "amc": false,
+   "approx": false,
+   "kind": "semicircle",
+   "points": 47,
+   "first": [
+    12.407,
+    102.7786
+   ]
+  },
+  {
+   "id": "VT P38",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunset to Sunrise",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 7,
+   "first": [
+    12.2936,
+    102.24
+   ]
+  },
+  {
+   "id": "VT R1",
+   "part": null,
+   "upper": "3,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.9316,
+    100.5383
+   ]
+  },
+  {
+   "id": "VT R2",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.7848,
+    100.5212
+   ]
+  },
+  {
+   "id": "VT R3",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.6062,
+    99.953
+   ]
+  },
+  {
+   "id": "VT R5",
+   "part": null,
+   "upper": "12,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    18.8389,
+    98.8992
+   ]
+  },
+  {
+   "id": "VT R6",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    6.5061,
+    101.8719
+   ]
+  },
+  {
+   "id": "VT R8",
+   "part": null,
+   "upper": "7,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.8833,
+    100.3333
+   ]
+  },
+  {
+   "id": "VT R11",
+   "part": null,
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.498,
+    100.9719
+   ]
+  },
+  {
+   "id": "VT R12",
+   "part": null,
+   "upper": "9,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    11.7667,
+    99.8333
+   ]
+  },
+  {
+   "id": "VT R13",
+   "part": null,
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.3183,
+    101.35
+   ]
+  },
+  {
+   "id": "VT R15",
+   "part": null,
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 6,
+   "first": [
+    15.1703,
+    104.9361
+   ]
+  },
+  {
+   "id": "VT R51",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunrise to Sunset",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    7.2833,
+    99.9
+   ]
+  },
+  {
+   "id": "VT R52",
+   "part": null,
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunrise to Sunset",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    6.4833,
+    100.5333
+   ]
+  },
+  {
+   "id": "VT R62",
+   "part": null,
+   "upper": "13,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunset to Sunrise",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 238,
+   "first": [
+    11.6333,
+    102.925
+   ]
+  },
+  {
+   "id": "VT R66",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    17.2105,
+    104.0222
+   ]
+  },
+  {
+   "id": "VT R68",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "MON-FRI, 0000-1000",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    16.6802,
+    102.9331
+   ]
+  },
+  {
+   "id": "VT R79",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.6606,
+    100.98
+   ]
+  },
+  {
+   "id": "VT R80",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.7646,
+    100.5322
+   ]
+  },
+  {
+   "id": "VT R81",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.9634,
+    100.5241
+   ]
+  },
+  {
+   "id": "VT R82",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.7893,
+    100.5112
+   ]
+  },
+  {
+   "id": "VT R83",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    13.7991,
+    100.5093
+   ]
+  },
+  {
+   "id": "VT R84",
+   "part": null,
+   "upper": "7,500 ft AMSL",
+   "lower": "GND",
+   "activity": "H24",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    14.5083,
+    101.5294
+   ]
+  },
+  {
+   "id": "VT D2",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 8,
+   "first": [
+    15.1211,
+    100.1694
+   ]
+  },
+  {
+   "id": "VT D3A",
+   "part": null,
+   "upper": "FL140",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 33,
+   "first": [
+    13.9833,
+    102.3333
+   ]
+  },
+  {
+   "id": "VT D3B",
+   "part": null,
+   "upper": "FL140",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    13.9833,
+    101.9
+   ]
+  },
+  {
+   "id": "VT D5A",
+   "part": null,
+   "upper": "6,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 24,
+   "first": [
+    12.1333,
+    99.5692
+   ]
+  },
+  {
+   "id": "VT D5B",
+   "part": null,
+   "upper": "6,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1000",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 20,
+   "first": [
+    11.7833,
+    99.6475
+   ]
+  },
+  {
+   "id": "VT D6A",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Everyday, 2300 - 1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    14.3031,
+    100.4169
+   ]
+  },
+  {
+   "id": "VT D6B",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Everyday, 2300 - 1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    14.0833,
+    100.2142
+   ]
+  },
+  {
+   "id": "VT D8A",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 34,
+   "first": [
+    13.8167,
+    99.3833
+   ]
+  },
+  {
+   "id": "VT D8B",
+   "part": null,
+   "upper": "12,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 11,
+   "first": [
+    13.5333,
+    100.2667
+   ]
+  },
+  {
+   "id": "VT D8C",
+   "part": null,
+   "upper": "9,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 10,
+   "first": [
+    13.8814,
+    99.825
+   ]
+  },
+  {
+   "id": "VT D8D",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 10,
+   "first": [
+    13.9333,
+    100.1833
+   ]
+  },
+  {
+   "id": "VT D8E",
+   "part": null,
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 15,
+   "first": [
+    14.1583,
+    99.8739
+   ]
+  },
+  {
+   "id": "VT D8F",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 15,
+   "first": [
+    14.1,
+    100.1833
+   ]
+  },
+  {
+   "id": "VT D8G",
+   "part": null,
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1100",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 4,
+   "first": [
+    14.4328,
+    99.3833
+   ]
+  },
+  {
+   "id": "VT D20",
+   "part": null,
+   "upper": "11,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Sunrise to Sunset",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 44,
+   "first": [
+    13,
+    99.6167
+   ]
+  },
+  {
+   "id": "VT D21",
+   "part": "Area 1",
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.3333,
+    100.5
+   ]
+  },
+  {
+   "id": "VT D21",
+   "part": "Area 2",
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.3333,
+    100.68
+   ]
+  },
+  {
+   "id": "VT D21",
+   "part": "Area 3",
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.3333,
+    100.9667
+   ]
+  },
+  {
+   "id": "VT D22",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.855,
+    100.6667
+   ]
+  },
+  {
+   "id": "VT D23",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.8333,
+    100.5
+   ]
+  },
+  {
+   "id": "VT D24",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    12.1349,
+    102.2433
+   ]
+  },
+  {
+   "id": "VT D25",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    10.0266,
+    99.9967
+   ]
+  },
+  {
+   "id": "VT D26",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.5583,
+    100.9217
+   ]
+  },
+  {
+   "id": "VT D27",
+   "part": null,
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.92,
+    102.285
+   ]
+  },
+  {
+   "id": "VT D28",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.8417,
+    100.8283
+   ]
+  },
+  {
+   "id": "VT D29",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    6.7833,
+    101.7333
+   ]
+  },
+  {
+   "id": "VT D30W",
+   "part": "Area 1",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1000",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 6,
+   "first": [
+    14.8183,
+    101.2633
+   ]
+  },
+  {
+   "id": "VT D30W",
+   "part": "Area 2",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1000",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    15.1516,
+    102.3298
+   ]
+  },
+  {
+   "id": "VT D32",
+   "part": null,
+   "upper": "5,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1400",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    15.7678,
+    102.0727
+   ]
+  },
+  {
+   "id": "VT D33",
+   "part": "Area 1",
+   "upper": "FL240",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    15.6905,
+    99.7292
+   ]
+  },
+  {
+   "id": "VT D33",
+   "part": "Area 2",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 75,
+   "first": [
+    16.6182,
+    99.4231
+   ]
+  },
+  {
+   "id": "VT D34",
+   "part": "Area 1",
+   "upper": "FL280",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 22,
+   "first": [
+    15.2182,
+    101.03
+   ]
+  },
+  {
+   "id": "VT D34",
+   "part": "Area 2",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 22,
+   "first": [
+    15.2182,
+    101.03
+   ]
+  },
+  {
+   "id": "VT D41A",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1000",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 106,
+   "first": [
+    19.6914,
+    98.2817
+   ]
+  },
+  {
+   "id": "VT D41B",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1000",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 104,
+   "first": [
+    18.7833,
+    97.7619
+   ]
+  },
+  {
+   "id": "VT D43",
+   "part": null,
+   "upper": "FL350",
+   "lower": "GND",
+   "activity": "MON - FRI, 0100-0900",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    15.2182,
+    100.7967
+   ]
+  },
+  {
+   "id": "VT D44",
+   "part": null,
+   "upper": "FL200",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1000",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 4,
+   "first": [
+    15.35,
+    104.6333
+   ]
+  },
+  {
+   "id": "VT D45",
+   "part": null,
+   "upper": "UNL",
+   "lower": "3,000 ft AMSL",
+   "activity": "MON - FRI, 2200-1300",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 148,
+   "first": [
+    14.9667,
+    105.6167
+   ]
+  },
+  {
+   "id": "VT D46",
+   "part": null,
+   "upper": "FL200",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1000",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 56,
+   "first": [
+    14.6,
+    102.0333
+   ]
+  },
+  {
+   "id": "VT D47",
+   "part": null,
+   "upper": "UNL",
+   "lower": "FL120",
+   "activity": "MON - FRI, 0130-0930",
+   "amc": true,
+   "approx": true,
+   "kind": "polygon",
+   "points": 10,
+   "first": [
+    13.7833,
+    100.45
+   ]
+  },
+  {
+   "id": "VT D54",
+   "part": null,
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 10,
+   "first": [
+    15.4833,
+    104.8167
+   ]
+  },
+  {
+   "id": "VT D55",
+   "part": null,
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 46,
+   "first": [
+    15.4833,
+    104.8833
+   ]
+  },
+  {
+   "id": "VT D56",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 6,
+   "first": [
+    8.1453,
+    100.6614
+   ]
+  },
+  {
+   "id": "VT D58",
+   "part": null,
+   "upper": "FL390",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 171,
+   "first": [
+    11.4318,
+    99.3985
+   ]
+  },
+  {
+   "id": "VT D59",
+   "part": "Area 1",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 133,
+   "first": [
+    10.9667,
+    99.1
+   ]
+  },
+  {
+   "id": "VT D59",
+   "part": "Area 2",
+   "upper": "12,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 18,
+   "first": [
+    9.4833,
+    97.6
+   ]
+  },
+  {
+   "id": "VT D60",
+   "part": "Area 1",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 8,
+   "first": [
+    9.3524,
+    99.5303
+   ]
+  },
+  {
+   "id": "VT D60",
+   "part": "Area 2",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    9.4798,
+    99.5699
+   ]
+  },
+  {
+   "id": "VT D61",
+   "part": null,
+   "upper": "7,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2300-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 19,
+   "first": [
+    8.75,
+    99.4833
+   ]
+  },
+  {
+   "id": "VT D63",
+   "part": "Area 1",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 83,
+   "first": [
+    17.8467,
+    102.5917
+   ]
+  },
+  {
+   "id": "VT D63",
+   "part": "Area 2",
+   "upper": "10,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 28,
+   "first": [
+    17,
+    102.4667
+   ]
+  },
+  {
+   "id": "VT D64",
+   "part": "North Area",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 137,
+   "first": [
+    17.9167,
+    102.7833
+   ]
+  },
+  {
+   "id": "VT D64",
+   "part": "South Area",
+   "upper": "UNL",
+   "lower": "GND",
+   "activity": "MON - FRI, 2200-1700",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 51,
+   "first": [
+    17.4255,
+    103.3225
+   ]
+  },
+  {
+   "id": "VT D64",
+   "part": "civil training area Area 1",
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Between 2300-1100",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    17.4667,
+    104.25
+   ]
+  },
+  {
+   "id": "VT D64",
+   "part": "civil training area Area 2",
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Between 2300-1100",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 7,
+   "first": [
+    16.5,
+    104.25
+   ]
+  },
+  {
+   "id": "VT D65",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000-1000",
+   "amc": false,
+   "approx": false,
+   "kind": "circle",
+   "points": 91,
+   "first": [
+    16.9831,
+    102.9667
+   ]
+  },
+  {
+   "id": "VT D67",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 7,
+   "first": [
+    14.9,
+    98.5
+   ]
+  },
+  {
+   "id": "VT D70",
+   "part": null,
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "MON - FRI, 0130-0930 except public holidays",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    12.8833,
+    102.2167
+   ]
+  },
+  {
+   "id": "VT D71",
+   "part": null,
+   "upper": "FL300",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    11,
+    101.5833
+   ]
+  },
+  {
+   "id": "VT D74",
+   "part": "Area 1",
+   "upper": "FL150",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    9.25,
+    97.25
+   ]
+  },
+  {
+   "id": "VT D74",
+   "part": "Area 2",
+   "upper": "9,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    9,
+    97.8333
+   ]
+  },
+  {
+   "id": "VT D74",
+   "part": "Area 3",
+   "upper": "8,000 ft AMSL",
+   "lower": "GND",
+   "activity": "Notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    8.55,
+    97.8333
+   ]
+  },
+  {
+   "id": "VT D75",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "SAT and SUN, 2300 - 1400 after this period will be notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 4,
+   "first": [
+    16.5,
+    102.6167
+   ]
+  },
+  {
+   "id": "VT D76",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "SAT and SUN, 2300 - 1400 after this period will be notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    16.2833,
+    102.8333
+   ]
+  },
+  {
+   "id": "VT D77",
+   "part": null,
+   "upper": "6,000 ft AMSL",
+   "lower": "GND",
+   "activity": "SAT and SUN, 2300 - 1400 after this period will be notified by NOTAM",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 49,
+   "first": [
+    16,
+    103.6542
+   ]
+  },
+  {
+   "id": "VT D461",
+   "part": null,
+   "upper": "6,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI, 0000 - 1000",
+   "amc": true,
+   "approx": false,
+   "kind": "polygon",
+   "points": 7,
+   "first": [
+    16.8825,
+    99.3725
+   ]
+  },
+  {
+   "id": "VT TRA2",
+   "part": null,
+   "upper": "5,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    14.7103,
+    101.0914
+   ]
+  },
+  {
+   "id": "VT TRA3A",
+   "part": null,
+   "upper": "10,000 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    13.9833,
+    101.5789
+   ]
+  },
+  {
+   "id": "VT TRA3B",
+   "part": null,
+   "upper": "FL140",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 13,
+   "first": [
+    13.5,
+    101.5736
+   ]
+  },
+  {
+   "id": "VT TRA5",
+   "part": null,
+   "upper": "6,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": true,
+   "kind": "polygon",
+   "points": 26,
+   "first": [
+    11.4475,
+    99.4061
+   ]
+  },
+  {
+   "id": "VT TRA46",
+   "part": null,
+   "upper": "6,500 ft AMSL",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 5,
+   "first": [
+    16.8869,
+    100.5467
+   ]
+  },
+  {
+   "id": "VT TRA56A",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 6,
+   "first": [
+    6.6,
+    100.65
+   ]
+  },
+  {
+   "id": "VT TRA56B",
+   "part": null,
+   "upper": "FL460",
+   "lower": "GND",
+   "activity": "MON - FRI",
+   "amc": false,
+   "approx": false,
+   "kind": "polygon",
+   "points": 7,
+   "first": [
+    6.6,
+    100.0667
+   ]
+  }
+ ],
+ "tadiz": {
+  "points": 1810,
+  "gulf": 18,
+  "andaman": 27
+ }
+}
