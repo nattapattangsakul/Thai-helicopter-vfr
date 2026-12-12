@@ -9,6 +9,7 @@ import { fixtureDirs } from "./helpers.mjs";
 import { parseSeriesText } from "../scripts/fetch-notam.mjs";
 import { parseEnr51, parseTadiz } from "../scripts/fetch-airspace.mjs";
 
+const say = m => console.log(process.env.GITHUB_ACTIONS ? `::notice::${m}` : m);
 export function notamSummary(s) {
   return { listDate: s.listDate, nil: s.nil, count: s.list.length, cancelled: [...s.cancelled].sort(),
     notams: s.list.map(n => ({ id: n.id, icao: n.icao, category: n.category, valid: n.valid, body: n.body })) };
@@ -29,7 +30,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const series = {};
     for (const f of fs.readdirSync(dir).filter(f => /^series-[A-Z]\.txt$/.test(f)).sort()) series[f[7]] = notamSummary(parseSeriesText(fs.readFileSync(path.join(dir, f), "utf8")));
     fs.writeFileSync(out, JSON.stringify({ series }, null, 1) + "\n");
-    console.log(`${out}: ${Object.entries(series).map(([k, v]) => `${k} ${v.nil ? "NIL" : v.count}`).join(", ")}`);
+    say(`${out}: ${Object.entries(series).map(([k, v]) => `${k} ${v.nil ? "NIL" : v.count}`).join(", ")}`);
   }
   for (const dir of fixtureDirs("aip")) {
     const out = path.join(dir, "expected.json"), f51 = path.join(dir, "enr-5.1.html"), f52 = path.join(dir, "enr-5.2.html");
@@ -37,6 +38,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const { areas, problems } = parseEnr51(fs.readFileSync(f51, "utf8")), tadiz = fs.existsSync(f52) ? parseTadiz(fs.readFileSync(f52, "utf8")) : null;
     const s = airspaceSummary(areas, problems, tadiz);
     fs.writeFileSync(out, JSON.stringify(s, null, 1) + "\n");
-    console.log(`${out}: ${s.count} areas ${JSON.stringify(s.types)}, ${problems.length} problem(s), TADIZ ${tadiz ? "ok" : "none"}`);
+    say(`${out}: ${s.count} areas ${JSON.stringify(s.types)}, ${problems.length} problem(s), TADIZ ${tadiz ? "ok" : "none"}`);
   }
 }
