@@ -35,6 +35,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `.github/workflows/pages.yml` — runs `scripts/smoke-test.mjs` (Playwright) on every PR and before
   deploy, then deploys to GitHub Pages on push to `main` and after the Update NOTAM / OSM / airspace Actions.
 - `.github/workflows/{osm,airspace}.yml` — weekly OSM data, daily airspace (new AIRAC).
+- `scripts/lib/sanity.mjs` — publish guard used by the NOTAM and airspace Actions: an abnormal parse
+  keeps the published data and fails the Action (re-run with the "force" input if the change is real).
+- `tests/` — parser tests (`npm test`); `.github/workflows/fixtures.yml` saves real NOTAM PDFs / eAIP
+  pages as test fixtures on demand.
 
 ## Main features (where to look in `js/app.js`)
 - No separate FLY mode: Takeoff/Landing button in the header (`fly-takeoff`, `renderTkof`), auto takeoff/landing
@@ -73,7 +77,8 @@ pre-installed in cloud sessions — `require('playwright')`): load at phone (iPh
 tablet and 1440 px sizes, collect `pageerror`s, and exercise the changed feature. Simulate GPS with
 `context.setGeolocation()` for FLY mode / D→ / SAR. Also check the update path: a page controlled by
 the previous service worker must pick up the new hashed assets without errors.
-Run `node scripts/smoke-test.mjs` before merging (CI runs it too). For drags on touch devices use CDP
+Run `npm test` (NOTAM / AIP parser tests, `tests/README.md`) and `node scripts/smoke-test.mjs` before
+merging (CI runs both). For drags on touch devices use CDP
 `Input.dispatchTouchEvent` (Playwright `touchscreen` only taps). Sign-up is limited to 5 accounts/day per
 IP on the live Worker — test sync against `wrangler dev`, and delete any test account you create.
 
