@@ -97,6 +97,27 @@ try {
   expect(r.oldList === 1, "list older than 40 days → warning");
   expect(r.noCheck === 0, "no check stamp (local / first deploy) → no warning");
   expect(r.parsed === "2026-12-01T00:00:00.000Z" && r.bad === null, "list date parser");
+
+  // Airspace "Time of activity" reader (TAE-28/TAE-30): every published area must get a schedule,
+  // and known schedules give the right status (day names = local Thai day)
+  console.log("• Airspace time of activity");
+  const a = await page.evaluate(async () => {
+    const d = await (await fetch("data/airspace-th.json")).json();
+    const unread = d.areas.filter(x => aspSchedule({ ...x }) === null).map(x => `${x.id} ${x.part || ""}: ${x.activity}`);
+    const st = (activity, iso, extra = {}) => aspStatusAt({ id: "VT D999", ring: [[13.7, 100.5]], activity, ...extra }, new Date(iso));
+    return {
+      n: d.areas.length, unread,
+      monMorning: st("MON - FRI, 2300-1000", "2026-12-06T23:30:00Z"),   // Sun 23:30Z = Mon 06:30 ICT
+      sunMorning: st("MON - FRI, 2300-1000", "2026-12-12T23:30:00Z"),   // Sat 23:30Z = Sun 06:30 ICT
+      monAfternoon: st("MON - FRI, 2300-1000", "2026-12-07T10:30:00Z"), // Mon 17:30 ICT, after 1000Z
+      h24: st("H24", "2026-12-07T03:00:00Z"),
+      notam: st("Notified by NOTAM", "2026-12-07T03:00:00Z"),
+      unk: st("See remarks", "2026-12-07T03:00:00Z")
+    };
+  });
+  expect(a.n > 0 && a.unread.length === 0, `time of activity read for ${a.n - a.unread.length}/${a.n} areas${a.unread.length ? " — not read: " + a.unread.slice(0, 5).join("; ") : ""}`);
+  expect(a.monMorning === "on" && a.sunMorning === "off" && a.monAfternoon === "off", "MON-FRI 2300-1000 → Mon 06:30 ICT on, Sun 06:30 off, Mon 17:30 off");
+  expect(a.h24 === "on" && a.notam === "notam" && a.unk === "unk", "H24 / by NOTAM / unreadable");
   await ctx.close();
 } finally {
   await browser.close();

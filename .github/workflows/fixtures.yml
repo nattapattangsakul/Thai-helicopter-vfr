@@ -1,0 +1,61 @@
+name: Capture parser fixtures
+
+# Saves today's real source files as parser test fixtures (TAE-30):
+#   tests/fixtures/notam/<date>/series-<X>.pdf + .txt   (AEROTHAI NOTAM LIST SERIES PDFs)
+#   tests/fixtures/aip/<AIRAC>/enr-5.x.html              (CAAT eAIP ENR 5.1 / 5.2 / 5.3 / 5.5)
+# plus expected.json (what the parser reads from them), then runs the tests.
+# Run it from the Actions tab when the source format changes or a parser bug is fixed; it pushes a
+# branch "fixtures/<date>" to open a PR from. On a PR that changes this file it only uploads them.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/fixtures.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Save NOTAM PDFs
+        continue-on-error: true
+        run: SAVE_RAW="tests/fixtures/notam/$(date -u +%Y-%m-%d)" DRY_RUN=1 node scripts/fetch-notam.mjs
+      - name: Save eAIP ENR 5 pages
+        continue-on-error: true
+        run: |
+          SAVE_RAW=tests/fixtures/aip/_new DRY_RUN=1 node scripts/fetch-airspace.mjs || true
+          if [ -f tests/fixtures/aip/_new/source.json ]; then
+            a=$(node -p "require('./tests/fixtures/aip/_new/source.json').airac")
+            rm -rf "tests/fixtures/aip/$a" && mv tests/fixtures/aip/_new "tests/fixtures/aip/$a"
+          fi
+      - name: Write expected.json
+        run: node tests/make-expected.mjs
+      - name: Run tests on the saved files
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-fixtures
+          path: tests/fixtures
+          if-no-files-found: warn
+      - name: Push branch fixtures/<date>
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          b="fixtures/$(date -u +%Y-%m-%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$b"
+          git add tests/fixtures
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -m "Parser fixtures $(date -u +%Y-%m-%d)"
+          git push -u origin "$b"
+          echo "::notice::Pushed $b — open a PR from it to add the fixtures"
