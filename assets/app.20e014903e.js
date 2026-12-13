@@ -2441,7 +2441,18 @@ function drawAirspace() {
     // labels on the sea boundary (Gulf of Thailand and Andaman Sea)
     [[8.5, 102.6], [7.6, 95.8], [11.0, 101.9]].forEach(ll => { let best = null, bd = Infinity; t.ring.forEach(q => { const d = distNM(ll[0], ll[1], q[0], q[1]); if (d < bd) { bd = d; best = q; } });
       L.marker(best, { pane: "aspPane", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="asp-lbl" style="--c:#38bdf8"><b>TADIZ</b></div>` }) }).addTo(ASP.groups.ADIZ); }); }
-  aspLabels();
+  aspLabels(); aspPopupRefresh();
+}
+// an airspace pop-up left open keeps showing the current status: refresh its airspace part in place
+// (the pop-up stays open; expanded <details> stay expanded)
+function aspPopupRefresh() {
+  const pop = map._popup, el = pop && map.hasLayer(pop) && pop.getElement(); if (!el) return;
+  el.querySelectorAll("[data-asp]").forEach(box => {
+    const [la, lo] = box.dataset.asp.split(",").map(Number), open = [...box.querySelectorAll("details")].map(d => d.open);
+    const t = document.createElement("div"); t.innerHTML = aspPopupHtml(la, lo); const nb = t.firstElementChild;
+    if (!nb) { box.remove(); return; }
+    nb.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; }); box.replaceWith(nb);
+  });
 }
 function renderAdizInfo() {
   const t = ASP.d && ASP.d.tadiz, e = ASP.d && ASP.d.enr5 || {}, el = $("adiz-info"); if (!el) return;
@@ -2538,7 +2549,7 @@ function aspDetail(a) {
     ${a.approx ? `<div class="text-amber-300">⚠ ขอบเขตโดยประมาณ: ${esc(a.notes.join("; "))}</div>` : a.notes && a.notes.length ? `<div class="text-slate-400">${esc(a.notes.join("; "))}</div>` : ""}
     <div class="text-slate-500">ที่มา: AIP Thailand ENR 5.1, AIRAC ${esc(ASP.d.airac)} — ตรวจ NOTAM/AUP ก่อนบิน</div></div></details>`;
 }
-function aspPopupHtml(lat, lon) { const hit = aspAt(lat, lon); if (!hit.length) return ""; return `<div class="border-t border-[#1c2638] pt-1.5 space-y-1"><div class="text-[11px] text-slate-400">ห้วงอากาศที่จุดนี้</div>${hit.map(aspDetail).join("")}</div>`; }
+function aspPopupHtml(lat, lon) { const hit = aspAt(lat, lon); if (!hit.length) return ""; return `<div class="border-t border-[#1c2638] pt-1.5 space-y-1" data-asp="${lat},${lon}"><div class="text-[11px] text-slate-400">ห้วงอากาศที่จุดนี้</div>${hit.map(aspDetail).join("")}</div>`; }
 // ---- route check: sample each leg every ~0.5 NM, compare with planned cruise altitude ----
 function aspRouteCheck() {
   if (!ASP.d || state.route.length < 2) return null; const alt = num(S.alt), hits = new Map();
