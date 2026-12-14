@@ -36,6 +36,14 @@
   .pill-stop { @apply bg-rose-500/15 text-rose-300 border-rose-500/40; }
   .pill-warn { @apply bg-amber-500/15 text-amber-300 border-amber-500/40; }
   .pill-info { @apply bg-sky-500/15 text-sky-300 border-sky-500/40; }
+  .adm-stats { @apply grid grid-cols-4 gap-1.5; }
+  .adm-stat { @apply rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2; background:rgba(2,6,15,.5); border:1px solid var(--line); }
+  .adm-stat b { @apply block text-[17px] sm:text-[20px] leading-tight text-white; font-family:'IBM Plex Mono',monospace; }
+  .adm-stat span { @apply block text-[10.5px] text-slate-400 leading-tight; }
+  .adm-u { @apply rounded-xl px-3 py-2; background:rgba(2,6,15,.45); border:1px solid var(--line); }
+  .adm-u.off { opacity:.62; }
+  .adm-u.open { border-color:rgba(245,158,11,.55); opacity:1; }
+  .adm-acts { @apply grid grid-cols-2 sm:grid-cols-3 gap-1.5 mt-2; }
   .tab-btn { @apply flex-none flex flex-col items-center gap-0.5 px-2.5 pt-1.5 pb-1 rounded-xl text-[11px] font-medium text-slate-400 transition whitespace-nowrap hover:text-slate-200; min-width:58px; }
   .tab-btn.active { color:#fcd34d; background:rgba(245,165,36,.12); box-shadow:inset 0 0 0 1px rgba(245,165,36,.35); }
   .stat { @apply rounded-xl p-2 text-center; background:rgba(2,6,15,.45); border:1px solid var(--line); }

@@ -2727,7 +2727,7 @@ window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && MS.on) return clearMeasure();
-  if (e.key === "Escape") { if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if (e.key === "Escape") { if (!$("adm-sheet").classList.contains("hidden")) return closeAdmin(); if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(e.shiftKey); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(true); return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -3497,7 +3497,7 @@ function syncQueueAll(stamp) {
 }
 async function signedIn(j, isNew) {
   SY.m = { user: j.username, token: j.token, rev: 0, dirty: {}, last: 0, err: "" }; syncQueueAll(isNew ? Date.now() : 1);
-  await syncPull(true); await syncPush(); renderSync();
+  await syncPull(true); await syncPush(); renderSync(); syncRole();
   toast(isNew ? `สร้างบัญชี ${j.username} แล้ว — ข้อมูลในเครื่องถูกสำรองขึ้นคลาวด์` : `เข้าสู่ระบบ ${j.username} — ซิงก์ข้อมูลแล้ว`);
 }
 // ---- UI ----
@@ -3507,6 +3507,7 @@ function renderSync() {
   ac("acct-out").classList.toggle("hidden", li); ac("acct-in").classList.toggle("hidden", !li);
   const pend = Object.keys(m.dirty).length, t = m.last ? new Date(m.last).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "--:--";
   ac("acct-user").textContent = m.user || "";
+  ac("acct-admin").classList.toggle("hidden", !(li && (m.role === "owner" || m.role === "admin")));
   ac("acct-status").innerHTML = !li ? "" : SY.busy ? `<span class="text-sky-300">กำลังซิงก์…</span>` : m.err ? `<span class="text-amber-300">${esc(m.err)}</span>` : pend ? `<span class="text-amber-300">รอซิงก์ ${pend} รายการ</span>` : `<span class="text-emerald-300">ซิงก์แล้ว ${t} ICT</span>`;
   ac("acct-msg").textContent = !li && m.err ? m.err : "";
   const dot = $("app-dot"); if (dot && li) dot.classList.toggle("hidden", !(m.err || pend));
@@ -3551,6 +3552,7 @@ ac("acct-more").onclick = async () => {
   ac("acct-devs").innerHTML = ac("acct-bks").innerHTML = `<span class="text-slate-500 text-[11px]">กำลังโหลด…</span>`;
   try {
     const [me, bk] = await Promise.all([api("/auth/me"), api("/backups")]); const d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+    if (me.role) { SY.m.role = me.role; if (me.username) SY.m.user = me.username; syncSave(); renderSync(); }
     ac("acct-usage").textContent = `ใช้พื้นที่ ${(me.bytes / 1024).toFixed(0)} KB / 20 MB • ${me.items} รายการ • สมัครเมื่อ ${d8(me.created)}`;
     ac("acct-devs").innerHTML = me.devices.map(d => `<div class="flex justify-between text-[12px]"><span>${esc(d.device || "อุปกรณ์")}${d.current ? ' <span class="text-emerald-300">(เครื่องนี้)</span>' : ""}</span><span class="mono text-slate-400">${d8(d.last_seen)}</span></div>`).join("");
     ac("acct-bks").innerHTML = bk.backups.length ? bk.backups.map(b => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="mono">${d8(b.created)} ICT • ${(b.bytes / 1024).toFixed(0)} KB</span><button class="btn btn-sm" data-bk="${b.id}">กู้คืน</button></div>`).join("") : `<span class="text-[11.5px] text-slate-500">ยังไม่มี — ระบบสำรองให้อัตโนมัติวันละครั้งเมื่อมีการซิงก์</span>`;
@@ -3569,6 +3571,103 @@ ac("acct-del").onclick = async () => {
   const pw = prompt(`ลบบัญชี ${SY.m.user} และข้อมูลบนคลาวด์ทั้งหมด (รวมข้อมูลสำรอง) — ไม่สามารถกู้คืนได้\nข้อมูลในเครื่องนี้ยังอยู่\n\nใส่รหัสผ่านเพื่อยืนยัน`); if (!pw) return;
   try { await api("/auth/delete", { password: pw }); SY.m = { user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }; syncSave(); renderSync(); toast("ลบบัญชีแล้ว"); } catch (e) { toast(e.message); }
 };
+// ---- admin: user management (server: /admin/* in sync.js; owner = SYNC_ADMIN secret or the oldest account)
+const ADM = { d: null, open: null, filter: "all", log: false };
+const ROLE_TH = { owner: "เจ้าของระบบ", admin: "ผู้ดูแล", user: "ผู้ใช้" };
+// role + current username from the server (an admin may have renamed this account)
+async function syncRole() {
+  if (!SY.m.token || !navigator.onLine) return;
+  try { const me = await api("/auth/me"); SY.m.role = me.role || "user"; if (me.username) SY.m.user = me.username; syncSave(); renderSync();
+    if (isAdmin()) { ADM.d = await api("/admin/users"); ac("acct-admin-n").textContent = `(${ADM.d.stats.total} บัญชี)`; }
+  } catch (_) {}
+}
+const isAdmin = () => !!SY.m.token && (SY.m.role === "owner" || SY.m.role === "admin");
+const admDate = t => t ? new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "—";
+function admAgo(t) {
+  if (!t) return "ยังไม่เคย"; const m = (Date.now() - t) / 60e3;
+  return m < 60 ? "เมื่อสักครู่" : m < 1440 ? `${Math.floor(m / 60)} ชม.ที่แล้ว` : m < 43200 ? `${Math.floor(m / 1440)} วันที่แล้ว` : admDate(t);
+}
+const admKB = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
+async function openAdmin() {
+  ac("adm-sheet").classList.remove("hidden"); ac("adm-pw").classList.add("hidden"); lucide.createIcons();
+  await admLoad();
+}
+function closeAdmin() { ac("adm-sheet").classList.add("hidden"); ADM.open = null; }
+async function admLoad() {
+  if (!ADM.d) ac("adm-list").innerHTML = `<span class="text-[12px] text-slate-500">กำลังโหลด…</span>`;
+  try {
+    ADM.d = await api("/admin/users");
+    SY.m.role = ADM.d.me.role; syncSave(); renderSync();
+    if (ADM.log || ac("adm-logbox").open) admLog();
+  } catch (e) { ac("adm-list").innerHTML = `<p class="text-[12.5px] text-rose-300">${esc(e.message)}</p>`; ac("adm-stats").innerHTML = ""; if (/ผู้ดูแล/.test(e.message)) { SY.m.role = "user"; syncSave(); renderSync(); } return; }
+  admRender();
+}
+function admRender() {
+  const d = ADM.d; if (!d) return; const st = d.stats, mine = d.me.role;
+  ac("acct-admin-n").textContent = `(${st.total} บัญชี)`;
+  ac("adm-sub").textContent = `คุณ: ${d.me.username} • ${ROLE_TH[mine]}${st.invite ? " • สมัครต้องใช้รหัสเชิญ" : ""}`;
+  const box = (n, t, c) => `<div class="adm-stat"><b${c ? ` class="${c}"` : ""}>${n}</b><span>${t}</span></div>`;
+  ac("adm-stats").innerHTML = box(`${st.total}<small class="text-[11px] text-slate-500">/${st.max}</small>`, "บัญชีทั้งหมด") + box(st.active1, "ใช้งาน 24 ชม.") + box(st.active7, "ใช้งาน 7 วัน") + box(st.active30, "ใช้งาน 30 วัน") +
+    box(st.new30, "สมัครใหม่ 30 วัน") + box(st.admins, "เจ้าของ/ผู้ดูแล", "!text-amber-300") + box(st.disabled, "ถูกระงับ", st.disabled ? "!text-rose-300" : "") + box(admKB(st.bytes), "พื้นที่ที่ใช้รวม", "!text-[16px]");
+  const q = ac("adm-q").value.trim().toLowerCase();
+  const list = d.users.filter(u => (ADM.filter === "all" || (ADM.filter === "admin" ? u.role !== "user" : u.disabled)) && (!q || u.username.includes(q) || (u.note || "").toLowerCase().includes(q)));
+  ac("adm-list").innerHTML = list.length ? list.map(u => {
+    const pills = (u.role !== "user" ? `<span class="pill pill-warn">${ROLE_TH[u.role]}</span>` : "") + (u.me ? `<span class="pill pill-info">คุณ</span>` : "") + (u.disabled ? `<span class="pill pill-stop">ระงับ</span>` : "") + (u.locked ? `<span class="pill pill-stop">ล็อก (ใส่รหัสผิด)</span>` : "");
+    const can = !u.me && (u.role === "user" || mine === "owner") && u.role !== "owner";   // may suspend / delete / change role
+    const canEdit = u.me || u.role === "user" || mine === "owner";
+    const b = (a, t, ic, cls) => `<button class="btn btn-sm ${cls || ""}" data-aa="${a}" data-id="${u.id}"><i data-lucide="${ic}" class="w-3.5 h-3.5"></i>${t}</button>`;
+    const acts = ADM.open !== u.id ? "" : !canEdit ? `<p class="text-[11.5px] text-slate-500 mt-2">เฉพาะเจ้าของระบบจัดการบัญชีผู้ดูแลได้</p>` : `<div class="adm-acts">` +
+      b("rename", "แก้ชื่อผู้ใช้", "pencil") + b("note", "หมายเหตุ", "sticky-note") + b("password", "รีเซ็ตรหัสผ่าน", "key-round") + b("signout", u.me ? "ออกจากเครื่องอื่น" : "ออกจากทุกเครื่อง", "log-out") +
+      (u.locked ? b("unlock", "ปลดล็อก", "lock-open") : "") +
+      (can && mine === "owner" ? (u.role === "admin" ? b("role-user", "ถอดสิทธิ์ผู้ดูแล", "shield-off") : b("role-admin", "ตั้งเป็นผู้ดูแล", "shield-check")) : "") +
+      (can ? (u.disabled ? b("enable", "เปิดใช้บัญชี", "circle-check", "btn-go") : b("disable", "ระงับบัญชี", "ban")) + b("delete", "ลบบัญชี", "trash-2", "btn-red") : "") + `</div>`;
+    return `<div class="adm-u${u.disabled ? " off" : ""}${ADM.open === u.id ? " open" : ""}">
+      <button class="w-full text-left" data-au="${u.id}" aria-expanded="${ADM.open === u.id}">
+        <div class="flex items-center gap-1.5 flex-wrap"><b class="mono text-[14px] text-white">${esc(u.username)}</b>${pills}<i data-lucide="chevron-down" class="w-4 h-4 ml-auto text-slate-500"></i></div>
+        <div class="text-[11.5px] text-slate-400 leading-snug">ใช้งานล่าสุด ${admAgo(u.last_active)} • สมัคร ${admDate(u.created)}</div>
+        <div class="text-[11.5px] text-slate-500 leading-snug">${u.devices} อุปกรณ์ • ${admKB(u.bytes)} • ${u.items} รายการ • เที่ยวบิน ${u.flights} • สำรอง ${u.backups}</div>
+        ${u.note ? `<div class="text-[11.5px] text-amber-200/90 leading-snug">📝 ${esc(u.note)}</div>` : ""}
+      </button>${acts}</div>`;
+  }).join("") : `<p class="text-[12.5px] text-slate-500">ไม่พบผู้ใช้</p>`;
+  lucide.createIcons();
+}
+async function admLog() {
+  ADM.log = true;
+  try { const r = await api("/admin/log"); const d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+    ac("adm-log").innerHTML = r.log.length ? r.log.map(l => `<div class="text-[11.5px] leading-snug"><span class="mono text-slate-500">${d8(l.at)}</span> <b class="text-slate-300">${esc(l.admin)}</b> ${esc(l.action)} <span class="mono text-sky-300">${esc(l.target)}</span></div>`).join("") : `<span class="text-[11.5px] text-slate-500">ยังไม่มี</span>`;
+  } catch (e) { ac("adm-log").textContent = e.message; }
+}
+async function admAction(id, a) {
+  const u = ADM.d.users.find(x => x.id === id); if (!u) return; let body = { id, action: a }, msg = "";
+  if (a === "rename") { const n = prompt(`ชื่อผู้ใช้ใหม่สำหรับ ${u.username}\n(a-z 0-9 . _ - ยาว 3–32 ตัว — ผู้ใช้ต้องใช้ชื่อใหม่ตอนเข้าสู่ระบบครั้งต่อไป)`, u.username); if (!n || n.trim().toLowerCase() === u.username) return; body.username = n.trim().toLowerCase(); msg = "เปลี่ยนชื่อแล้ว"; }
+  else if (a === "note") { const n = prompt(`หมายเหตุสำหรับ ${u.username} (เห็นเฉพาะผู้ดูแล)`, u.note || ""); if (n == null) return; body.note = n.trim(); msg = "บันทึกหมายเหตุแล้ว"; }
+  else if (a === "password") { if (!confirm(`รีเซ็ตรหัสผ่านของ ${u.username}?\nระบบจะสร้างรหัสชั่วคราวให้ส่งต่อให้ผู้ใช้ และออกจากระบบทุกเครื่องของผู้ใช้นี้`)) return; }
+  else if (a === "signout") { if (!confirm(u.me ? "ออกจากระบบเครื่องอื่นทั้งหมดของคุณ (เครื่องนี้ยังอยู่)?" : `ออกจากระบบทุกเครื่องของ ${u.username}?`)) return; msg = "ออกจากระบบแล้ว"; }
+  else if (a === "unlock") msg = "ปลดล็อกแล้ว";
+  else if (a === "role-admin" || a === "role-user") { if (!confirm(a === "role-admin" ? `ตั้ง ${u.username} เป็นผู้ดูแล? ผู้ดูแลจัดการบัญชีผู้ใช้ทั่วไปได้ทั้งหมด` : `ถอดสิทธิ์ผู้ดูแลของ ${u.username}?`)) return; body = { id, action: "role", role: a === "role-admin" ? "admin" : "user" }; msg = "เปลี่ยนสิทธิ์แล้ว"; }
+  else if (a === "disable") { if (!confirm(`ระงับบัญชี ${u.username}?\nผู้ใช้จะถูกออกจากระบบทุกเครื่องและเข้าสู่ระบบไม่ได้จนกว่าจะเปิดใช้ (ข้อมูลยังเก็บไว้)`)) return; msg = "ระงับบัญชีแล้ว"; }
+  else if (a === "enable") msg = "เปิดใช้บัญชีแล้ว";
+  else if (a === "delete") { const c = prompt(`ลบบัญชี ${u.username} และข้อมูลบนคลาวด์ทั้งหมด (รวมข้อมูลสำรอง ${u.backups} ชุด) — ไม่สามารถกู้คืนได้\nข้อมูลในเครื่องของผู้ใช้ยังอยู่\n\nพิมพ์ชื่อผู้ใช้ "${u.username}" เพื่อยืนยัน`); if (c == null) return; body.confirm = c.trim().toLowerCase(); msg = "ลบบัญชีแล้ว"; }
+  try {
+    const r = await api("/admin/user", body);
+    if (r.password) { ac("adm-pw-t").innerHTML = `รหัสผ่านชั่วคราวของ <b class="mono">${esc(u.username)}</b> — ส่งให้ผู้ใช้ แล้วให้เปลี่ยนรหัสผ่านเองในหน้า “บัญชี → จัดการ” (แสดงครั้งเดียว)`; ac("adm-pw-code").textContent = r.password; ac("adm-pw").classList.remove("hidden"); ac("adm-pw").scrollIntoView({ block: "nearest" }); }
+    if (msg) toast(msg); if (a === "delete") ADM.open = null;
+    if (u.me && a === "rename") { SY.m.user = body.username; syncSave(); renderSync(); }
+    await admLoad();
+  } catch (e) { toast(e.message); }
+}
+ac("acct-admin").onclick = openAdmin;
+ac("adm-reload").onclick = () => { admLoad(); toast("โหลดรายชื่อใหม่แล้ว"); };
+ac("adm-q").addEventListener("input", admRender);
+ac("adm-filter").addEventListener("click", e => { const b = e.target.closest("[data-af]"); if (!b) return; ADM.filter = b.dataset.af; ac("adm-filter").querySelectorAll("[data-af]").forEach(x => x.classList.toggle("on", x === b)); admRender(); });
+ac("adm-logbox").addEventListener("toggle", () => { if (ac("adm-logbox").open) admLog(); });
+ac("adm-pw-copy").onclick = async () => { try { await navigator.clipboard.writeText(ac("adm-pw-code").textContent); toast("คัดลอกรหัสชั่วคราวแล้ว"); } catch (_) { toast("คัดลอกไม่ได้ — จดรหัสไว้"); } };
+ac("adm-pw-done").onclick = () => { ac("adm-pw").classList.add("hidden"); ac("adm-pw-code").textContent = ""; };
+ac("adm-sheet").addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) return closeAdmin();
+  const act = e.target.closest("[data-aa]"); if (act) return admAction(+act.dataset.id, act.dataset.aa);
+  const row = e.target.closest("[data-au]"); if (row) { const id = +row.dataset.au; ADM.open = ADM.open === id ? null : id; admRender(); }
+});
 // flight log: deletions are synced as tombstones, tracks as their own items
 function syncFlightDeleted(id) { const del = LS.get("thv8_flights_del", []); if (!del.includes(id)) { del.push(id); LS.set("thv8_flights_del", del.slice(-500)); } syncMark(`trk:${id}`); }
 window.addEventListener("online", () => { syncPull(); });
@@ -3580,4 +3679,4 @@ async function syncProbe() {
   try { const r = await fetch(SYNC_API + "/auth/me", { cache: "no-store" }); const ready = r.status === 401;
     ac("acct-go").disabled = !ready; ac("acct-msg").textContent = ready ? "" : "ระบบบัญชียังไม่เปิดใช้งานบนเซิร์ฟเวอร์ — ใช้งานแอปได้ตามปกติ ข้อมูลอยู่ในเครื่อง"; } catch (_) {}
 }
-acctSetMode("login"); renderSync(); if (SY.m.token) setTimeout(syncPull, 1500); else setTimeout(syncProbe, 2500);
+acctSetMode("login"); renderSync(); if (SY.m.token) { setTimeout(syncPull, 1500); setTimeout(syncRole, 2500); } else setTimeout(syncProbe, 2500);

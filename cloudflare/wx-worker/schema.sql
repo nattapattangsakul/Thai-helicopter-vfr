@@ -39,3 +39,19 @@ CREATE TABLE IF NOT EXISTS snapshots (
 );
 CREATE INDEX IF NOT EXISTS snapshots_user ON snapshots(user_id, created);
 CREATE TABLE IF NOT EXISTS signups (ip TEXT NOT NULL, at INTEGER NOT NULL);
+-- admin: role ('user' | 'admin'), suspension, admin note, last activity (the owner comes from the SYNC_ADMIN secret,
+-- or is the oldest account when it is not set)
+CREATE TABLE IF NOT EXISTS user_meta (
+  user_id INTEGER PRIMARY KEY,
+  role TEXT NOT NULL DEFAULT 'user',
+  disabled INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  last_active INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS admin_log (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  admin TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL
+);
