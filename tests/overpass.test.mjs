@@ -79,3 +79,14 @@ test("stops at the deadline instead of running into the job timeout", async () =
     assert.ok(Date.now() - t < 5000, "waited past the deadline");
   } finally { await srv.close(); }
 });
+
+test("a server that can't be reached is named with the reason", async () => {
+  const gone = await server([[200, OK]]); const down = gone.mirrors[0]; await gone.close();   // nothing listens there now
+  const srv = await server([[200, OK]]);
+  const logs = [];
+  try {
+    const d = await overpassQuery("q", { mirrors: [down, srv.mirrors[0]], ...fast, log: m => logs.push(m) });
+    assert.equal(d.elements.length, 1);
+    assert.equal(logs[0], `${down} fetch failed (ECONNREFUSED)`);
+  } finally { await srv.close(); }
+});

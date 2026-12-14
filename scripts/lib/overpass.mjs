@@ -50,7 +50,10 @@ export async function overpassQuery(query, {
         console.log("source:", u);
         return d;
       } catch (e) {
-        last = e; log(e.message);
+        // fetch() hides connection errors behind "fetch failed": add the cause (ECONNREFUSED, timeout …)
+        const why = e.cause?.code || e.cause?.message;
+        last = why && !e.message.startsWith(u) ? new Error(`${u} ${e.message} (${why})`) : e;
+        log(last.message);
         if (i < mirrors.length - 1) await sleep(pauseS);
       }
     }
