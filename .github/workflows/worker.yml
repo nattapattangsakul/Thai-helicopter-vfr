@@ -3,6 +3,8 @@ name: Deploy weather Worker (Cloudflare)
 # Deploys cloudflare/wx-worker (METAR/TAF relay + accounts/sync) to Cloudflare Workers.
 # Needs repository secrets CLOUDFLARE_API_TOKEN ("Edit Cloudflare Workers" template, with D1 edit)
 # and CLOUDFLARE_ACCOUNT_ID. Optional secret SYNC_INVITE: when set, signing up needs this invite code.
+# Optional secret SYNC_ADMIN: comma-separated usernames of the system owner(s) for the in-app user
+# management (when not set, the oldest account is the owner).
 # The D1 database "thv-sync" is created on the first run; schema.sql is applied on every run
 # (CREATE ... IF NOT EXISTS — existing data is kept).
 on:
@@ -27,6 +29,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER: npx --yes wrangler@4
       HAS_INVITE: ${{ secrets.SYNC_INVITE != '' }}
+      HAS_ADMIN: ${{ secrets.SYNC_ADMIN != '' }}
     defaults:
       run:
         working-directory: cloudflare/wx-worker
@@ -65,3 +68,8 @@ jobs:
         env:
           SYNC_INVITE: ${{ secrets.SYNC_INVITE }}
         run: printf '%s' "$SYNC_INVITE" | $WRANGLER secret put SYNC_INVITE
+      - name: Owner accounts (optional)
+        if: env.HAS_TOKEN == 'true' && env.HAS_ADMIN == 'true'
+        env:
+          SYNC_ADMIN: ${{ secrets.SYNC_ADMIN }}
+        run: printf '%s' "$SYNC_ADMIN" | $WRANGLER secret put SYNC_ADMIN

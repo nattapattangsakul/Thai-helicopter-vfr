@@ -59,6 +59,11 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
   Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
   points the app at a local `wrangler dev` for testing.
+- Admin user management (`ADM`, `#adm-sheet`, "จัดการผู้ใช้" button in the account card; server `/admin/*` in
+  `sync.js`): account count/activity stats, rename, note, reset password (temporary password), sign out devices,
+  unlock, suspend (`user_meta.disabled`), delete, admin log. Owner = usernames in the optional `SYNC_ADMIN` Worker
+  secret (GitHub secret → `worker.yml`), else the oldest account; the owner can make other accounts admins
+  (admins manage ordinary users only).
 
 ## Commands
 ```bash
