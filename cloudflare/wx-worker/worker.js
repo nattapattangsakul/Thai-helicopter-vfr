@@ -5,7 +5,7 @@
 //
 //   GET /metar?ids=VTBD,VTBS      -> raw METAR lines   (text/plain)
 //   GET /taf?ids=VTBD             -> raw TAF text      (text/plain)
-//   /auth/*, /sync, /backups     -> accounts + cross-device sync (sync.js, Cloudflare D1)
+//   /auth/*, /sync, /backups, /admin/* -> accounts, sync, admin (sync.js, Cloudflare D1)
 //   GET /                         -> health check
 //
 // Only the endpoints above are relayed (it is not an open proxy) and only for ICAO codes.
@@ -30,7 +30,7 @@ export default {
     const url = new URL(request.url), origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     const path = url.pathname.replace(/^\/+|\/+$/g, "");
-    if (/^(auth\/(register|login|recover|password|logout|me|delete)|sync|backups(\/restore)?)$/.test(path)) {
+    if (/^(auth\/(register|login|recover|password|logout|me|delete)|admin\/(users|user|log)|notam\/live|sync|backups(\/restore)?)$/.test(path)) {
       try { return await handleSync(request, env, path, cors(origin)); }
       catch (e) { return new Response(JSON.stringify({ error: "server error" }), { status: 500, headers: { "Content-Type": "application/json", ...cors(origin) } }); }
     }

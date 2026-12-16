@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="450d08da30">
+<html lang="th" data-build="be61b79be8">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.acd4cf7bf9.css" />
+<link rel="stylesheet" href="./assets/app.9c187d6866.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -163,6 +163,7 @@
     <span id="radar-time" class="mono text-[11px] text-indigo-200 min-w-[62px]">โหลด...</span>
     <input type="range" id="radar-opacity" min="15" max="90" value="60" class="w-12 accent-slate-400 hidden sm:block" title="ความทึบ" />
   </div>
+  <button id="ntm-fir" class="hidden glass ui-right absolute z-[870] rounded-2xl px-3 py-1.5 text-[12px] font-semibold text-amber-200 flex items-center gap-1.5" style="top:calc(76px + env(safe-area-inset-top))" title="NOTAM ที่ใช้ทั้ง FIR — ไม่มีพื้นที่บนแผนที่"><i data-lucide="triangle-alert" class="w-3.5 h-3.5"></i><span>NOTAM ทั้ง FIR</span></button>
 
   <!-- HUD -->
   <div id="hud" class="absolute left-3 z-[880] pointer-events-none max-w-[calc(100%-24px)]">
@@ -478,6 +479,7 @@
           </div>
           <p id="notam-series-date" class="mono text-[11px] text-slate-400"></p>
           <p id="notam-update-status" class="text-[11px] text-slate-400"></p>
+          <p id="notam-live-note" class="text-[11.5px] leading-snug"></p>
           <p id="notam-stale-warn" class="hidden text-[11px] font-semibold text-amber-300"></p>
           <div class="flex items-center gap-1.5 flex-wrap pt-0.5"><span class="text-[11px] text-slate-400">แสดงชุด:</span><div id="notam-series" class="flex gap-1.5 flex-wrap"></div></div>
           <p class="text-[10.5px] text-slate-500">J = พื้นที่/กิจกรรม (UAV, PJE, ร่มร่อน, เขต R/D) • A, C, H = สนามบิน/เส้นทางบิน/เครื่องช่วยเดินอากาศ (ไม่มีพิกัด → ป้าย <b class="text-amber-300">N</b> ที่สนามบิน) • G = ตามรายการ AEROTHAI</p>
@@ -743,6 +745,37 @@
   </div>
 </div>
 
+<!-- ================= ADMIN: USER MANAGEMENT ================= -->
+<div id="adm-sheet" class="no-print hidden fixed inset-0 z-[2650] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="adm-title">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
+  <div class="glass relative w-full sm:w-[min(620px,calc(100vw-24px))] max-h-[92vh] flex flex-col rounded-t-[22px] sm:rounded-[22px]" style="padding-bottom:env(safe-area-inset-bottom)">
+    <div class="flex items-center gap-2 px-4 pt-4 pb-2">
+      <span class="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-500/15 border border-amber-500/40"><i data-lucide="users-round" class="w-5 h-5 text-amber-300"></i></span>
+      <div class="flex-1 min-w-0"><h2 id="adm-title" class="text-[15px] font-bold text-white leading-tight">จัดการผู้ใช้</h2><p id="adm-sub" class="text-[11.5px] text-slate-400">บัญชีซิงก์ข้อมูลบนคลาวด์</p></div>
+      <button id="adm-reload" class="btn btn-sm !px-2" aria-label="โหลดใหม่"><i data-lucide="refresh-cw" class="w-4 h-4"></i></button>
+      <button class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="overflow-y-auto px-4 pb-4 space-y-3 overscroll-contain">
+      <div id="adm-stats" class="adm-stats"></div>
+      <div id="adm-pw" class="hidden rounded-xl p-3 space-y-1.5" style="background:rgba(120,53,15,.35);border:1px solid #f59e0b">
+        <div id="adm-pw-t" class="text-[12.5px] text-amber-100"></div>
+        <div id="adm-pw-code" class="mono text-[20px] text-white tracking-wider text-center py-1 select-all"></div>
+        <div class="grid grid-cols-2 gap-1.5"><button id="adm-pw-copy" type="button" class="btn btn-sm">คัดลอก</button><button id="adm-pw-done" type="button" class="btn btn-sm btn-amber">ส่งให้ผู้ใช้แล้ว</button></div>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <div class="relative flex-1 min-w-[200px]"><i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i><input id="adm-q" class="inp !pl-9" placeholder="ค้นหาชื่อผู้ใช้ / หมายเหตุ" autocomplete="off" autocapitalize="none" spellcheck="false" /></div>
+        <div id="adm-filter" class="seg"><button type="button" data-af="all" class="on">ทั้งหมด</button><button type="button" data-af="admin">ผู้ดูแล</button><button type="button" data-af="off">ระงับ</button></div>
+      </div>
+      <div id="adm-list" class="space-y-1.5" aria-live="polite"></div>
+      <details id="adm-logbox" class="rounded-xl p-2.5" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
+        <summary class="text-[12.5px] text-slate-300 font-semibold cursor-pointer">ประวัติการจัดการ</summary>
+        <div id="adm-log" class="space-y-0.5 mt-1.5"></div>
+      </details>
+      <p class="text-[11px] text-slate-500 leading-relaxed">เจ้าของระบบ (owner) จัดการได้ทุกบัญชีและแต่งตั้งผู้ดูแล — ผู้ดูแล (admin) จัดการได้เฉพาะผู้ใช้ทั่วไป • ระบบไม่เห็นรหัสผ่านของผู้ใช้ (เก็บแบบเข้ารหัส) จึงทำได้เพียงรีเซ็ตเป็นรหัสชั่วคราว • การลบบัญชีลบข้อมูลบนคลาวด์และข้อมูลสำรองของผู้ใช้นั้นทั้งหมด (ข้อมูลในเครื่องของผู้ใช้ยังอยู่)</p>
+    </div>
+  </div>
+</div>
+
 <!-- ================= APP / SETTINGS SHEET ================= -->
 <div id="app-modal" class="no-print hidden fixed inset-0 z-[2500] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
   <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
@@ -786,6 +819,7 @@
         <div id="acct-in" class="hidden space-y-2">
           <div class="flex items-center justify-between gap-2"><span class="text-[13px]"><i data-lucide="user-round" class="w-4 h-4 inline -mt-0.5 text-sky-300"></i> <b id="acct-user" class="mono text-white"></b></span>
             <span class="flex gap-1.5"><button id="acct-sync" class="btn btn-sm"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>ซิงก์</button><button id="acct-more" class="btn btn-sm"><i data-lucide="settings-2" class="w-3.5 h-3.5"></i>จัดการ</button></span></div>
+          <button id="acct-admin" class="btn btn-sm w-full hidden"><i data-lucide="users-round" class="w-3.5 h-3.5 text-amber-300"></i>จัดการผู้ใช้ <span id="acct-admin-n" class="mono text-slate-400"></span></button>
           <p class="text-[11px] text-slate-500">ข้อมูลซิงก์อัตโนมัติทุกครั้งที่แก้ไข • ระบบสำรองข้อมูลบนคลาวด์ให้วันละครั้ง (เก็บ 14 วัน) • ออฟไลน์ใช้งานได้ ซิงก์เมื่อกลับมาออนไลน์</p>
           <div id="acct-panel" class="hidden space-y-2 rounded-xl p-2.5" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
             <p id="acct-usage" class="text-[11.5px] text-slate-400"></p>
@@ -862,6 +896,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.20e014903e.js"></script>
+<script src="./assets/app.c32771099d.js"></script>
 </body>
 </html>

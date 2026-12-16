@@ -24,6 +24,13 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   (Series A/C/G/H; an empty series is stored as `nil: true`) — written twice a day by the
   "Update NOTAM" Action (`.github/workflows/notam.yml` → `scripts/fetch-notam.mjs`).
   `data/notam-check.json` is stamped at deploy time (NOTAM freshness warning in the app).
+- Live NOTAMs for members (internal use): `.github/workflows/notam-live.yml` (hourly) signs in to AEROTHAI's
+  NOTAM Thai website (notamthai.aerothai.aero, secrets `AEROTHAI_USER` / `AEROTHAI_PASS`), reads every valid
+  VTBB NOTAM (`scripts/fetch-notam-live.mjs`, page parser `scripts/lib/notam-live.mjs`) and writes them to D1
+  (`notam_live_part` / `notam_live_meta`). The Worker serves them only to signed-in accounts (`GET /notam/live`);
+  the app uses them in place of the monthly lists (`state.notamLive`, `liveNotams`, `loadLiveNotams`, cleared on
+  sign-out). The site's terms allow personal / in-organisation use only: never commit this list to the repo or
+  publish it on the public site, and never print NOTAM text in the Action log (the repo is public).
 - `data/airspace-th.json` — P/R/D areas + TRA from AIP ENR 5.1 (CAAT eAIP, effective AIRAC), built by
   `scripts/fetch-airspace.mjs` in the daily "Update airspace" Action. Border/coastline segments are traced
   from `scripts/data/th-outline.json` (Natural Earth) and flagged `approx`.
@@ -55,12 +62,20 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
 - Airspace (`ASP`): P/R/D/TRA + TADIZ layers with toggles, tap-to-inspect, route check in the briefing.
 - NOTAM series chips (`S.ntmSer`, `notamSer`): aerodrome NOTAMs without coordinates are grouped as an
-  "N n" badge per airport (`aeroNotamGroups`), not drawn as circles.
+  "N n" badge per airport (`aeroNotamGroups`), not drawn as circles. NOTAM shapes are on the shared OSM canvas; a tap
+  lists every NOTAM under it, smallest first (`notamsAt`, `notamTap`). Q-line radius ≥ 100 NM (999 = whole FIR) gets
+  no shape — listed in the `#ntm-fir` chip (`notamWide`). `notamTh` = Thai word-for-word decoding of ICAO
+  abbreviations, always shown with the original text.
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
   Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
   points the app at a local `wrangler dev` for testing.
+- Admin user management (`ADM`, `#adm-sheet`, "จัดการผู้ใช้" button in the account card; server `/admin/*` in
+  `sync.js`): account count/activity stats, rename, note, reset password (temporary password), sign out devices,
+  unlock, suspend (`user_meta.disabled`), delete, admin log. Owner = usernames in the optional `SYNC_ADMIN` Worker
+  secret (GitHub secret → `worker.yml`), else the oldest account; the owner can make other accounts admins
+  (admins manage ordinary users only).
 
 ## Commands
 ```bash
