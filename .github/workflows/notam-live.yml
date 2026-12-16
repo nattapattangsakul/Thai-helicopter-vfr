@@ -1,0 +1,60 @@
+name: Update live NOTAM (members)
+
+# Every hour: signs in to AEROTHAI's NOTAM Thai website with the AEROTHAI_USER / AEROTHAI_PASS secrets,
+# reads every valid NOTAM of Bangkok FIR (scripts/fetch-notam-live.mjs) and stores the list in the Worker's
+# D1 database. The Worker serves it only to signed-in accounts (internal use) — it is never committed here,
+# and the log shows counts only. Needs CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID (as worker.yml).
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [claude/flight-app-ui-improvements-nzgfg6]
+    paths: [".github/workflows/notam-live.yml", "scripts/fetch-notam-live.mjs", "scripts/lib/notam-live.mjs"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notam-live
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      READY: ${{ secrets.AEROTHAI_USER != '' && secrets.AEROTHAI_PASS != '' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4
+    steps:
+      - name: Check secrets
+        if: env.READY != 'true'
+        run: echo "::notice::AEROTHAI_USER / AEROTHAI_PASS / Cloudflare secrets not set — skipping"
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.READY == 'true'
+        with:
+          node-version: 22
+      - name: Install Playwright
+        if: env.READY == 'true'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Fetch NOTAM (VTBB)
+        if: env.READY == 'true'
+        env:
+          AEROTHAI_USER: ${{ secrets.AEROTHAI_USER }}
+          AEROTHAI_PASS: ${{ secrets.AEROTHAI_PASS }}
+        run: node scripts/fetch-notam-live.mjs "$RUNNER_TEMP/notam-live.sql"
+      - name: Store in D1 (thv-sync)
+        if: env.READY == 'true'
+        working-directory: cloudflare/wx-worker
+        run: |
+          ID=$($WRANGLER d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const d=a.find(x=>x.name==="thv-sync");process.stdout.write(d?d.uuid:"")}catch(e){}})')
+          [ -n "$ID" ] || { echo "::error::D1 database thv-sync not found — run the Worker deploy first"; exit 1; }
+          sed -i "s/__D1_ID__/$ID/" wrangler.toml
+          $WRANGLER d1 execute thv-sync --remote --file="$RUNNER_TEMP/notam-live.sql" --yes > /dev/null
+          echo "stored"
