@@ -353,13 +353,14 @@ function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) r
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
 
-const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar", posrep:"thv7_posrep", flights:"thv8_flights", curflt:"thv8_curflight", nser:"thv9_notam_series" };
+const K = { set:"thv2_settings", route:"thv2_route", routes:"thai_heli_vfr_saved_routes_v1", wps:"thai_heli_vfr_saved_waypoints_v1", notams:"thv2_custom_notams", check:"thv2_checklist", pad:"thv2_pad", fly:"thv2_fly", layers:"thv3_layers", jset:"thv4_notam_set", jcheck:"thv5_notam_check", sar:"thv6_sar", posrep:"thv7_posrep", flights:"thv8_flights", curflt:"thv8_curflight", nser:"thv9_notam_series", nlive:"thv11_notam_live" };
 
 const DEFAULT_S = { preset:"custom", tas:0, burn:0, alt:0, varW:0.5, wdir:0, wspd:0, etd:"", fob:0, cap:0, taxi:30, cont:10, res:20, extra:0, altn:"", bew:0, mtow:0, crew:380, pax:0, cargo:0, vismin:5, ceilmin:1000, coord:"DD", basemap:"sat" };
 const S = Object.assign({}, DEFAULT_S, LS.get(K.set, {}));
 (() => { const o = LS.get("thai_heli_vfr_settings_v1", null); if (o && !localStorage.getItem(K.set)) { S.tas = o.tas || 0; S.burn = o.burn || 0; S.alt = o.cruiseAlt || 0; S.fob = o.fuelOnBoard || 0; } })();
 
 const state = {
+  notamLive: LS.get("thv11_notam_live", null),
   route: LS.get(K.route, null) || LS.get("thai_heli_vfr_active_route_v1", []) || [],
   savedRoutes: LS.get(K.routes, []),
   cwps: LS.get(K.wps, []),
@@ -384,11 +385,19 @@ const notamSer = n => n && /^[A-Z]\d{4}\/\d{2}$/.test(n.id || "") ? n.id[0] : nu
 const serOn = k => !S.ntmSer || S.ntmSer[k] !== false;
 // aerodrome-type NOTAMs (series other than J) that carry no position of their own are grouped per airport
 const notamAero = n => { const k = notamSer(n); return !!k && k !== "J" && n.series !== "LOCAL"; };
+// live NOTAMs (members only, /notam/live): used while signed in and not older than LIVE_MAX_H
+const LIVE_MAX_H = 72, LIVE_STALE_H = 3;
+function liveSignedIn() { try { return !!SY.m.token; } catch (_) { return false; } }   // SY is declared further down
+function liveNotams() { const l = state.notamLive; return l && Array.isArray(l.list) && liveSignedIn() && Date.now() - Date.parse(l.fetched) < LIVE_MAX_H * 36e5 ? l : null; }
 function rebuildNotams() {
   const base = state.notamSet && Array.isArray(state.notamSet.list) ? state.notamSet.list : AEROTHAI_NOTAMS, now = new Date(), seen = new Set(), extra = [];
   const ss = state.notamSeries && state.notamSeries.series || {};
   NOTAM_SERIES.filter(k => k !== "J").forEach(k => { const v = ss[k]; if (v && Array.isArray(v.list)) { const cx = new Set(v.cancelled || []); v.list.forEach(n => { if (!cx.has(n.id)) extra.push(n); }); } });
-  const all = [...state.customNotams, ...base, ...extra].filter(n => { if (seen.has(n.id)) return false; seen.add(n.id); return true; });
+  // signed-in members: the live list (AEROTHAI NOTAM Thai) replaces the monthly lists; it holds only NOTAMs already in
+  // effect, so NOTAMs of the monthly lists that start after the live snapshot are kept
+  const live = liveNotams(), cut = live ? (Date.parse(`${live.validAt} UTC`) || Date.parse(live.fetched)) : 0;
+  const pub = live ? [...live.list, ...[...base, ...extra].filter(n => { const v = notamValidity(n); return v && v.from > cut; })] : [...base, ...extra];
+  const all = [...state.customNotams, ...pub].filter(n => { if (seen.has(n.id)) return false; seen.add(n.id); return true; });
   const shown = all.filter(n => { const k = notamSer(n); return !k || n.series === "LOCAL" || serOn(k); });
   state.notams = shown.filter(n => !notamExpired(n, now)); state.notamsExpired = shown.length - state.notams.length;
   state.notamCounts = {}; NOTAM_SERIES.forEach(k => state.notamCounts[k] = all.filter(n => notamSer(n) === k && !notamExpired(n, now)).length);
@@ -2902,7 +2911,16 @@ function notamSetLabel() {
   $("notam-series-date").textContent = ss ? `Series อื่น: ${Object.entries(ss).sort().map(([k, v]) => `${k} ${v.nil ? "NIL" : v.count}`).join(" • ")} (ณ ${(Object.values(ss)[0] || {}).listDate || "?"})` : "Series A/C/G/H: กด อัปเดต NOTAM เพื่อโหลด";
   $("notam-set-date").textContent = js ? (js.server ? `Series J ณ ${js.listDate || "?"} • ${js.list.length} รายการ` : `นำเข้าเอง ${d8(js.date)} • ${js.list.length} รายการ`) : "Series J ณ 1 NOV 2026 (มากับแอป)";
   $("notam-update-status").textContent = ck ? `แอปตรวจล่าสุด ${d8(ck.at)} ICT${ck.checked ? ` • ระบบตรวจ AEROTHAI ล่าสุด ${d8(ck.checked)} ICT` : ""}${ck.fetched ? ` • รายการเปลี่ยนล่าสุด ${d8(ck.fetched)} ICT` : ""}` : "ยังไม่เคยตรวจอัปเดต";
-  const warn = notamStaleWarnings(js, ck);
+  const live = liveNotams(), note = $("notam-live-note");
+  if (live) {
+    const h = (Date.now() - Date.parse(live.fetched)) / 36e5;
+    note.className = `text-[11.5px] leading-snug ${h > LIVE_STALE_H ? "text-amber-300 font-semibold" : "text-emerald-300"}`;
+    note.textContent = `${h > LIVE_STALE_H ? "⚠" : "●"} NOTAM ล่าสุด (สมาชิก) จาก AEROTHAI NOTAM Thai — ${live.count} รายการ ณ ${d8(live.fetched)} ICT${h > LIVE_STALE_H ? ` (${Math.floor(h)} ชม.ที่แล้ว — ระบบดึงข้อมูลอาจหยุดทำงาน)` : ""} • ใช้ภายในองค์กร`;
+  } else {
+    note.className = "text-[11.5px] leading-snug text-amber-300 font-semibold";
+    note.innerHTML = `⚠ รายการนี้เป็น NOTAM LIST รายเดือนของ AEROTHAI — NOTAM ที่ออกหลังวันที่ของรายการจะไม่อยู่ในแอป${liveSignedIn() ? "" : " • เข้าสู่ระบบบัญชีสมาชิกเพื่อดู NOTAM ล่าสุด"} • ตรวจ NOTAM ล่าสุดที่ <a href="https://notamthai.aerothai.aero" target="_blank" rel="noopener" class="underline">notamthai.aerothai.aero</a> ก่อนบินทุกครั้ง`;
+  }
+  const warn = live ? [] : notamStaleWarnings(js, ck);
   $("notam-stale-warn").textContent = warn.join(" ");
   $("notam-stale-warn").classList.toggle("hidden", !warn.length);
   $("btn-notam-reset").classList.toggle("hidden", !js);
@@ -3298,7 +3316,25 @@ async function updateNotamsFromServer(manual) {
   } catch (err) { notamSetLabel(); if (manual) toast("อัปเดต NOTAM ไม่สำเร็จ: " + (err.message || err)); }
   finally { btn.disabled = false; }
 }
-$("btn-notam-update").onclick = () => updateNotamsFromServer(true);
+// live NOTAMs for signed-in members (server: GET /notam/live in cloudflare/wx-worker/sync.js, filled hourly by the
+// "Update live NOTAM" Action from AEROTHAI's NOTAM Thai website — internal use, never published on the public site)
+async function loadLiveNotams(manual) {
+  if (!liveSignedIn() || !navigator.onLine) return false;
+  try {
+    const cur = state.notamLive, d = await api(`/notam/live?have=${cur && cur.fetchedMs || 0}`);
+    if (d.none) return false;
+    if (d.same) { cur.checkedAt = Date.now(); LS.set(K.nlive, cur); }
+    else if (Array.isArray(d.list)) { d.checkedAt = Date.now(); state.notamLive = d; LS.set(K.nlive, d); rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); }
+    notamSetLabel(); return true;
+  } catch (e) { if (manual) toast("โหลด NOTAM ล่าสุดไม่สำเร็จ: " + e.message); return false; }
+}
+function liveForget() {   // signed out: the members' list must not stay on the device
+  if (!state.notamLive) return;
+  state.notamLive = null; try { localStorage.removeItem(K.nlive); } catch (_) {}
+  rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); notamSetLabel();
+}
+$("btn-notam-update").onclick = async () => { await updateNotamsFromServer(true); if (await loadLiveNotams(true)) { const l = liveNotams(); if (l) toast(`NOTAM ล่าสุด (สมาชิก) ${l.count} รายการ • ณ ${new Date(l.fetched).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" })} ICT`); } };
+setInterval(() => { if (document.visibilityState === "visible") loadLiveNotams(false); }, 15 * 60e3);
 rebuildNotams(); notamSetLabel();
 setInterval(() => { const n = state.notams.length; rebuildNotams(); if (n !== state.notams.length) { renderNotams(); renderMapMarkers(); renderBrief(); } }, 30 * 60e3);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine && (!state.metarAt || Date.now() - state.metarAt > 5 * 60e3)) { loadMetar(); loadRadar(); } });
@@ -3406,7 +3442,7 @@ function syncQueueAll(stamp) {
 }
 async function signedIn(j, isNew) {
   SY.m = { user: j.username, token: j.token, rev: 0, dirty: {}, last: 0, err: "" }; syncQueueAll(isNew ? Date.now() : 1);
-  await syncPull(true); await syncPush(); renderSync(); syncRole();
+  await syncPull(true); await syncPush(); renderSync(); syncRole(); loadLiveNotams(false);
   toast(isNew ? `สร้างบัญชี ${j.username} แล้ว — ข้อมูลในเครื่องถูกสำรองขึ้นคลาวด์` : `เข้าสู่ระบบ ${j.username} — ซิงก์ข้อมูลแล้ว`);
 }
 // ---- UI ----
@@ -3417,6 +3453,7 @@ function renderSync() {
   const pend = Object.keys(m.dirty).length, t = m.last ? new Date(m.last).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "--:--";
   ac("acct-user").textContent = m.user || "";
   ac("acct-admin").classList.toggle("hidden", !(li && (m.role === "owner" || m.role === "admin")));
+  if (!li && state.notamLive) liveForget();
   ac("acct-status").innerHTML = !li ? "" : SY.busy ? `<span class="text-sky-300">กำลังซิงก์…</span>` : m.err ? `<span class="text-amber-300">${esc(m.err)}</span>` : pend ? `<span class="text-amber-300">รอซิงก์ ${pend} รายการ</span>` : `<span class="text-emerald-300">ซิงก์แล้ว ${t} ICT</span>`;
   ac("acct-msg").textContent = !li && m.err ? m.err : "";
   const dot = $("app-dot"); if (dot && li) dot.classList.toggle("hidden", !(m.err || pend));
@@ -3588,4 +3625,5 @@ async function syncProbe() {
   try { const r = await fetch(SYNC_API + "/auth/me", { cache: "no-store" }); const ready = r.status === 401;
     ac("acct-go").disabled = !ready; ac("acct-msg").textContent = ready ? "" : "ระบบบัญชียังไม่เปิดใช้งานบนเซิร์ฟเวอร์ — ใช้งานแอปได้ตามปกติ ข้อมูลอยู่ในเครื่อง"; } catch (_) {}
 }
-acctSetMode("login"); renderSync(); if (SY.m.token) { setTimeout(syncPull, 1500); setTimeout(syncRole, 2500); } else setTimeout(syncProbe, 2500);
+acctSetMode("login"); renderSync(); if (SY.m.token) { setTimeout(syncPull, 1500); setTimeout(syncRole, 2500); setTimeout(() => loadLiveNotams(false), 3000); }
+if (SY.m.token && state.notamLive) { rebuildNotams(); renderNotams(); renderMapMarkers(); renderBrief(); notamSetLabel(); }   // the boot render ran before SY existed else setTimeout(syncProbe, 2500);
