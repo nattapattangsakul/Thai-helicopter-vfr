@@ -55,3 +55,7 @@ CREATE TABLE IF NOT EXISTS admin_log (
   action TEXT NOT NULL,
   target TEXT NOT NULL
 );
+-- live NOTAMs for signed-in members (written by the "Update live NOTAM" Action, read by GET /notam/live):
+-- the JSON is stored in parts of one batch (D1 limits a statement to 100 KB); meta points at the current batch
+CREATE TABLE IF NOT EXISTS notam_live_part (batch INTEGER NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (batch, part));
+CREATE TABLE IF NOT EXISTS notam_live_meta (id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, fetched INTEGER NOT NULL, count INTEGER NOT NULL);

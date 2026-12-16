@@ -11,6 +11,7 @@
 //   POST /sync {items:[{k,v,updated}]}             (auth)      -> {rev, items:[...stored values that differ from what was sent]}
 //   GET  /backups                                  (auth)      -> {backups:[{id,created,bytes}]}
 //   POST /backups/restore {id}                     (auth)      -> {ok, rev}
+//   GET  /notam/live?have=FETCHED                  (auth)      -> {fetched, count, same} | the live NOTAM list (members only)
 //   GET  /admin/users                              (admin)     -> {stats, users:[...], me}
 //   POST /admin/user {id, action, ...}             (admin)     -> {ok, password?}  rename|note|role|disable|enable|password|signout|unlock|delete
 //   GET  /admin/log                                (admin)     -> {log:[{at, admin, action, target}]}
@@ -151,6 +152,14 @@ export async function handleSync(request, env, kind, cors) {
   }
 
   if (kind.startsWith("admin/")) return handleAdmin(request, env, db, kind, body, me, H);
+  if (kind === "notam/live") {   // AEROTHAI NOTAM Thai list — internal use: served to signed-in accounts only
+    const m = await db.prepare("SELECT batch, fetched, count FROM notam_live_meta WHERE id = 1").first().catch(() => null);
+    if (!m) return json({ fetched: 0, count: 0, none: true }, 200, H);
+    if (+url.searchParams.get("have") === m.fetched) return json({ fetched: m.fetched, count: m.count, same: true }, 200, H);
+    const parts = (await db.prepare("SELECT data FROM notam_live_part WHERE batch = ? ORDER BY part").bind(m.batch).all()).results || [];
+    const data = parts.map(p => p.data).join(""); if (!data.startsWith("{")) return err("NOTAM data unreadable", 500, H);
+    return new Response(`{"fetchedMs":${m.fetched},` + data.slice(1), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store", ...H } });
+  }
 
   if (kind === "sync" && request.method === "GET") {
     const since = Math.max(0, +url.searchParams.get("since") || 0);

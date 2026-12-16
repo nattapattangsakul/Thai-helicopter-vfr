@@ -30,7 +30,7 @@ export default {
     const url = new URL(request.url), origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     const path = url.pathname.replace(/^\/+|\/+$/g, "");
-    if (/^(auth\/(register|login|recover|password|logout|me|delete)|admin\/(users|user|log)|sync|backups(\/restore)?)$/.test(path)) {
+    if (/^(auth\/(register|login|recover|password|logout|me|delete)|admin\/(users|user|log)|notam\/live|sync|backups(\/restore)?)$/.test(path)) {
       try { return await handleSync(request, env, path, cors(origin)); }
       catch (e) { return new Response(JSON.stringify({ error: "server error" }), { status: 500, headers: { "Content-Type": "application/json", ...cors(origin) } }); }
     }

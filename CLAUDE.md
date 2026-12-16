@@ -24,6 +24,13 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   (Series A/C/G/H; an empty series is stored as `nil: true`) — written twice a day by the
   "Update NOTAM" Action (`.github/workflows/notam.yml` → `scripts/fetch-notam.mjs`).
   `data/notam-check.json` is stamped at deploy time (NOTAM freshness warning in the app).
+- Live NOTAMs for members (internal use): `.github/workflows/notam-live.yml` (hourly) signs in to AEROTHAI's
+  NOTAM Thai website (notamthai.aerothai.aero, secrets `AEROTHAI_USER` / `AEROTHAI_PASS`), reads every valid
+  VTBB NOTAM (`scripts/fetch-notam-live.mjs`, page parser `scripts/lib/notam-live.mjs`) and writes them to D1
+  (`notam_live_part` / `notam_live_meta`). The Worker serves them only to signed-in accounts (`GET /notam/live`);
+  the app uses them in place of the monthly lists (`state.notamLive`, `liveNotams`, `loadLiveNotams`, cleared on
+  sign-out). The site's terms allow personal / in-organisation use only: never commit this list to the repo or
+  publish it on the public site, and never print NOTAM text in the Action log (the repo is public).
 - `data/airspace-th.json` — P/R/D areas + TRA from AIP ENR 5.1 (CAAT eAIP, effective AIRAC), built by
   `scripts/fetch-airspace.mjs` in the daily "Update airspace" Action. Border/coastline segments are traced
   from `scripts/data/th-outline.json` (Natural Earth) and flagged `approx`.
