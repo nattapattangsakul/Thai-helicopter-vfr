@@ -60,7 +60,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
 - Airspace (`ASP`): P/R/D/TRA + TADIZ layers with toggles, tap-to-inspect, route check in the briefing.
 - NOTAM series chips (`S.ntmSer`, `notamSer`): aerodrome NOTAMs without coordinates are grouped as an
-  "N n" badge per airport (`aeroNotamGroups`), not drawn as circles.
+  "N n" badge per airport (`aeroNotamGroups`), not drawn as circles. NOTAM shapes are on the shared OSM canvas; a tap
+  lists every NOTAM under it, smallest first (`notamsAt`, `notamTap`). Q-line radius ≥ 100 NM (999 = whole FIR) gets
+  no shape — listed in the `#ntm-fir` chip (`notamWide`). `notamTh` = Thai word-for-word decoding of ICAO
+  abbreviations, always shown with the original text.
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).

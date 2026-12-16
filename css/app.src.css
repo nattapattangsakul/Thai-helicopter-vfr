@@ -138,6 +138,9 @@
   .leaflet-zoom-anim .lbl-tag, .leaflet-zoom-anim .wp-name, .leaflet-zoom-anim .ntm-tag, .leaflet-zoom-anim .fwp { visibility:hidden; }
   .leaflet-zoom-anim .ap-badge, .leaflet-zoom-anim .wp-num { box-shadow:none !important; }
   #map.z-vlo .ntm-tag { display:none !important; }
+  #radar-bar:not(.hidden) + #ntm-fir { top:calc(126px + env(safe-area-inset-top)) !important; }
+  :root { --ntm-h:max(130px, min(320px, calc(100dvh - 480px))); }
+  .ntm-li > summary { list-style:none; } .ntm-li > summary::-webkit-details-marker { display:none; } .ntm-li[open] > summary { border-bottom:1px solid rgba(148,163,184,.15); }
   #map.z-lo .wp-name, #fly-map.z-lo .wp-name, #fly-map.z-lo .fwp:not(.tgt), #fly-map.z-lo .lbl-tag { display:none !important; }
   #map.z-min .ap-badge, #map.z-min .nav-badge, #fly-map.z-min .ap-badge { width:12px !important; height:12px !important; font-size:0 !important; border-radius:99px !important; border-width:2px !important; }
   #map.z-min .ap-badge { margin:4px 0 0 13px; } #map.z-min .nav-badge { margin:4px 0 0 8px; } #fly-map.z-min .ap-badge { margin:3px 0 0 12px; }

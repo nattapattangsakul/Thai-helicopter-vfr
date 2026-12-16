@@ -589,6 +589,11 @@ function renderMapMarkers() {   // airports / VORs / VFR points are drawn by the
 }
 
 // ---- NOTAM geometry ----
+// A Q-line radius of 100 NM or more (999 = the whole FIR) is not a place: such NOTAMs (AIP SUP triggers, FIR-wide
+// procedures) get no circle — a circle that size covered every other NOTAM and took their taps. They are listed in
+// the "#ntm-fir" chip instead (notamWide).
+const NOTAM_WIDE_NM = 100;
+const notamWide = n => !notamGeom(n) && !notamAero(n) && !!n.geo && !parseNotamCoords(n.body + " " + n.title).length && n.geo.r >= NOTAM_WIDE_NM;
 function notamGeom(n) {
   const pts = parseNotamCoords(n.body + " " + n.title);
   const rm = (n.body || "").match(/RADIUS\s+(\d+(?:\.\d+)?)\s*NM/i) || (n.body || "").match(/(\d+(?:\.\d+)?)\s*NM/i);
@@ -596,7 +601,7 @@ function notamGeom(n) {
   if (pts.length >= 3) { const u = pts.slice(0, -1); const c = [u.reduce((s, p) => s + p[0], 0) / u.length, u.reduce((s, p) => s + p[1], 0) / u.length]; return { type: "poly", pts, center: c }; }
   let c = pts[0];
   if (notamAero(n)) { if (c) return { type: "circle", center: c, r: rm ? +rm[1] : .5 }; if (n.geo && rm) return { type: "circle", center: [n.geo.lat, n.geo.lon], r: +rm[1] }; return null; }   // shown as the airport's NOTAM badge
-  if (!c && n.geo) return { type: "circle", center: [n.geo.lat, n.geo.lon], r: rm ? +rm[1] : n.geo.r };
+  if (!c && n.geo) { const r = rm ? +rm[1] : n.geo.r; return r >= NOTAM_WIDE_NM ? null : { type: "circle", center: [n.geo.lat, n.geo.lon], r }; }
   if (!c) { const ap = AIRPORTS.find(a => a.icao === n.icao); if (ap) c = [ap.lat, ap.lon]; }
   if (!c) return null;
   return { type: "circle", center: c, r: rm ? +rm[1] : 3 };
@@ -607,7 +612,81 @@ function notamValidity(n) {
   return { from: p(m[1]), to: m[2] === "PERM" ? new Date(8.64e15) : p(m[2]), perm: m[2] === "PERM" };
 }
 const SEV = { critical: { s: "#ef4444", bg: "#7f1d1d", t: "#fecaca", op: .16 }, caution: { s: "#f5a524", bg: "#78350f", t: "#fde68a", op: .12 }, info: { s: "#38bdf8", bg: "#0c4a6e", t: "#bae6fd", op: .08 } };
-function notamPopup(n) { const v = notamValidity(n); return `<div class="text-xs space-y-1 max-w-[280px]"><div class="flex justify-between gap-2 pb-1" style="border-bottom:1px solid rgba(148,163,184,.2)"><b class="mono">${esc(n.icao)} • ${esc(n.id)}</b><span class="text-amber-300 text-[10px]">${esc(n.category)}</span></div><div class="font-semibold">${esc(n.title)}</div><div class="text-[11px] text-slate-300">${esc(n.body)}</div><div class="mono text-[10px] text-slate-400">VALID ${esc(n.valid)}${v ? ` (${v.to < new Date() ? "หมดอายุแล้ว" : "ยังมีผล"})` : ""}</div></div>`; }
+// ---- NOTAM in Thai: a word-for-word decoding of the ICAO abbreviations / stock phrases (ICAO Doc 8400), not a
+// free translation. Always shown under the original text, which stays the authority.
+const NTH_DICT = [
+  ["TRIGGER NOTAM", "NOTAM แจ้งเตือนล่วงหน้า (Trigger)"], ["AIRAC AIP SUP", "AIP SUP (รอบ AIRAC)"], ["AIP SUP", "AIP SUP (ภาคผนวกเอกสารแถลงข่าวการบิน)"], ["AIP AMDT", "AIP AMDT (การแก้ไขเอกสารแถลงข่าวการบิน)"],
+  ["SPECIAL USE AIRSPACE", "ห้วงอากาศใช้งานพิเศษ"], ["TEMPORARY RESTRICTED AREA", "เขตจำกัดชั่วคราว"], ["TEMPORARY RESERVED AREA", "เขตสงวนชั่วคราว"], ["RESTRICTED AREA", "เขตจำกัด"], ["PROHIBITED AREA", "เขตห้ามบิน"], ["DANGER AREA", "เขตอันตราย"],
+  ["REVISION OF", "การปรับปรุง"], ["WILL TAKE PLACE", "จะมีการดำเนินการ"], ["TAKE PLACE", "มีการดำเนินการ"], ["TAKES PLACE", "มีการดำเนินการ"], ["STILL VALID", "ยังมีผล"], ["IN PROGRESS", "กำลังดำเนินการ"],
+  ["UNMANNED AIRCRAFT SYSTEMS?", "อากาศยานไร้คนขับ"], ["UNMANNED AIRCRAFT", "อากาศยานไร้คนขับ"], ["UAS", "อากาศยานไร้คนขับ (UAS)"], ["UAV", "อากาศยานไร้คนขับ (UAV)"], ["DRONES?", "โดรน"],
+  ["PARACHUTE JUMPING EXERCISE", "การฝึกกระโดดร่ม"], ["PARACHUTE JUMPING", "การกระโดดร่ม"], ["PJE", "การฝึกกระโดดร่ม (PJE)"], ["GUN FIRING", "การยิงปืน"], ["LIVE FIRING", "การยิงกระสุนจริง"], ["FIRING", "การยิงอาวุธ"],
+  ["MILITARY EXERCISE", "การฝึกทางทหาร"], ["MIL EXER", "การฝึกทางทหาร"], ["EXERCISES?", "การฝึก"], ["EXER", "การฝึก"], ["MIL", "ทางทหาร"], ["MILITARY", "ทางทหาร"],
+  ["SKY LANTERNS?", "โคมลอย"], ["FIREWORKS?", "ดอกไม้ไฟ"], ["BALLOONS?", "บอลลูน"], ["LASER", "แสงเลเซอร์"], ["ROCKETS?", "จรวด"], ["AEROBATICS?", "การบินผาดแผลง"], ["AIR SHOW", "การแสดงการบิน"], ["FLYING DISPLAY", "การแสดงการบิน"],
+  ["AERIAL SURVEY", "การบินสำรวจ"], ["AERIAL PHOTOGRAPHY", "การบินถ่ายภาพทางอากาศ"], ["SURVEY", "การสำรวจ"], ["ROYAL FLIGHT", "เที่ยวบินพระราชวงศ์"], ["VVIP", "VVIP"],
+  ["WORK IN PROGRESS", "มีงานก่อสร้าง/ซ่อม"], ["WIP", "มีงานก่อสร้าง/ซ่อม"], ["MAINTENANCE", "การซ่อมบำรุง"], ["MAINT", "การซ่อมบำรุง"], ["CONST", "การก่อสร้าง"], ["CONSTRUCTION", "การก่อสร้าง"],
+  ["OBSTACLES?", "สิ่งกีดขวาง"], ["OBST", "สิ่งกีดขวาง"], ["CRANES?", "ปั้นจั่น"], ["MOBILE CRANE", "ปั้นจั่นเคลื่อนที่"], ["ERECTED", "ตั้งอยู่"], ["TOWERS?", "เสา/หอ"], ["ANTENNAS?", "เสาอากาศ"], ["MAST", "เสา"], ["CHIMNEY", "ปล่องควัน"], ["BLDG", "อาคาร"], ["BUILDINGS?", "อาคาร"], ["TREES?", "ต้นไม้"], ["WIND TURBINES?", "กังหันลม"], ["POWER LINES?", "สายไฟฟ้าแรงสูง"],
+  ["NOT LGTD", "ไม่มีไฟ"], ["UNLIGHTED", "ไม่มีไฟ"], ["LGTD", "มีไฟ"], ["LIGHTED", "มีไฟ"], ["LGT", "ไฟ"], ["MARKED", "ทำเครื่องหมาย"], ["HGT", "สูง"], ["HEIGHT", "สูง"], ["ELEV", "ระดับสูง"],
+  ["RWY", "ทางวิ่ง"], ["TWY", "ทางขับ"], ["APRON", "ลานจอด"], ["STANDS?", "หลุมจอด"], ["THR", "หัวทางวิ่ง"], ["DTHR", "หัวทางวิ่งเลื่อน"], ["TORA", "TORA (ระยะวิ่งขึ้นที่ใช้ได้)"], ["LDA", "LDA (ระยะลงจอดที่ใช้ได้)"], ["HELIPAD", "ลานจอดเฮลิคอปเตอร์"], ["HELIPORT", "สนามเฮลิคอปเตอร์"], ["AD", "สนามบิน"], ["AERODROME", "สนามบิน"], ["AIRPORT", "สนามบิน"],
+  ["NOT AVBL", "ใช้งานไม่ได้"], ["NOT AVAILABLE", "ใช้งานไม่ได้"], ["AVBL", "ใช้งานได้"], ["U/S", "ใช้การไม่ได้"], ["UNSERVICEABLE", "ใช้การไม่ได้"], ["CLSD", "ปิด"], ["CLOSED", "ปิด"], ["OPN", "เปิด"], ["OPR", "ใช้งาน"], ["OPS", "การปฏิบัติการ"], ["OPERATIONS?", "การปฏิบัติการ"],
+  ["ACTIVATED", "เปิดใช้งาน"], ["DEACTIVATED", "ยกเลิกการใช้งาน"], ["ACT", "เปิดใช้งาน"], ["ACTIVE", "เปิดใช้งาน"], ["ESTABLISHED", "กำหนดขึ้น"], ["CANCELLED", "ยกเลิก"], ["CNL", "ยกเลิก"], ["CHANGED", "เปลี่ยนเป็น"], ["CHG", "เปลี่ยนแปลง"], ["REF", "อ้างอิง"], ["INFO", "ข้อมูล"], ["NEW", "ใหม่"],
+  ["NOT PERMITTED", "ไม่อนุญาต"], ["PERMITTED", "อนุญาต"], ["PROHIBITED", "ห้าม"], ["PPR", "ต้องขออนุญาตล่วงหน้า (PPR)"], ["REQUIRED", "ต้องมี"], ["REQ", "ต้องขอ"], ["CTN", "ระมัดระวัง"], ["CAUTION", "ระมัดระวัง"], ["ADZ", "แนะนำ"], ["ADVISED", "ได้รับคำแนะนำ"], ["PILOTS", "นักบิน"], ["PILOT", "นักบิน"],
+  ["ACFT", "อากาศยาน"], ["AIRCRAFT", "อากาศยาน"], ["HEL", "เฮลิคอปเตอร์"], ["HELICOPTERS?", "เฮลิคอปเตอร์"], ["FLIGHTS?", "การบิน"], ["FLT", "การบิน"], ["TFC", "การจราจรทางอากาศ"], ["TRAFFIC", "การจราจรทางอากาศ"],
+  ["APCH", "การบินเข้าหา"], ["APPROACH", "การบินเข้าหา"], ["DEP", "การบินขาออก"], ["ARR", "การบินขาเข้า"], ["TKOF", "การวิ่งขึ้น"], ["LDG", "การลงจอด"], ["HOLDING", "การบินรอ"], ["CIRCUIT", "วงจรการบิน"],
+  ["FREQ", "ความถี่"], ["TWR", "หอบังคับการบิน"], ["ATC", "หน่วยควบคุมจราจรทางอากาศ"], ["ACC", "ศูนย์ควบคุมการบิน (ACC)"], ["CTR", "เขตควบคุมรอบสนามบิน (CTR)"], ["TMA", "เขตควบคุมการบินเข้าหา (TMA)"], ["FIR", "เขตแถลงข่าวการบิน (FIR)"], ["CONTACT", "ติดต่อ"], ["COORD", "ประสานงาน"], ["COORDINATION", "การประสานงาน"],
+  ["RADIUS", "รัศมี"], ["CENTRE", "จุดศูนย์กลาง"], ["CENTER", "จุดศูนย์กลาง"], ["CENTRED", "มีจุดศูนย์กลาง"], ["CENTERED", "มีจุดศูนย์กลาง"], ["BOUNDED BY", "ล้อมรอบด้วยพิกัด"], ["AREA", "พื้นที่"], ["WI", "ภายใน"], ["WITHIN", "ภายใน"], ["EITHER SIDE OF", "ทั้งสองข้างของ"], ["ALONG", "ตามแนว"], ["BRG", "แบริ่ง"], ["DIST", "ระยะ"],
+  ["LOWER LIMIT", "ขอบล่าง"], ["UPPER LIMIT", "ขอบบน"], ["LOWER", "ขอบล่าง"], ["UPPER", "ขอบบน"], ["GND", "พื้นดิน"], ["SFC", "พื้นผิว"], ["UNL", "ไม่จำกัด"], ["AGL", "เหนือพื้นดิน (AGL)"], ["AMSL", "เหนือระดับน้ำทะเล (AMSL)"], ["ABV", "สูงกว่า"], ["BLW", "ต่ำกว่า"], ["ABOVE", "สูงกว่า"], ["BELOW", "ต่ำกว่า"],
+  ["WEF", "มีผลตั้งแต่"], ["TIL", "จนถึง"], ["UNTIL", "จนถึง"], ["UFN", "จนกว่าจะประกาศเปลี่ยนแปลง"], ["PERM", "ถาวร"], ["DAILY", "ทุกวัน"], ["H24", "ตลอด 24 ชม."], ["SR", "พระอาทิตย์ขึ้น"], ["SS", "พระอาทิตย์ตก"], ["BTN", "ระหว่าง"], ["EXC", "ยกเว้น"], ["DUE TO", "เนื่องจาก"], ["DUE", "เนื่องจาก"], ["FLW", "ดังนี้"], ["FOLLOWING", "ดังต่อไปนี้"], ["FM", "จาก"], ["FROM", "จาก"],
+  ["MON", "จ."], ["TUE", "อ."], ["WED", "พ."], ["THU", "พฤ."], ["FRI", "ศ."], ["SAT", "ส."], ["SUN", "อา."],
+  ["JAN", "ม.ค."], ["FEB", "ก.พ."], ["MAR", "มี.ค."], ["APR", "เม.ย."], ["MAY", "พ.ค."], ["JUN", "มิ.ย."], ["JUL", "ก.ค."], ["AUG", "ส.ค."], ["SEP", "ก.ย."], ["OCT", "ต.ค."], ["NOV", "พ.ย."], ["DEC", "ธ.ค."],
+  ["THAILAND'S", "ของประเทศไทย"], ["THAILAND", "ประเทศไทย"], ["AT", "ที่"], ["IN", "ใน"], ["TO", "ถึง"], ["BY", "โดย"], ["AND", "และ"], ["OR", "หรือ"], ["WITH", "พร้อม"], ["FOR", "สำหรับ"], ["THE", ""], ["OF", ""], ["IS", ""], ["ARE", ""], ["WILL BE", "จะ"], ["BE", ""]];
+const NTH_RE = new RegExp(`(?<![A-Z0-9/])(${NTH_DICT.map(([k]) => k.replace(/[/.]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|")})(?![A-Z0-9/])`, "g");
+const NTH_MAP = NTH_DICT.map(([k, v]) => [new RegExp(`^(?:${k.replace(/[/.]/g, "\\$&")})$`), v]);
+function notamTh(text) {
+  let t = String(text || "").toUpperCase().replace(/\s+/g, " ");
+  t = t.replace(/(\d+(?:\.\d+)?)\s?(FT|FEET)\b/g, "$1 ฟุต").replace(/(\d+(?:\.\d+)?)\s?NM\b/g, "$1 ไมล์ทะเล").replace(/(\d+(?:\.\d+)?)\s?KM\b/g, "$1 กม.").replace(/(\d+(?:\.\d+)?)\s?M\b/g, "$1 เมตร")
+    .replace(/\bFL\s?(\d{2,3})\b/g, "FL$1");
+  t = t.replace(NTH_RE, w => { const e = NTH_MAP.find(([r]) => r.test(w)); return e ? e[1] : w; });
+  return t.replace(/ {2,}/g, " ").replace(/ ([.,:])/g, "$1").trim();
+}
+const TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const thTime = d => { const l = new Date(d.getTime() + 7 * 3600e3); return `${l.getUTCDate()} ${TH_MON[l.getUTCMonth()]} ${l.getUTCFullYear()} ${String(l.getUTCHours()).padStart(2, "0")}:${String(l.getUTCMinutes()).padStart(2, "0")} น.`; };
+function notamValidTh(n) { const v = notamValidity(n); if (!v) return ""; return `${thTime(v.from)} – ${v.perm ? "ถาวร" : thTime(v.to)} (เวลาไทย)`; }
+function notamBodyHtml(n, big) {   // Thai decoding first, then the original NOTAM text (the authority)
+  const th = notamTh(n.body), fs = big ? "text-[12px]" : "text-[11px]", utc = /\b\d{4}\s?-\s?\d{4}\b/.test(n.body) ? " • เวลาในข้อความเป็น UTC (ไทย = UTC+7)" : "";
+  return `<div class="${fs} text-emerald-100 leading-snug rounded-lg px-1.5 py-1" style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25)"><div class="text-[9px] text-emerald-400 font-semibold mb-0.5">ถอดความภาษาไทย (อัตโนมัติ — ยึดต้นฉบับ)${utc}</div>${esc(th)}</div>
+    <div class="${fs} text-slate-300 leading-snug mono">${esc(n.body)}</div>`;
+}
+function notamPopup(n, inList) { const v = notamValidity(n), now = new Date(), st = !v ? "" : v.to < now ? "หมดอายุแล้ว" : v.from > now ? "ยังไม่เริ่ม" : "มีผลอยู่";
+  return `<div class="text-xs space-y-1 ${inList ? "" : "max-w-[290px]"}">${inList ? "" : `<div class="flex justify-between gap-2 pb-1" style="border-bottom:1px solid rgba(148,163,184,.2)"><b class="mono">${esc(n.icao)} • ${esc(n.id)}</b><span class="text-amber-300 text-[10px]">${esc(n.category)}</span></div><div class="font-semibold">${esc(n.title)}</div>`}
+    <div class="space-y-1${inList ? "" : " overflow-y-auto"}"${inList ? "" : ` style="max-height:var(--ntm-h)"`}>${notamBodyHtml(n)}<div class="text-[10px] text-sky-200">มีผล ${notamValidTh(n) || esc(n.valid)}${st ? ` <b class="${st === "มีผลอยู่" ? "text-emerald-300" : "text-slate-400"}">(${st})</b>` : ""}</div><div class="mono text-[10px] text-slate-500">VALID ${esc(n.valid)} UTC</div></div></div>`; }
+// Popups on the main map auto-pan clear of the floating header / radar bar / FIR chip / side rail / HUD, which sit
+// above the map and used to hide the top of a popup.
+{ const adj = L.Popup.prototype._adjustPan;
+  L.Popup.prototype._adjustPan = function () {
+    if (this._map === map) { const r = map.getContainer().getBoundingClientRect(), box = el => el && !el.classList.contains("hidden") && el.offsetParent ? el.getBoundingClientRect() : null;
+      let top = 10, left = 10, bottom = 10;
+      document.querySelectorAll("body > header, #radar-bar, #ntm-fir").forEach(el => { const b = box(el); if (b) top = Math.max(top, b.bottom - r.top + 8); });
+      const rail = box($("btn-zoom-in") && $("btn-zoom-in").parentElement); if (rail && rail.left - r.left < 40) left = Math.max(left, rail.right - r.left + 8);
+      const hud = box($("hud")); if (hud && hud.height) bottom = Math.max(bottom, r.bottom - hud.top + 8);
+      if (top + bottom < r.height - 120) { this.options.autoPanPaddingTopLeft = L.point(left, top); this.options.autoPanPaddingBottomRight = L.point(10, bottom); } }
+    return adj.apply(this, arguments); }; }
+// Tap on the map: every NOTAM shape under the finger, smallest first (big areas no longer hide the small ones).
+let NSHAPES = [];
+function notamsAt(ll) {
+  const p = [ll.lat, ll.lng];
+  return NSHAPES.filter(({ g }) => g.type === "circle" ? distNM(p[0], p[1], g.center[0], g.center[1]) <= g.r : g.type === "poly" ? inPoly(p, g.pts) : g.pts.some((q, i) => i < g.pts.length - 1 && segDistNM(p, q, g.pts[i + 1]) <= g.r))
+    .sort((a, b) => a.area - b.area).map(x => x.n);
+}
+function notamListPopup(ns) {
+  if (ns.length === 1) return notamPopup(ns[0]);
+  return `<div class="text-xs max-w-[300px]"><div class="pb-1 mb-1 font-semibold" style="border-bottom:1px solid rgba(148,163,184,.2)">NOTAM ที่จุดนี้ ${ns.length} รายการ <span class="text-slate-400 font-normal">(พื้นที่เล็กสุดก่อน)</span></div>
+    <div class="space-y-1 overflow-y-auto" style="max-height:var(--ntm-h)">${ns.map((n, i) => { const st = SEV[n.severity] || SEV.info;
+      return `<details class="ntm-li rounded-lg" style="border:1px solid ${st.s}55"${i === 0 ? " open" : ""}><summary class="px-1.5 py-1 cursor-pointer"><b class="mono" style="color:${st.t}">${esc(n.id)}</b> <span class="text-slate-200">${esc(n.title)}</span></summary><div class="px-1.5 pb-1.5">${notamPopup(n, true)}</div></details>`; }).join("")}</div></div>`;
+}
+const ntmPopW = () => Math.max(220, Math.min(320, map.getSize().x - 120));
+function notamTap(e) { L.DomEvent.stop(e); const ns = notamsAt(e.latlng); if (!ns.length) return;
+  L.popup({ maxWidth: ntmPopW() }).setLatLng(e.latlng).setContent(notamListPopup(ns)).openOn(map); }
+
 function filteredNotams() {
   const icF = $("notam-icao-filter").value, caF = $("notam-cat-filter").value;
   const onRoute = new Set(routeNotamHits().map(h => h.n.id));
@@ -619,7 +698,7 @@ function aeroNotamGroups(list) {   // { ICAO: [notams without own geometry] } fo
 function aeroNotamPopup(icao, ns) {
   const ap = AIRPORTS.find(a => a.icao === icao), now = new Date();
   return `<div class="text-xs max-w-[300px]"><div class="pb-1 mb-1" style="border-bottom:1px solid rgba(148,163,184,.2)"><b class="mono">${esc(icao)}</b> ${esc(ap ? ap.nameTh : "")} — NOTAM สนามบิน ${ns.length} รายการ</div>
-    <div class="space-y-1.5 overflow-y-auto" style="max-height:260px">${ns.map(n => { const v = notamValidity(n), act = v && v.from <= now; return `<div><div class="mono text-[11px]"><b class="text-white">${esc(n.id)}</b> <span class="text-slate-400">${esc(n.valid)}</span>${act ? ' <span class="text-emerald-300">มีผลอยู่</span>' : ' <span class="text-slate-500">ยังไม่เริ่ม</span>'}</div><div class="text-[11px] text-slate-300 leading-snug">${esc(n.body)}</div></div>`; }).join("")}</div></div>`;
+    <div class="space-y-1.5 overflow-y-auto" style="max-height:var(--ntm-h)">${ns.map(n => { const v = notamValidity(n), act = v && v.from <= now; return `<div><div class="mono text-[11px]"><b class="text-white">${esc(n.id)}</b> <span class="text-slate-400">${esc(n.valid)}</span>${act ? ' <span class="text-emerald-300">มีผลอยู่</span>' : ' <span class="text-slate-500">ยังไม่เริ่ม</span>'}</div>${notamBodyHtml(n)}</div>`; }).join("")}</div></div>`;
 }
 // NOTAM shapes are drawn on a canvas, not as hundreds of SVG paths (the live list has ~300 NOTAMs, most of them
 // aerodrome obstacles with coordinates — SVG + a label per NOTAM made zooming stutter). They share the OSM canvas: a
@@ -642,15 +721,26 @@ function renderNotamLayer() {
   const list = filteredNotams(), R = { renderer: notamCanvas };
   Object.entries(aeroNotamGroups(list)).forEach(([icao, ns]) => { const ap = AIRPORTS.find(a => a.icao === icao), crit = ns.some(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body));
     L.marker([ap.lat, ap.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="ntm-ad${crit ? " crit" : ""}">N ${ns.length}</div>` }) }).bindPopup(() => aeroNotamPopup(icao, ns), { maxWidth: 320 }).addTo(L_notam); });
-  list.forEach(n => {
-    const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info; const pop = () => notamPopup(n);
-    if (g.type === "poly") L.polygon(g.pts, { ...R, color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
-    else if (g.type === "line") { L.polyline(g.pts, { ...R, color: st.s, weight: 3, dashArray: "6,4" }).bindPopup(pop).addTo(L_notam); g.pts.forEach(p => L.circle(p, { ...R, radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5, interactive: false }).addTo(L_notam)); }
-    else L.circle(g.center, { ...R, radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
-    if (!notamAero(n)) NTAGS.push({ c: L.latLng(g.center), pop, icon: L.divIcon({ className: "", html: `<div class="ntm-tag" style="display:inline-flex;padding:1px 5px;border-radius:5px;background:${st.bg};border:1.5px solid ${st.s};color:${st.t};font:700 9px 'IBM Plex Mono',monospace;white-space:nowrap">▲ ${esc(n.id)}</div>`, iconSize: [70, 16], iconAnchor: [35, 8] }) });
+  const areaOf = g => g.type === "circle" ? Math.PI * g.r * g.r : g.type === "line" ? g.pts.reduce((s, q, i) => i ? s + distNM(g.pts[i - 1][0], g.pts[i - 1][1], q[0], q[1]) : s, 0) * 2 * g.r
+    : Math.abs(g.pts.reduce((s, q, i) => { const o = g.pts[(i + 1) % g.pts.length]; return s + q[1] * o[0] - o[1] * q[0]; }, 0)) / 2 * 3600 * Math.cos(g.center[0] * Math.PI / 180);
+  NSHAPES = list.map(n => { const g = notamGeom(n); return g && { n, g, area: areaOf(g) }; }).filter(Boolean).sort((a, b) => b.area - a.area);   // big first = drawn underneath
+  NSHAPES.forEach(({ n, g }) => {
+    const st = SEV[n.severity] || SEV.info;
+    if (g.type === "poly") L.polygon(g.pts, { ...R, color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).on("click", notamTap).addTo(L_notam);
+    else if (g.type === "line") { L.polyline(g.pts, { ...R, color: st.s, weight: 3, dashArray: "6,4" }).on("click", notamTap).addTo(L_notam); g.pts.forEach(p => L.circle(p, { ...R, radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5 }).on("click", notamTap).addTo(L_notam)); }
+    else L.circle(g.center, { ...R, radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).on("click", notamTap).addTo(L_notam);
+    if (!notamAero(n)) NTAGS.push({ c: L.latLng(g.center), pop: () => notamPopup(n), icon: L.divIcon({ className: "", html: `<div class="ntm-tag" style="display:inline-flex;padding:1px 5px;border-radius:5px;background:${st.bg};border:1.5px solid ${st.s};color:${st.t};font:700 9px 'IBM Plex Mono',monospace;white-space:nowrap">▲ ${esc(n.id)}</div>`, iconSize: [70, 16], iconAnchor: [35, 8] }) });
   });
+  NWIDE = list.filter(notamWide); renderFirChip();
   syncNotamTags();
 }
+// FIR-wide NOTAMs (no place on the map): one chip under the radar bar, tap → list.
+let NWIDE = [];
+function renderFirChip() { const b = $("ntm-fir"); if (!b) return; const on = map.hasLayer(L_notam) && NWIDE.length;
+  b.classList.toggle("hidden", !on); if (on) b.querySelector("span").textContent = `NOTAM ทั้ง FIR ${NWIDE.length}`; }
+$("ntm-fir").addEventListener("click", () => { if (!NWIDE.length) return;
+  L.popup({ maxWidth: ntmPopW() }).setLatLng(map.getCenter()).setContent(notamListPopup(NWIDE).replace("NOTAM ที่จุดนี้", "NOTAM ทั้ง FIR (ไม่มีพื้นที่เฉพาะ)").replace("(พื้นที่เล็กสุดก่อน)", "(แตะเพื่อดู)")).openOn(map); });
+L_notam.on("add remove", () => setTimeout(renderFirChip));
 
 // =========================================================================
 // 4. ROUTE, NAVLOG (WIND TRIANGLE), PROFILE
@@ -1266,8 +1356,8 @@ function renderNotams() {
   const now = new Date();
   $("notams-list").innerHTML = list.length ? list.map(n => { const v = notamValidity(n), exp = v && v.to < now, sty = { critical: "border-rose-500/40 bg-rose-950/15", caution: "border-amber-500/40 bg-amber-950/15", info: "border-[#1c2638] bg-[#0c1322]" }[n.severity] || "";
     return `<div class="border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
-      <div class="text-[13px] font-semibold">${esc(n.title)}</div><p class="text-[12px] text-slate-300 leading-relaxed">${esc(n.body)}</p>
-      <div class="flex justify-between items-center"><span class="mono text-[11px] text-slate-400">VALID ${esc(n.valid)}</span><span class="flex gap-1"><button data-nfly="${esc(n.id)}" class="btn btn-sm">แผนที่</button>${n.series === "LOCAL" ? `<button data-ndel="${esc(n.id)}" class="btn btn-sm btn-red">ลบ</button>` : ""}</span></div></div>`; }).join("")
+      <div class="text-[13px] font-semibold">${esc(n.title)}</div><div class="space-y-1">${notamBodyHtml(n, true)}</div>
+      <div class="flex justify-between items-center"><span class="text-[11px] text-slate-400"><span class="text-sky-200">${notamValidTh(n)}</span><br><span class="mono">VALID ${esc(n.valid)} UTC</span></span><span class="flex gap-1"><button data-nfly="${esc(n.id)}" class="btn btn-sm">แผนที่</button>${n.series === "LOCAL" ? `<button data-ndel="${esc(n.id)}" class="btn btn-sm btn-red">ลบ</button>` : ""}</span></div></div>`; }).join("")
     : `<div class="text-center text-[13px] text-slate-500 py-6">ไม่พบ NOTAM ตามตัวกรอง</div>`;
   renderNotamLayer();
 }
