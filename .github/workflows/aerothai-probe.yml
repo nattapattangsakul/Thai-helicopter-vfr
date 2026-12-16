@@ -38,10 +38,11 @@ jobs:
               fs.writeFileSync("out/" + pg + "-form.html", await p.content());
             }
             await go("https://notamthai.aerothai.aero/NotamByFIR.aspx");
-            for (const i of await p.locator("input[type=text]:visible").all()) { await i.fill("VTBB").catch(() => {}); }
-            await p.locator("#bt_submit").click(); await p.waitForLoadState("networkidle").catch(() => {}); await p.waitForTimeout(5000);
-            fs.writeFileSync("out/NotamByFIR-result.html", await p.content());
-            fs.writeFileSync("out/NotamByFIR-result.txt", await p.evaluate(() => document.body.innerText));
+            await p.fill("#tb_fir", "VTBB");
+            const [r] = await Promise.all([p.context().waitForEvent("page", { timeout: 60000 }), p.locator("#bt_submit").click()]);
+            await r.waitForLoadState("networkidle", { timeout: 90000 }).catch(() => {}); await r.waitForTimeout(3000);
+            fs.writeFileSync("out/NotamByFIR-result.html", await r.content());
+            fs.writeFileSync("out/NotamByFIR-result.txt", await r.evaluate(() => document.body.innerText));
             fs.writeFileSync("out/net.txt", net.join("\n\n"));
             await b.close(); console.log("saved", fs.readdirSync("out").map(f => f + ":" + fs.statSync("out/" + f).size).join(" "));
           })().catch(e => { console.log("ERROR", String(e.message).split(process.env.AU).join("<u>").slice(0, 300)); process.exit(1); });
