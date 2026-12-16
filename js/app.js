@@ -621,17 +621,35 @@ function aeroNotamPopup(icao, ns) {
   return `<div class="text-xs max-w-[300px]"><div class="pb-1 mb-1" style="border-bottom:1px solid rgba(148,163,184,.2)"><b class="mono">${esc(icao)}</b> ${esc(ap ? ap.nameTh : "")} — NOTAM สนามบิน ${ns.length} รายการ</div>
     <div class="space-y-1.5 overflow-y-auto" style="max-height:260px">${ns.map(n => { const v = notamValidity(n), act = v && v.from <= now; return `<div><div class="mono text-[11px]"><b class="text-white">${esc(n.id)}</b> <span class="text-slate-400">${esc(n.valid)}</span>${act ? ' <span class="text-emerald-300">มีผลอยู่</span>' : ' <span class="text-slate-500">ยังไม่เริ่ม</span>'}</div><div class="text-[11px] text-slate-300 leading-snug">${esc(n.body)}</div></div>`; }).join("")}</div></div>`;
 }
+// NOTAM shapes are drawn on a canvas, not as hundreds of SVG paths (the live list has ~300 NOTAMs, most of them
+// aerodrome obstacles with coordinates — SVG + a label per NOTAM made zooming stutter). They share the OSM canvas: a
+// canvas only hit-tests its own shapes and swallows the tap otherwise, so a second canvas under it would be untappable. Labels ("▲ J1234/26") are
+// only for area NOTAMs (aerodrome ones are counted on the airport's "N n" badge), only from NOTAM_TAG_Z (CSS hid
+// them below it anyway) and only near the view — every marker is repositioned on each zoom, on screen or not.
+const notamCanvas = osmCanvas, L_ntag = L.layerGroup(), NOTAM_TAG_Z = 9; let NTAGS = [];
+function syncNotamTags() {
+  const on = map.hasLayer(L_notam) && map.getZoom() >= NOTAM_TAG_Z;
+  if (on !== map.hasLayer(L_ntag)) on ? L_ntag.addTo(map) : L_ntag.remove(); if (!on) return;
+  const b = map.getBounds().pad(.5);
+  NTAGS.forEach(t => { const want = b.contains(t.c), has = t.m && L_ntag.hasLayer(t.m);
+    if (want && !has) (t.m = t.m || L.marker(t.c, { icon: t.icon, zIndexOffset: 250 }).bindPopup(t.pop)).addTo(L_ntag);
+    else if (!want && has && !t.m.isPopupOpen()) L_ntag.removeLayer(t.m); });
+}
+map.on("zoomend moveend", syncNotamTags);
+L_notam.on("add remove", () => setTimeout(syncNotamTags));
 function renderNotamLayer() {
-  L_notam.clearLayers();
-  Object.entries(aeroNotamGroups(filteredNotams())).forEach(([icao, ns]) => { const ap = AIRPORTS.find(a => a.icao === icao), crit = ns.some(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body));
+  L_notam.clearLayers(); L_ntag.clearLayers(); NTAGS = [];
+  const list = filteredNotams(), R = { renderer: notamCanvas };
+  Object.entries(aeroNotamGroups(list)).forEach(([icao, ns]) => { const ap = AIRPORTS.find(a => a.icao === icao), crit = ns.some(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body));
     L.marker([ap.lat, ap.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="ntm-ad${crit ? " crit" : ""}">N ${ns.length}</div>` }) }).bindPopup(() => aeroNotamPopup(icao, ns), { maxWidth: 320 }).addTo(L_notam); });
-  filteredNotams().forEach(n => {
+  list.forEach(n => {
     const g = notamGeom(n); if (!g) return; const st = SEV[n.severity] || SEV.info; const pop = () => notamPopup(n);
-    if (g.type === "poly") L.polygon(g.pts, { color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
-    else if (g.type === "line") { L.polyline(g.pts, { color: st.s, weight: 3, dashArray: "6,4" }).bindPopup(pop).addTo(L_notam); g.pts.forEach(p => L.circle(p, { radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5 }).addTo(L_notam)); }
-    else L.circle(g.center, { radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
-    L.marker(g.center, { icon: L.divIcon({ className: "", html: `<div class="ntm-tag" style="display:inline-flex;padding:1px 5px;border-radius:5px;background:${st.bg};border:1.5px solid ${st.s};color:${st.t};font:700 9px 'IBM Plex Mono',monospace;white-space:nowrap">▲ ${esc(n.id)}</div>`, iconSize: [70, 16], iconAnchor: [35, 8] }), zIndexOffset: 250 }).bindPopup(pop).addTo(L_notam);
+    if (g.type === "poly") L.polygon(g.pts, { ...R, color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
+    else if (g.type === "line") { L.polyline(g.pts, { ...R, color: st.s, weight: 3, dashArray: "6,4" }).bindPopup(pop).addTo(L_notam); g.pts.forEach(p => L.circle(p, { ...R, radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5, interactive: false }).addTo(L_notam)); }
+    else L.circle(g.center, { ...R, radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).bindPopup(pop).addTo(L_notam);
+    if (!notamAero(n)) NTAGS.push({ c: L.latLng(g.center), pop, icon: L.divIcon({ className: "", html: `<div class="ntm-tag" style="display:inline-flex;padding:1px 5px;border-radius:5px;background:${st.bg};border:1.5px solid ${st.s};color:${st.t};font:700 9px 'IBM Plex Mono',monospace;white-space:nowrap">▲ ${esc(n.id)}</div>`, iconSize: [70, 16], iconAnchor: [35, 8] }) });
   });
+  syncNotamTags();
 }
 
 // =========================================================================
