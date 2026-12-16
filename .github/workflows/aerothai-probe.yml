@@ -30,13 +30,14 @@ jobs:
             p.on("request", q => { if (q.method() === "POST") net.push("POST " + q.url() + "\n" + (q.postData() || "").replace(/(Password|UserName)[^&]*/gi, "$1=<x>").slice(0, 3000)); });
             await p.goto(LOGIN, { waitUntil: "networkidle" });
             await p.fill("#UserName", process.env.AU); await p.fill("#Password", process.env.AP);
-            await Promise.all([p.waitForURL(/notamthai/, { timeout: 30000 }), p.locator("#btnLogin button, #btnLogin").first().click()]);
-            await p.waitForLoadState("networkidle").catch(() => {});
+            await Promise.all([p.waitForURL(u => /notamthai\.aerothai\.aero/.test(String(u)) && !/Login\.aspx/i.test(String(u)), { timeout: 30000 }), p.locator("#btnLogin button, #btnLogin").first().click()]);
+            await p.waitForLoadState("networkidle").catch(() => {}); await p.waitForTimeout(2000);
+            const go = async u => { for (let i = 0; i < 3; i++) { try { return await p.goto(u, { waitUntil: "networkidle" }); } catch (e) { if (i === 2) throw e; await p.waitForTimeout(2000); } } };
             for (const pg of ["NotamByFIR", "ChecklistBySeries", "SummaryBySeries"]) {
-              await p.goto("https://notamthai.aerothai.aero/" + pg + ".aspx", { waitUntil: "networkidle" });
+              await go("https://notamthai.aerothai.aero/" + pg + ".aspx");
               fs.writeFileSync("out/" + pg + "-form.html", await p.content());
             }
-            await p.goto("https://notamthai.aerothai.aero/NotamByFIR.aspx", { waitUntil: "networkidle" });
+            await go("https://notamthai.aerothai.aero/NotamByFIR.aspx");
             for (const i of await p.locator("input[type=text]:visible").all()) { await i.fill("VTBB").catch(() => {}); }
             await p.locator("#bt_submit").click(); await p.waitForLoadState("networkidle").catch(() => {}); await p.waitForTimeout(5000);
             fs.writeFileSync("out/NotamByFIR-result.html", await p.content());
