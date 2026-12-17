@@ -103,6 +103,36 @@ const ATC_NAMES = {
   APP: ["Approach", "ควบคุมการบินเขตประชิดสนามบิน"], ARR: ["Arrival", "ควบคุมขาเข้า"], DEP: ["Departure", "ควบคุมขาออก"],
   DAR: ["Arrival Radar", "ควบคุมขาเข้า (เรดาร์)"], INFO: ["Information", "ให้ข่าวสารการบิน"], AFIS: ["Flight Information (AFIS)", "บริการข่าวสารการบินสนามบิน"]
 };
+// ---- Aerodrome frequencies: AIP AD 2.18 (data/ad-freq.json, scripts/fetch-adfreq.mjs, refreshed daily from the
+// CAAT eAIP) replace the hand-entered `atc` of an airport when the AIP lists any; airports the AIP lists as NIL or
+// does not include keep theirs, marked as not confirmed by the AIP (atcSrcLine).
+const ADF = { d: null };
+const AIP_SVC = { TWR: "TWR", APP: "APP", GND: "GND", SMC: "SMC", ATIS: "ATIS", DEL: "DEL", CLD: "DEL", CDC: "CDC", ARR: "ARR", DEP: "DEP", AFIS: "AFIS", "G/A/G": "INFO", FIS: "INFO", INFO: "INFO" };
+function aipAtc(rows, calls = {}) {   // → { key: "freqs • hours" }; fills calls[key] = AIP call sign
+  const out = {}, notes = {};   // footnotes ("2) Clearance delivery for helicopters …") apply to the whole table
+  const starEm = rows.some(r => /\*\s*Emergency/i.test(r.rmk || ""));   // "*" marks the emergency frequencies
+  rows.forEach(r => String(r.rmk || "").replace(/(\d\))\s*([^*]*?)(?=\s*(?:\d\)|\*)|$)/g, (_, k, t) => { if (t.trim()) notes[k] ??= t.trim(); }));
+  rows.forEach(r => {
+    if (/^AFS$/i.test(r.svc)) return;   // HF point-to-point (aeronautical fixed service), not air-ground
+    const emerg = f => f.f === "121.5" || f.f === "243.0" || (f.note === "*" ? starEm : /emergency/i.test(notes[f.note] || ""));
+    let fs = r.freqs.filter(f => f.band === "VHF" && !emerg(f)); if (!fs.length) fs = r.freqs.filter(f => f.band === "UHF" && !emerg(f));
+    if (!fs.length) return;
+    const seen = new Set(), val = fs.filter(f => !seen.has(f.f) && seen.add(f.f)).map(f => f.f + (f.note && notes[f.note] && !/^(primary|secondary)/i.test(notes[f.note]) ? ` (${notes[f.note]})` : "")).join(" / ");
+    const hrs = String(r.hrs || "").replace(/\s*\d\)/g, "").trim(), h = !hrs || /^H24$/i.test(hrs) ? "" : /^HJ$/i.test(hrs) ? " • HJ (กลางวัน)" : ` • ${hrs}${/\d/.test(hrs) ? " UTC" : ""}`;
+    let k = AIP_SVC[String(r.svc).toUpperCase()] || r.call || r.svc; if (out[k]) k = r.call || `${k} 2`;
+    out[k] = val + h; if (r.call) calls[k] = r.call;
+  });
+  return out;
+}
+function applyAdFreq(d) {
+  if (!d || !d.ad) return; ADF.d = d;
+  AIRPORTS.forEach(a => { a.atc0 ??= a.atc; const r = d.ad[a.icao], calls = {}, m = r && r.length ? aipAtc(r, calls) : null;
+    if (m && Object.keys(m).length) { a.atc = m; a.atcCall = calls; a.atcSrc = "aip"; } else { a.atc = a.atc0; a.atcCall = null; a.atcSrc = r ? "nil" : "none"; } });
+}
+const atcSrcLine = (ap, fs) => { const d = ADF.d; if (!d) return "";
+  const t = ap.atcSrc === "aip" ? `ที่มา: AIP AD 2.18 • AIRAC ${esc(d.airac)}` : ap.atcSrc === "nil" ? "AIP AD 2.18 ไม่ระบุความถี่ (NIL) — ค่านี้ยังไม่ยืนยันจาก AIP" : "ไม่อยู่ใน AIP AD 2 — ค่านี้ยังไม่ยืนยัน ตรวจกับผู้ดูแลสนามก่อนบิน";
+  return `<div class="${fs} ${ap.atcSrc === "aip" ? "text-slate-500" : "text-amber-300/80"} px-0.5">${t}</div>`; };
+fetch("./data/ad-freq.json").then(r => r.ok ? r.json() : null).then(d => { applyAdFreq(d); try { renderAirportsList(); renderBrief(); } catch (_) {} }).catch(() => {});
 const atcName = k => (ATC_NAMES[k] || [k, ""])[0];
 const atcTh = k => (ATC_NAMES[k] || ["", ""])[1];
 const atcVal = v => esc(v).replace(/\bATZ\b/g, "ATZ (เขตจราจรสนามบิน)").replace(/\bCTR\b/g, "CTR (เขตควบคุม)");
@@ -495,6 +525,8 @@ map.createPane("terrainPane").style.zIndex = 350;
 map.createPane("osmPane").style.zIndex = 420;
 map.createPane("routePane").style.zIndex = 650;
 const osmCanvas = L.canvas({ pane: "osmPane", padding: .3 });
+map.createPane("isoPane").style.zIndex = 380; map.getPane("isoPane").style.pointerEvents = "none";   // isobars (15b2)
+const L_iso = L.layerGroup(), isoCanvas = L.canvas({ pane: "isoPane", padding: .3 });
 const L_ap = L.layerGroup().addTo(map), L_nav = L.layerGroup().addTo(map), L_vfr = L.layerGroup().addTo(map), L_ring = L.layerGroup(),
   L_notam = L.layerGroup().addTo(map), L_terr = L.layerGroup().addTo(map), L_cwp = L.layerGroup().addTo(map), L_route = L.layerGroup().addTo(map), L_gps = L.layerGroup().addTo(map);
 const L_metar = L.layerGroup(), L_wind = L.layerGroup(), L_osmHeli = L.layerGroup(), L_osmPower = L.layerGroup(), L_osmObst = L.layerGroup(), L_scan = L.layerGroup().addTo(map);
@@ -578,7 +610,7 @@ function apPopup(ap) {
     <div class="mono text-[11px] text-cyan-300">${fmtLL(ap.lat, ap.lon)} • ELEV ${ap.elev} ft</div>
     ${mt ? `<div class="mono text-[11px] text-slate-200 bg-black/30 rounded-lg px-1.5 py-1">${esc(mt.raw)}</div>` : wx ? `<div class="mono text-[11px] text-slate-300">${pad3(wx.wdir)}/${wx.wspd}${wx.gust > wx.wspd + 5 ? "G" + wx.gust : ""}kt • VIS ${wx.vis.toFixed(1)}km • ${wx.temp}°C • Q${wx.qnh} <span class="text-slate-500">(โมเดล)</span></div>` : ""}
     <div class="text-[11px] text-slate-300">RWY: ${ap.runways.join(", ")}</div>
-    <div class="mono text-[10px] text-emerald-300 bg-black/30 rounded-lg px-1.5 py-1">${Object.entries(ap.atc).map(([k, v]) => `<div class="flex justify-between gap-2"><span class="text-slate-400">${atcName(k)}</span><span class="text-right">${atcVal(v)}</span></div>`).join("")}</div>
+    <div class="mono text-[10px] text-emerald-300 bg-black/30 rounded-lg px-1.5 py-1">${Object.entries(ap.atc).map(([k, v]) => `<div class="flex justify-between gap-2"><span class="text-slate-400">${atcName(k)}</span><span class="text-right">${atcVal(v)}</span></div>`).join("")}</div>${atcSrcLine(ap, "text-[9px]")}
     ${navaidRows(ap, "text-[11px]")}
     <div class="flex gap-1.5 pt-1"><button onclick="addKey('AP:${ap.icao}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('AP:${ap.icao}')" class="btn btn-sm dto-btn">D→</button><button onclick="inspectAirport('${ap.icao}')" class="btn btn-sm">รายละเอียด</button></div></div>`;
 }
@@ -684,8 +716,15 @@ function notamListPopup(ns) {
       return `<details class="ntm-li rounded-lg" style="border:1px solid ${st.s}55"${i === 0 ? " open" : ""}><summary class="px-1.5 py-1 cursor-pointer"><b class="mono" style="color:${st.t}">${esc(n.id)}</b> <span class="text-slate-200">${esc(n.title)}</span></summary><div class="px-1.5 pb-1.5">${notamPopup(n, true)}</div></details>`; }).join("")}</div></div>`;
 }
 const ntmPopW = () => Math.max(220, Math.min(320, map.getSize().x - 120));
-function notamTap(e) { L.DomEvent.stop(e); const ns = notamsAt(e.latlng); if (!ns.length) return;
-  L.popup({ maxWidth: ntmPopW() }).setLatLng(e.latlng).setContent(notamListPopup(ns)).openOn(map); }
+// NOTAM shapes are not interactive: the map's click handler asks notamsAt() after airports / VORs / VFR points
+// (PL.hit), so a NOTAM area no longer hides the airport and VOR symbols inside it.
+const notamsHere = ll => map.hasLayer(L_notam) ? notamsAt(ll) : [];
+function openNotamsAt(ll, ns = notamsHere(ll)) { if (!ns.length) return false; const { lat, lng } = ll;
+  const foot = `<div class="flex items-center justify-between gap-2 pt-1.5 mt-1" style="border-top:1px solid rgba(148,163,184,.2)"><span class="mono text-[10px] text-cyan-300">${fmtLL(lat, lng)}</span><button onclick="addLL(${lat.toFixed(5)},${lng.toFixed(5)});map.closePopup()" class="btn btn-sm">+ เพิ่มจุดนี้</button></div>`;
+  L.popup({ maxWidth: ntmPopW() }).setLatLng(ll).setContent(notamListPopup(ns).replace(/<\/div>\s*$/, foot + "</div>")).openOn(map); return true; }
+window.ntmAt = (lat, lng) => openNotamsAt(L.latLng(lat, lng));
+const notamHint = (lat, lon) => { const n = notamsHere(L.latLng(lat, lon)).length;   // line in airport / VOR popups
+  return n ? `<button onclick="ntmAt(${lat},${lon})" class="w-full text-left text-[11px] text-amber-200 rounded-lg px-1.5 py-1 mt-1" style="background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.4)">⚠ มี NOTAM ครอบจุดนี้ ${n} รายการ — แตะเพื่อดู</button>` : ""; };
 
 function filteredNotams() {
   const icF = $("notam-icao-filter").value, caF = $("notam-cat-filter").value;
@@ -711,14 +750,14 @@ function syncNotamTags() {
   if (on !== map.hasLayer(L_ntag)) on ? L_ntag.addTo(map) : L_ntag.remove(); if (!on) return;
   const b = map.getBounds().pad(.5);
   NTAGS.forEach(t => { const want = b.contains(t.c), has = t.m && L_ntag.hasLayer(t.m);
-    if (want && !has) (t.m = t.m || L.marker(t.c, { icon: t.icon, zIndexOffset: 250 }).bindPopup(t.pop)).addTo(L_ntag);
-    else if (!want && has && !t.m.isPopupOpen()) L_ntag.removeLayer(t.m); });
+    if (want && !has) (t.m = t.m || L.marker(t.c, { icon: t.icon, zIndexOffset: 250, interactive: false })).addTo(L_ntag);   // taps fall through to the map: airport / VOR first, then the NOTAM list
+    else if (!want && has) L_ntag.removeLayer(t.m); });
 }
 map.on("zoomend moveend", syncNotamTags);
 L_notam.on("add remove", () => setTimeout(syncNotamTags));
 function renderNotamLayer() {
   L_notam.clearLayers(); L_ntag.clearLayers(); NTAGS = [];
-  const list = filteredNotams(), R = { renderer: notamCanvas };
+  const list = filteredNotams(), R = { renderer: notamCanvas, interactive: false };
   Object.entries(aeroNotamGroups(list)).forEach(([icao, ns]) => { const ap = AIRPORTS.find(a => a.icao === icao), crit = ns.some(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body));
     L.marker([ap.lat, ap.lon], { zIndexOffset: 300, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="ntm-ad${crit ? " crit" : ""}">N ${ns.length}</div>` }) }).bindPopup(() => aeroNotamPopup(icao, ns), { maxWidth: 320 }).addTo(L_notam); });
   const areaOf = g => g.type === "circle" ? Math.PI * g.r * g.r : g.type === "line" ? g.pts.reduce((s, q, i) => i ? s + distNM(g.pts[i - 1][0], g.pts[i - 1][1], q[0], q[1]) : s, 0) * 2 * g.r
@@ -726,9 +765,9 @@ function renderNotamLayer() {
   NSHAPES = list.map(n => { const g = notamGeom(n); return g && { n, g, area: areaOf(g) }; }).filter(Boolean).sort((a, b) => b.area - a.area);   // big first = drawn underneath
   NSHAPES.forEach(({ n, g }) => {
     const st = SEV[n.severity] || SEV.info;
-    if (g.type === "poly") L.polygon(g.pts, { ...R, color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).on("click", notamTap).addTo(L_notam);
-    else if (g.type === "line") { L.polyline(g.pts, { ...R, color: st.s, weight: 3, dashArray: "6,4" }).on("click", notamTap).addTo(L_notam); g.pts.forEach(p => L.circle(p, { ...R, radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5 }).on("click", notamTap).addTo(L_notam)); }
-    else L.circle(g.center, { ...R, radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).on("click", notamTap).addTo(L_notam);
+    if (g.type === "poly") L.polygon(g.pts, { ...R, color: st.s, weight: 1.6, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).addTo(L_notam);
+    else if (g.type === "line") { L.polyline(g.pts, { ...R, color: st.s, weight: 3, dashArray: "6,4" }).addTo(L_notam); g.pts.forEach(p => L.circle(p, { ...R, radius: g.r * 1852, color: st.s, weight: 1, dashArray: "3,4", fillOpacity: st.op * .5 }).addTo(L_notam)); }
+    else L.circle(g.center, { ...R, radius: Math.max(.05, g.r) * 1852, color: st.s, weight: 1.5, dashArray: "5,4", fillColor: st.s, fillOpacity: st.op }).addTo(L_notam);
     if (!notamAero(n)) NTAGS.push({ c: L.latLng(g.center), pop: () => notamPopup(n), icon: L.divIcon({ className: "", html: `<div class="ntm-tag" style="display:inline-flex;padding:1px 5px;border-radius:5px;background:${st.bg};border:1.5px solid ${st.s};color:${st.t};font:700 9px 'IBM Plex Mono',monospace;white-space:nowrap">▲ ${esc(n.id)}</div>`, iconSize: [70, 16], iconAnchor: [35, 8] }) });
   });
   NWIDE = list.filter(notamWide); renderFirChip();
@@ -1334,7 +1373,7 @@ function showAirportDetail(icao) {
   c.innerHTML = `<div class="flex justify-between gap-2"><div><div class="text-[15px] font-bold text-emerald-300">${ap.icao} / ${ap.iata} — ${esc(ap.nameTh)}</div><div class="mono text-[11px] text-slate-400">${fmtLL(ap.lat, ap.lon)} • ELEV ${ap.elev} ft • ${esc(ap.type)}</div></div><button id="ap-close" class="btn btn-sm">✕</button></div>
     ${wxLine(ap, "WX")}
     <div class="text-[12px] text-slate-300"><b>RWY:</b> ${ap.runways.join(", ")} • <span class="mono">☀ ${ict(st.rise)}–${ict(st.set)}</span></div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">${Object.entries(ap.atc).map(([k, v]) => `<div class="flex justify-between bg-[#070b14] border border-[#1c2638] rounded-lg px-2 py-1 mono text-[12px]"><span class="text-slate-400 leading-tight">${atcName(k)}${atcTh(k) ? `<small class="block text-[10px] text-slate-500 font-sans">${atcTh(k)}</small>` : ""}</span><span class="text-emerald-300 text-right">${atcVal(v)}</span></div>`).join("")}</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">${Object.entries(ap.atc).map(([k, v]) => `<div class="flex justify-between bg-[#070b14] border border-[#1c2638] rounded-lg px-2 py-1 mono text-[12px]"><span class="text-slate-400 leading-tight">${atcName(k)}${atcTh(k) ? `<small class="block text-[10px] text-slate-500 font-sans">${atcTh(k)}</small>` : ""}</span><span class="text-emerald-300 text-right">${atcVal(v)}</span></div>`).join("")}</div>${atcSrcLine(ap, "text-[11px]")}
     ${navaidRows(ap)}
     <div class="text-[12px] bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl p-2"><b>Heli note:</b> ${esc(ap.heliNote)}</div>
     <div class="flex gap-2"><button onclick="addKey('AP:${ap.icao}')" class="btn btn-go flex-1">+ เพิ่มในแผนบิน</button><button id="ap-fly" class="btn">โฟกัสแผนที่</button></div>`;
@@ -1739,7 +1778,7 @@ for (const [id, k] of Object.entries(BIND)) $(id).addEventListener("input", e =>
   S[k] = num(e.target.value); if (["tas", "burn", "bew", "mtow", "cap"].includes(k)) { S.preset = "custom"; $("s-preset").value = "custom"; }
   saveS(); renderRoute(); if (k === "alt") scheduleTerrainOverlay(); if (k === "vismin" || k === "ceilmin") { renderAirportsList(); renderWxCards(); renderMetarLayer(); }
 });
-$("s-etd").addEventListener("change", e => { S.etd = e.target.value; saveS(); renderRoute(); if (map.hasLayer(L_wind)) scheduleWind(); });
+$("s-etd").addEventListener("change", e => { S.etd = e.target.value; saveS(); renderRoute(); if (map.hasLayer(L_wind)) scheduleWind(); if (map.hasLayer(L_iso)) scheduleIso(); });
 $("s-altn").addEventListener("change", e => { S.altn = e.target.value; saveS(); renderRoute(); });
 $("s-preset").addEventListener("change", e => { const p = HELI_PRESETS[e.target.value]; S.preset = e.target.value; if (p && p.tas) { Object.assign(S, { tas: p.tas, burn: p.burn, fob: p.fob, cap: p.cap, bew: p.bew, mtow: p.mtow }); fillInputs(); } saveS(); renderRoute(); toast(p.tas ? `ตั้งค่า ${p.name} (ค่าประมาณ — ตรวจกับ RFM)` : "กำหนดเอง"); });
 $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pax").value = S.pax; saveS(); renderRoute(); };
@@ -1749,13 +1788,14 @@ $("btn-pax-calc").onclick = () => { S.pax = num($("pax-n").value) * 190; $("s-pa
 // =========================================================================
 $("bm-gallery").addEventListener("click", e => { const b = e.target.closest("[data-bm]"); if (b) setBasemap(b.dataset.bm); });
 $("coord-format-select").onchange = e => { S.coord = e.target.value; saveS(); renderRoute(); renderCwps(); renderAirportsList(); renderMapMarkers(); map.closePopup(); };
-const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-asp-p", "tg-asp-r", "tg-asp-d", "tg-asp-tra", "tg-asp-adiz"];
+const LAYER_TOGGLES = ["tg-airports", "tg-navaids", "tg-vfr", "tg-cwp", "tg-notams", "tg-rings", "tg-terrain", "tg-radar", "tg-metar", "tg-wind", "tg-isobar", "tg-sat", "tg-osm-heli", "tg-osm-power", "tg-osm-obst", "tg-asp-p", "tg-asp-r", "tg-asp-d", "tg-asp-tra", "tg-asp-adiz"];
 function saveLayers() { const o = {}; LAYER_TOGGLES.forEach(id => o[id] = $(id).checked); o.windLevel = $("wind-level").value; o.wxSrc = $("wx-src").value; o.satLayer = $("sat-layer").value; o.satDay = $("sat-day").value; LS.set(K.layers, o); }
 const tg = (id, layer, extra) => $(id).addEventListener("change", e => { e.target.checked ? layer.addTo(map) : map.removeLayer(layer); extra && extra(e.target.checked); saveLayers(); if (typeof PL !== "undefined") pointsRedraw(); });
 tg("tg-airports", L_ap); tg("tg-navaids", L_nav); tg("tg-vfr", L_vfr); tg("tg-cwp", L_cwp); tg("tg-notams", L_notam); tg("tg-rings", L_ring);
 tg("tg-terrain", L_terr, scheduleTerrainOverlay);
 tg("tg-metar", L_metar, on => on && !Object.keys(state.metar).length && loadMetar());
 tg("tg-wind", L_wind, on => on ? scheduleWind(0) : setSrc("ลม", null));
+tg("tg-isobar", L_iso, on => on ? scheduleIso(0) : setSrc("ความกดอากาศ", null));
 tg("tg-osm-heli", L_osmHeli, () => scheduleOsm(0)); tg("tg-osm-power", L_osmPower, () => scheduleOsm(0)); tg("tg-osm-obst", L_osmObst, () => scheduleOsm(0));
 $("tg-radar").addEventListener("change", () => { applyRadar(state.radar.index); saveLayers(); });
 $("wx-src").addEventListener("change", () => { const r = state.radar; if (r.playing) $("btn-radar-play").click(); saveLayers(); loadRadar(); });
@@ -1875,7 +1915,8 @@ map.on("click", async e => {
   if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; setDatum({ lat, lon: lng }, "จุดที่แตะ"); switchTab("sar"); if (!isLg()) setSheet("half"); return; }
   if (state.addWpMode) { window.addLL(lat, lng); return; }
   if (!$("layer-panel").classList.contains("hidden") && !isLg()) { $("btn-layers-close").click(); return; }
-  { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([h.lat, h.lon]).setContent(h.popup().replace(/<\/div>\s*$/, aspPopupHtml(h.lat, h.lon) + "</div>")).openOn(map); return; } }
+  { const h = PL.hit(e.containerPoint); if (h) { L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([h.lat, h.lon]).setContent(h.popup().replace(/<\/div>\s*$/, aspPopupHtml(h.lat, h.lon) + notamHint(h.lat, h.lon) + "</div>")).openOn(map); return; } }
+  if (openNotamsAt(e.latlng)) return;
   const ts = Date.now(), pid = `ep${ts}`, nid = `en${ts}`, def = `WP-${lat.toFixed(2)}-${lng.toFixed(2)}`;
   L.popup().setLatLng(e.latlng).setContent(`<div class="text-xs space-y-1.5 min-w-[230px]"><div class="mono text-[12px] text-cyan-300">${fmtLL(lat, lng)}</div><div id="${pid}" class="mono font-bold text-amber-300">ELEV …</div><div class="mono text-[11px] text-sky-300">${vorFixStr(lat, lng)}</div>
     <div class="grid grid-cols-3 gap-1"><button onclick="openWpDlg(${lat},${lng})" class="btn btn-sm text-cyan-300">บันทึก WP</button><button onclick="addLL(${lat},${lng})" class="btn btn-sm btn-go">+ เส้นทาง</button><button onclick="dtoKey('LL:${lat},${lng}')" class="btn btn-sm dto-btn">D→</button></div>${aspPopupHtml(lat, lng)}</div>`, { maxWidth: 320 }).openOn(map);
@@ -2393,6 +2434,60 @@ async function loadWindGrid() {
     setSrc("ลม", `${lv} ณ ${key.slice(11, 16)}Z`, true);
   } catch (_) { setSrc("ลม", "โหลดไม่ได้", false); }
 }
+
+// ---- 15b2. Isobars (MSL pressure) — Open-Meteo model grid at ETD, contoured on the device ----
+// A 1.5° grid over the Bangkok FIR (lat 4–22 N, lon 96–108 E = 117 points, one request; Open-Meteo counts every
+// point as a call, so the 3-day hourly result is kept on the device for 3 h — thv_iso), marching squares at 1 hPa
+// (2 hPa when the spread is large), Chaikin-smoothed, with H / L at grid extrema. Model data — a planning aid.
+const ISO = { lat0: 4, lat1: 22, lon0: 96, lon1: 108, step: 1.5, cache: null, at: 0, req: 0 };
+function isoContours(P, lats, lons, lv) {   // → [[ [lat,lon], … ], …] for level lv
+  const nI = lats.length, nJ = lons.length, pt = {}, segs = [], key = (t, i, j) => `${t}${i},${j}`;
+  const edge = (t, i, j) => { const k = key(t, i, j); if (pt[k]) return k; const [a, b, la, lb, oa, ob] = t === "h" ? [P[i][j], P[i][j + 1], lats[i], lats[i], lons[j], lons[j + 1]] : [P[i][j], P[i + 1][j], lats[i], lats[i + 1], lons[j], lons[j]];
+    const f = (lv - a) / (b - a); pt[k] = [la + (lb - la) * f, oa + (ob - oa) * f]; return k; };
+  for (let i = 0; i < nI - 1; i++) for (let j = 0; j < nJ - 1; j++) {
+    const v = [P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j]]; if (v.some(x => x == null)) continue;
+    const up = v.map(x => x >= lv), E = [["h", i, j, 0, 1], ["v", i, j + 1, 1, 2], ["h", i + 1, j, 2, 3], ["v", i, j, 3, 0]].filter(([, , , a, b]) => up[a] !== up[b]).map(([t, a, b]) => edge(t, a, b));
+    if (E.length === 2) segs.push(E);
+    else if (E.length === 4) { const c = (v[0] + v[1] + v[2] + v[3]) / 4 >= lv; if (c === up[0]) segs.push([E[0], E[1]], [E[2], E[3]]); else segs.push([E[3], E[0]], [E[1], E[2]]); }
+  }
+  const by = {}; segs.forEach((s, n) => s.forEach(k => (by[k] ??= []).push(n))); const used = new Set(), lines = [];
+  segs.forEach((s, n) => { if (used.has(n)) return; used.add(n); const ch = [...s];
+    for (const dir of [1, 0]) for (;;) { const end = dir ? ch[ch.length - 1] : ch[0], nx = (by[end] || []).find(m => !used.has(m)); if (nx == null) break; used.add(nx); const o = segs[nx][0] === end ? segs[nx][1] : segs[nx][0]; dir ? ch.push(o) : ch.unshift(o); }
+    lines.push(ch.map(k => pt[k])); });
+  return lines;
+}
+const chaikin = (l, n = 2) => { for (let k = 0; k < n; k++) { if (l.length < 3) break; const closed = l[0] === l[l.length - 1], o = closed ? [] : [l[0]];
+  for (let i = 0; i < l.length - 1; i++) { const [a, b] = [l[i], l[i + 1]]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
+  if (closed) o.push(o[0]); else o.push(l[l.length - 1]); l = o; } return l; };
+let isoTimer = null; const scheduleIso = (ms = 400) => { clearTimeout(isoTimer); isoTimer = setTimeout(loadIsobars, ms); };
+async function loadIsobars() {
+  if (!map.hasLayer(L_iso)) return; const id = ++ISO.req, lats = [], lons = [];
+  for (let a = ISO.lat0; a <= ISO.lat1; a += ISO.step) lats.push(a); for (let o = ISO.lon0; o <= ISO.lon1; o += ISO.step) lons.push(o);
+  try {
+    if (!ISO.cache) { const c = LS.get("thv_iso", null); if (c && c.n === lats.length * lons.length) { ISO.cache = c; ISO.at = c.at; } }
+    if (!ISO.cache || Date.now() - ISO.at > 3 * 3600e3) {
+      const la = [], lo = []; lats.forEach(a => lons.forEach(o => { la.push(a); lo.push(o); }));
+      const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.join(",")}&longitude=${lo.join(",")}&hourly=pressure_msl&forecast_days=3&timezone=GMT`)).json();
+      if (id !== ISO.req) return; if (!Array.isArray(d) || !d[0] || !d[0].hourly) throw new Error(d && d.reason || "bad response");
+      ISO.at = Date.now(); ISO.cache = { at: ISO.at, n: d.length, t: d[0].hourly.time, v: d.map(it => it.hourly.pressure_msl) }; LS.set("thv_iso", ISO.cache);
+    }
+    const key = getEtd().toISOString().slice(0, 13) + ":00", i0 = ISO.cache.t.indexOf(key), P = lats.map(() => []);
+    if (i0 < 0) throw new Error("ETD outside the 3-day model range");
+    ISO.cache.v.forEach((vs, k) => { P[Math.floor(k / lons.length)][k % lons.length] = vs[i0] ?? null; });
+    const all = P.flat().filter(v => v != null); if (!all.length) throw new Error("no data");
+    const mn = Math.min(...all), mx = Math.max(...all), stp = mx - mn > 14 ? 2 : 1;
+    L_iso.clearLayers();
+    for (let lv = Math.ceil(mn / stp) * stp; lv <= mx; lv += stp) isoContours(P, lats, lons, lv).forEach(l => { if (l.length < 2) return; const sm = chaikin(l);
+      L.polyline(sm, { renderer: isoCanvas, interactive: false, color: "#f1f5f9", weight: lv % 4 === 0 ? 1.8 : 1.1, opacity: .8 }).addTo(L_iso);
+      if (sm.length >= 6) { const m = sm[Math.floor(sm.length / 2)]; L.marker(m, { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [34, 14], iconAnchor: [17, 7], html: `<div class="iso-lbl">${lv}</div>` }) }).addTo(L_iso); } });
+    for (let i = 1; i < lats.length - 1; i++) for (let j = 1; j < lons.length - 1; j++) { const v = P[i][j]; if (v == null) continue; const nb = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) nb.push(P[i + a][j + b]); if (nb.some(x => x == null)) continue;
+      const hi = nb.every(x => v > x), lo = nb.every(x => v < x), avg = nb.reduce((s, x) => s + x, 0) / 8; if (!(hi || lo) || Math.abs(v - avg) < .4) continue;
+      L.marker([lats[i], lons[j]], { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [40, 30], iconAnchor: [20, 15], html: `<div class="iso-hl ${hi ? "h" : "l"}">${hi ? "H" : "L"}<small>${Math.round(v)}</small></div>` }) }).addTo(L_iso); }
+    setSrc("ความกดอากาศ", `MSL ${mn.toFixed(0)}–${mx.toFixed(0)} hPa ณ ${key.slice(11, 16)}Z`, true);
+  } catch (e) { console.warn("isobars:", e); L_iso.clearLayers(); setSrc("ความกดอากาศ", /range/.test(e.message) ? "ETD เกินช่วงพยากรณ์ 3 วัน" : "โหลดไม่ได้", false); }
+}
+setInterval(() => { if (map.hasLayer(L_iso)) scheduleIso(0); }, 60 * 60e3);   // refetches once the 3-h cache is old
 
 // ---- 15c. NASA GIBS daily satellite imagery ----
 let satLayer = null;
@@ -3223,9 +3318,10 @@ const POS = { hist: LS.get(K.posrep, []), timer: null, ref: ["ap", "vor"].includ
 function posStations(o) {
   const near = AIRPORTS.map(a => ({ a, d: distNM(o.lat, o.lon, a.lat, a.lon) })).sort((x, y) => x.d - y.d).slice(0, 6), out = [];
   near.forEach(({ a, d }) => Object.entries(a.atc).forEach(([k, v]) => {
-    if (/^(ATIS|CDC|DEL|SMC|GND)$/.test(k)) return;
+    const aipCall = a.atcCall && a.atcCall[k];
+    if (/^(ATIS|CDC|DEL|SMC|GND)$/.test(k) || /\b(Ground|Delivery|ATIS)\b/i.test(aipCall || k)) return;
     const freq = (String(v).match(/\d{3}\.\d{1,3}/) || [""])[0];
-    const call = freq ? `${apSpoken(a)} ${atcName(k)}` : String(v).replace(/\(.*?\)/g, "").trim();
+    const call = freq ? aipCall || (ATC_NAMES[k] ? `${apSpoken(a)} ${atcName(k)}` : k) : String(v).replace(/\(.*?\)/g, "").trim();
     if (!call || /^(NIL|Uncontrolled)/i.test(call)) return;
     out.push({ key: `${a.icao}|${k}`, call, label: `${a.icao} ${atcName(k)} ${esc(String(v))} • ${d.toFixed(0)} NM` });
   }));

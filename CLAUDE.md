@@ -34,6 +34,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `data/airspace-th.json` — P/R/D areas + TRA from AIP ENR 5.1 (CAAT eAIP, effective AIRAC), built by
   `scripts/fetch-airspace.mjs` in the daily "Update airspace" Action. Border/coastline segments are traced
   from `scripts/data/th-outline.json` (Natural Earth) and flagged `approx`.
+- `data/ad-freq.json` — aerodrome ATS frequencies from AIP AD 2.18 (CAAT eAIP, effective AIRAC), built by
+  `scripts/fetch-adfreq.mjs` (parser `scripts/lib/ad-freq.mjs`) in the same daily "Update airspace" Action. The app
+  (`applyAdFreq`, `aipAtc`) replaces an airport's hand-entered `atc` with it; airports the AIP lists as NIL or does not
+  include keep theirs, marked as unconfirmed (`atcSrcLine`).
 - `data/osm-th.json` — OSM helipads/obstacles for Thailand, weekly "Update OSM" Action (`scripts/fetch-osm.mjs`).
 - `cloudflare/wx-worker/` — Cloudflare Worker `thv-wx` (`https://thv-wx.nattapatpumlamjiak.workers.dev`):
   `worker.js` = METAR/TAF relay (`/metar`, `/taf`); `sync.js` = accounts + sync + backups on Cloudflare D1
@@ -61,9 +65,11 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - Airspace (`ASP`): P/R/D/TRA + TADIZ layers with toggles, tap-to-inspect, route check in the briefing.
 - NOTAM series chips (`S.ntmSer`, `notamSer`): aerodrome NOTAMs without coordinates are grouped as an
   "N n" badge per airport (`aeroNotamGroups`), not drawn as circles. NOTAM shapes are on the shared OSM canvas; a tap
-  lists every NOTAM under it, smallest first (`notamsAt`, `notamTap`). Q-line radius ≥ 100 NM (999 = whole FIR) gets
+  lists every NOTAM under it, smallest first (`notamsAt`, `openNotamsAt` from the map click handler, after airport/VOR hits; shapes are not interactive). Q-line radius ≥ 100 NM (999 = whole FIR) gets
   no shape — listed in the `#ntm-fir` chip (`notamWide`). `notamTh` = Thai word-for-word decoding of ICAO
   abbreviations, always shown with the original text.
+- Isobars layer (`tg-isobar`, `L_iso`, `loadIsobars`, `isoContours`): Open-Meteo MSL pressure on a 1.5° grid at ETD,
+  contoured on the device; cached 3 h in `thv_iso` (each grid point counts as an Open-Meteo call).
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
