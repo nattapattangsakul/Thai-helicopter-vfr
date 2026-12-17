@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="be61b79be8">
+<html lang="th" data-build="ed57a29772">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.9c187d6866.css" />
+<link rel="stylesheet" href="./assets/app.ef1e7ab1bf.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -103,6 +103,7 @@
       <p class="pl-[52px] pr-1 text-[10.5px] text-slate-500 leading-snug">Himawari: เทาอ่อน = เมฆชั้นสูง • ฟ้า→เขียว→เหลือง→แดง = ยอดเมฆเย็นจัด (พายุฝนฟ้าคะนอง / CB) • ช้ากว่าเวลาจริง ~30–50 นาที</p>
       <label class="sw"><input type="checkbox" id="tg-wind"/><span class="tr" style="--c:#38bdf8"></span><span class="tx">ลมพยากรณ์ (wind barbs)<small>Open-Meteo ณ ETD</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1"><select id="wind-level" class="sel !py-1 !text-[12px]"><option value="10m">ผิวพื้น 10 m</option><option value="925hPa">925 hPa (~2,500 ft)</option><option value="850hPa" selected>850 hPa (~5,000 ft)</option><option value="700hPa">700 hPa (~10,000 ft)</option></select></div>
+      <label class="sw"><input type="checkbox" id="tg-isobar"/><span class="tr" style="--c:#e2e8f0"></span><span class="tx">เส้นความกดอากาศ (isobars)<small>ความกดอากาศระดับน้ำทะเล (MSL) ทุก 1 hPa • H/L • Open-Meteo ณ ETD</small></span></label>
       <label class="sw"><input type="checkbox" id="tg-sat"/><span class="tr" style="--c:#a3e635"></span><span class="tx">ภาพดาวเทียมรายวัน (เมฆ/หมอกควัน)<small>NASA GIBS — VIIRS / MODIS</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1 grid grid-cols-2 gap-1.5"><select id="sat-layer" class="sel !py-1 !text-[12px]"><option value="VIIRS_NOAA20_CorrectedReflectance_TrueColor">VIIRS NOAA-20</option><option value="VIIRS_SNPP_CorrectedReflectance_TrueColor">VIIRS SNPP</option><option value="MODIS_Terra_CorrectedReflectance_TrueColor">MODIS Terra</option><option value="MODIS_Aqua_CorrectedReflectance_TrueColor">MODIS Aqua</option></select><select id="sat-day" class="sel !py-1 !text-[12px]"><option value="0">วันนี้</option><option value="1" selected>เมื่อวาน</option><option value="2">2 วันก่อน</option></select></div>
 
@@ -896,6 +897,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.c32771099d.js"></script>
+<script src="./assets/app.c9d07210f5.js"></script>
 </body>
 </html>
