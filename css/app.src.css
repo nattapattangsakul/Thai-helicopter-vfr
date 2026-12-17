@@ -139,6 +139,10 @@
   .leaflet-zoom-anim .ap-badge, .leaflet-zoom-anim .wp-num { box-shadow:none !important; }
   #map.z-vlo .ntm-tag { display:none !important; }
   #radar-bar:not(.hidden) + #ntm-fir { top:calc(126px + env(safe-area-inset-top)) !important; }
+  .iso-lbl { font:700 9.5px 'IBM Plex Mono',monospace; color:#f8fafc; background:rgba(6,10,19,.78); border-radius:4px; padding:0 3px; text-align:center; width:max-content; margin:auto; }
+  .iso-hl { display:flex; flex-direction:column; align-items:center; font:800 17px/1 'IBM Plex Sans Thai',sans-serif; text-shadow:0 1px 3px #000,0 0 2px #000; }
+  .iso-hl small { font:700 9px 'IBM Plex Mono',monospace; }
+  .iso-hl.h { color:#60a5fa; } .iso-hl.l { color:#f87171; }
   :root { --ntm-h:max(130px, min(320px, calc(100dvh - 480px))); }
   .ntm-li > summary { list-style:none; } .ntm-li > summary::-webkit-details-marker { display:none; } .ntm-li[open] > summary { border-bottom:1px solid rgba(148,163,184,.15); }
   #map.z-lo .wp-name, #fly-map.z-lo .wp-name, #fly-map.z-lo .fwp:not(.tgt), #fly-map.z-lo .lbl-tag { display:none !important; }
