@@ -70,8 +70,12 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   lists every NOTAM under it, smallest first (`notamsAt`, `openNotamsAt` from the map click handler, after airport/VOR hits; shapes are not interactive). Q-line radius ≥ 100 NM (999 = whole FIR) gets
   no shape — listed in the `#ntm-fir` chip (`notamWide`). `notamTh` = Thai word-for-word decoding of ICAO
   abbreviations, always shown with the original text.
-- Isobars layer (`tg-isobar`, `L_iso`, `loadIsobars`, `isoContours`): Open-Meteo MSL pressure on a 1.5° grid at ETD,
-  contoured on the device; cached 3 h in `thv_iso` (each grid point counts as an Open-Meteo call).
+- Isobars layer (`tg-isobar`, `L_iso`, `loadIsobars`, `isoContours`): Open-Meteo MSL pressure forecast on a 2.5° grid
+  (10 S–50 N, 80–130 E, 525 points in ≤150-point requests — bigger replies get cut off) at ETD; points above 2,000 m dropped,
+  smoothed + bicubic ×4 (`isoSmooth`, `isoResample`), contoured every 2 hPa on even values like the TMD chart; cached 6 h in
+  `thv_iso` (each grid point counts as an Open-Meteo call). Button `btn-tmd` → `#tmd-sheet` shows TMD's official surface
+  analysis image (`tmdUrl`: www.tmd.go.th/media/forecast/airmap/topchart_<dd>_<month>_<yyyy>_<hh>.jpg, 00/06/12/18 UTC,
+  online ~3.5 h later; falls back 6 h at a time).
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).

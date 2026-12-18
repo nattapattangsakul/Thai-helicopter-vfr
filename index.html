@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="ed57a29772">
+<html lang="th" data-build="26919e942e">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.ef1e7ab1bf.css" />
+<link rel="stylesheet" href="./assets/app.9152b66b15.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -103,7 +103,8 @@
       <p class="pl-[52px] pr-1 text-[10.5px] text-slate-500 leading-snug">Himawari: เทาอ่อน = เมฆชั้นสูง • ฟ้า→เขียว→เหลือง→แดง = ยอดเมฆเย็นจัด (พายุฝนฟ้าคะนอง / CB) • ช้ากว่าเวลาจริง ~30–50 นาที</p>
       <label class="sw"><input type="checkbox" id="tg-wind"/><span class="tr" style="--c:#38bdf8"></span><span class="tx">ลมพยากรณ์ (wind barbs)<small>Open-Meteo ณ ETD</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1"><select id="wind-level" class="sel !py-1 !text-[12px]"><option value="10m">ผิวพื้น 10 m</option><option value="925hPa">925 hPa (~2,500 ft)</option><option value="850hPa" selected>850 hPa (~5,000 ft)</option><option value="700hPa">700 hPa (~10,000 ft)</option></select></div>
-      <label class="sw"><input type="checkbox" id="tg-isobar"/><span class="tr" style="--c:#e2e8f0"></span><span class="tx">เส้นความกดอากาศ (isobars)<small>ความกดอากาศระดับน้ำทะเล (MSL) ทุก 1 hPa • H/L • Open-Meteo ณ ETD</small></span></label>
+      <label class="sw"><input type="checkbox" id="tg-isobar"/><span class="tr" style="--c:#e2e8f0"></span><span class="tx">เส้นความกดอากาศ (isobars)<small>ความกดอากาศระดับน้ำทะเล (MSL) ทุก 2 hPa • H/L • พยากรณ์ Open-Meteo ณ ETD</small></span></label>
+      <div class="pl-[52px] pr-1 -mt-1"><button id="btn-tmd" type="button" class="btn btn-sm w-full !justify-start"><i data-lucide="map" class="w-4 h-4 text-sky-300"></i>แผนที่อากาศผิวพื้น กรมอุตุนิยมวิทยา (ทางการ)</button></div>
       <label class="sw"><input type="checkbox" id="tg-sat"/><span class="tr" style="--c:#a3e635"></span><span class="tx">ภาพดาวเทียมรายวัน (เมฆ/หมอกควัน)<small>NASA GIBS — VIIRS / MODIS</small></span></label>
       <div class="pl-[52px] pr-1 -mt-1 grid grid-cols-2 gap-1.5"><select id="sat-layer" class="sel !py-1 !text-[12px]"><option value="VIIRS_NOAA20_CorrectedReflectance_TrueColor">VIIRS NOAA-20</option><option value="VIIRS_SNPP_CorrectedReflectance_TrueColor">VIIRS SNPP</option><option value="MODIS_Terra_CorrectedReflectance_TrueColor">MODIS Terra</option><option value="MODIS_Aqua_CorrectedReflectance_TrueColor">MODIS Aqua</option></select><select id="sat-day" class="sel !py-1 !text-[12px]"><option value="0">วันนี้</option><option value="1" selected>เมื่อวาน</option><option value="2">2 วันก่อน</option></select></div>
 
@@ -777,6 +778,28 @@
   </div>
 </div>
 
+<!-- ================= TMD SURFACE CHART ================= -->
+<div id="tmd-sheet" class="no-print hidden fixed inset-0 z-[2600] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="tmd-title">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
+  <div class="glass relative w-full sm:w-[min(980px,calc(100vw-24px))] max-h-[94vh] flex flex-col rounded-t-[22px] sm:rounded-[22px]" style="padding-bottom:env(safe-area-inset-bottom)">
+    <div class="flex items-center gap-2 px-4 pt-4 pb-2">
+      <span class="w-10 h-10 rounded-xl flex items-center justify-center bg-sky-500/15 border border-sky-500/40"><i data-lucide="map" class="w-5 h-5 text-sky-300"></i></span>
+      <div class="flex-1 min-w-0"><h2 id="tmd-title" class="text-[15px] font-bold text-white leading-tight">แผนที่อากาศผิวพื้น</h2><p id="tmd-sub" class="text-[11.5px] text-slate-400">กรมอุตุนิยมวิทยา</p></div>
+      <button id="tmd-prev" class="btn btn-sm !px-2" aria-label="ย้อนหลัง 6 ชม."><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+      <button id="tmd-next" class="btn btn-sm !px-2" aria-label="ถัดไป 6 ชม."><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+      <button class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div id="tmd-box" class="tmd-box overflow-auto overscroll-contain mx-3 rounded-xl">
+      <div id="tmd-msg" class="text-[12.5px] text-slate-300 text-center py-10">กำลังโหลดภาพ (~3 MB)…</div>
+      <img id="tmd-img" alt="แผนที่อากาศผิวพื้น กรมอุตุนิยมวิทยา" class="hidden" decoding="async" />
+    </div>
+    <div class="flex flex-wrap items-center gap-2 px-4 py-2.5">
+      <p class="flex-1 min-w-[200px] text-[11px] text-slate-500 leading-snug">ที่มา: กรมอุตุนิยมวิทยา (tmd.go.th) — วิเคราะห์จากผลตรวจอากาศจริง ทุก 6 ชม. ขึ้นเว็บหลังเวลาตรวจ ~3–4 ชม. • แตะภาพเพื่อขยาย/ย่อ</p>
+      <a id="tmd-open" class="btn btn-sm" target="_blank" rel="noopener"><i data-lucide="external-link" class="w-4 h-4"></i>เปิดภาพเต็ม</a>
+    </div>
+  </div>
+</div>
+
 <!-- ================= APP / SETTINGS SHEET ================= -->
 <div id="app-modal" class="no-print hidden fixed inset-0 z-[2500] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
   <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-close></div>
@@ -897,6 +920,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.c9d07210f5.js"></script>
+<script src="./assets/app.25b6653408.js"></script>
 </body>
 </html>
