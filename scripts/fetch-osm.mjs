@@ -6,10 +6,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { overpassQuery } from "./lib/overpass.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "data/osm-th.json");
-const MIRRORS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 const Q = `[out:json][timeout:600];area["ISO3166-1"="TH"][admin_level=2]->.th;
 (nwr["aeroway"~"^(helipad|heliport)$"](area.th);
  node["man_made"~"^(mast|tower|communications_tower|chimney|flare)$"](area.th);
@@ -17,21 +17,9 @@ const Q = `[out:json][timeout:600];area["ISO3166-1"="TH"][admin_level=2]->.th;
  node["generator:source"="wind"](area.th););
 out center tags qt;`;
 
-async function query() {
-  let last;
-  for (let round = 0; round < 3; round++) for (const u of MIRRORS) {
-    try {
-      const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(Q), headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "thai-heli-vfr-efb/1.0 (github action)" }, signal: AbortSignal.timeout(660e3) });
-      if (!r.ok) throw new Error(`${u} ${r.status}`);
-      const d = await r.json();
-      if (d.remark && /error/i.test(d.remark)) throw new Error(`${u} ${d.remark}`);
-      console.log("source:", u); return d;
-    } catch (e) { last = e; console.warn("!", e.message); await new Promise(res => setTimeout(res, 15e3)); }
-  }
-  throw last;
-}
-
-const d = await query();
+let d;
+try { d = await overpassQuery(Q); }
+catch (e) { console.log(`::error title=Update OSM::${e.message} — the published data/osm-th.json is kept`); process.exit(1); }
 const r5 = v => Math.round(v * 1e5) / 1e5;
 const hFt = t => { const h = parseFloat(String(t.height || t["height:tip"] || "").replace(",", ".")); return isFinite(h) && h > 0 ? Math.round(h * 3.28084) : null; };
 const TYPES = ["mast", "tower", "communications_tower", "chimney", "flare", "wind"];

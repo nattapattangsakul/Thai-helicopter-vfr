@@ -9,6 +9,7 @@
 | `airspace-parser.test.mjs` | `parseEnr51` re-reads the real AIP text kept in `data/airspace-th.json` and must give the same areas, shapes, limits and times of activity |
 | `published-data.test.mjs` | the data the app serves now (`data/*.json`) passes the publish checks |
 | `sanity.test.mjs` | the publish guard `scripts/lib/sanity.mjs` refuses abnormal results and lets normal ones through |
+| `overpass.test.mjs` | the Overpass client `scripts/lib/overpass.mjs` ("Update OSM") rides out 502s and error pages, stops before the job timeout and reports the server's reason |
 | `fixtures.test.mjs` | the real PDFs / eAIP pages saved under `fixtures/` (skipped until some are saved) |
 
 The airspace "time of activity" reader in the app (`aspSchedule` / `aspStatusAt` in `js/app.js`) is
