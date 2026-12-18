@@ -2527,10 +2527,12 @@ async function loadWindGrid() {
 }
 
 // ---- 15b2. Isobars (MSL pressure) — Open-Meteo model grid at ETD, contoured on the device ----
-// A 1.5° grid over the Bangkok FIR (lat 4–22 N, lon 96–108 E = 117 points, one request; Open-Meteo counts every
-// point as a call, so the 3-day hourly result is kept on the device for 3 h — thv_iso), marching squares at 1 hPa
-// (2 hPa when the spread is large), Chaikin-smoothed, with H / L at grid extrema. Model data — a planning aid.
-const ISO = { lat0: 4, lat1: 22, lon0: 96, lon1: 108, step: 1.5, cache: null, at: 0, req: 0 };
+// A synoptic-scale 2.5° grid (lat 10 S–50 N, lon 80–130 E = 525 points in 4 requests; Open-Meteo counts every point as a
+// call, so the 3-day hourly result is kept on the device for 6 h — thv_iso). Points above 2,000 m are left out (MSL
+// reduction over the Tibetan plateau / high ground gives false highs — synoptic charts blank them too). The grid is
+// lightly smoothed, resampled 4× (bicubic) and contoured every 2 hPa on even values like a TMD / WMO surface chart,
+// with H / L only at well-defined centres. Model forecast, not an analysis — a planning aid.
+const ISO = { lat0: -10, lat1: 50, lon0: 80, lon1: 130, step: 2.5, hiElev: 2000, ttl: 6 * 3600e3, cache: null, at: 0, req: 0 };
 function isoContours(P, lats, lons, lv) {   // → [[ [lat,lon], … ], …] for level lv
   const nI = lats.length, nJ = lons.length, pt = {}, segs = [], key = (t, i, j) => `${t}${i},${j}`;
   const edge = (t, i, j) => { const k = key(t, i, j); if (pt[k]) return k; const [a, b, la, lb, oa, ob] = t === "h" ? [P[i][j], P[i][j + 1], lats[i], lats[i], lons[j], lons[j + 1]] : [P[i][j], P[i + 1][j], lats[i], lats[i + 1], lons[j], lons[j]];
@@ -2550,35 +2552,87 @@ function isoContours(P, lats, lons, lv) {   // → [[ [lat,lon], … ], …] for
 const chaikin = (l, n = 2) => { for (let k = 0; k < n; k++) { if (l.length < 3) break; const closed = l[0] === l[l.length - 1], o = closed ? [] : [l[0]];
   for (let i = 0; i < l.length - 1; i++) { const [a, b] = [l[i], l[i + 1]]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
   if (closed) o.push(o[0]); else o.push(l[l.length - 1]); l = o; } return l; };
+function isoSmooth(P) {   // one 1-2-1 pass, null-aware
+  const nI = P.length, nJ = P[0].length, w = [1, 2, 1];
+  return P.map((r, i) => r.map((v, j) => { if (v == null) return null; let s = 0, n = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const x = (P[i + a] || [])[j + b]; if (x == null) continue; const k = w[a + 1] * w[b + 1]; s += x * k; n += k; }
+    return s / n; }));
+}
+function isoResample(P, lats, lons, f) {   // Catmull-Rom bicubic ×f; a cell touching a null stays null
+  const nI = lats.length, nJ = lons.length, cr = (p0, p1, p2, p3, t) => p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+  const g = (i, j) => P[Math.max(0, Math.min(nI - 1, i))][Math.max(0, Math.min(nJ - 1, j))];
+  const la = [], lo = [], Q = [];
+  for (let I = 0; I <= (nI - 1) * f; I++) la.push(lats[0] + (lats[nI - 1] - lats[0]) * I / ((nI - 1) * f));
+  for (let J = 0; J <= (nJ - 1) * f; J++) lo.push(lons[0] + (lons[nJ - 1] - lons[0]) * J / ((nJ - 1) * f));
+  for (let I = 0; I < la.length; I++) { const i = Math.min(nI - 2, Math.floor(I / f)), ti = I / f - i, row = [];
+    for (let J = 0; J < lo.length; J++) { const j = Math.min(nJ - 2, Math.floor(J / f)), tj = J / f - j;
+      if (P[i][j] == null || P[i + 1][j] == null || P[i][j + 1] == null || P[i + 1][j + 1] == null) { row.push(null); continue; }
+      const c = []; for (let a = -1; a <= 2; a++) { const r = [-1, 0, 1, 2].map(b => g(i + a, j + b)), fb = r.map((x, k) => x ?? r[k === 0 ? 1 : k === 3 ? 2 : k]);
+        const ra = fb.some(x => x == null) ? null : cr(fb[0], fb[1], fb[2], fb[3], tj); c.push(ra); }
+      const cc = c.map((x, k) => x ?? c[k === 0 ? 1 : k === 3 ? 2 : k]); row.push(cc.some(x => x == null) ? null : cr(cc[0], cc[1], cc[2], cc[3], ti)); }
+    Q.push(row); }
+  return { Q, la, lo };
+}
 let isoTimer = null; const scheduleIso = (ms = 400) => { clearTimeout(isoTimer); isoTimer = setTimeout(loadIsobars, ms); };
 async function loadIsobars() {
   if (!map.hasLayer(L_iso)) return; const id = ++ISO.req, lats = [], lons = [];
-  for (let a = ISO.lat0; a <= ISO.lat1; a += ISO.step) lats.push(a); for (let o = ISO.lon0; o <= ISO.lon1; o += ISO.step) lons.push(o);
+  for (let a = ISO.lat0; a <= ISO.lat1 + 1e-9; a += ISO.step) lats.push(+a.toFixed(3)); for (let o = ISO.lon0; o <= ISO.lon1 + 1e-9; o += ISO.step) lons.push(+o.toFixed(3));
+  const N = lats.length * lons.length;
   try {
-    if (!ISO.cache) { const c = LS.get("thv_iso", null); if (c && c.n === lats.length * lons.length) { ISO.cache = c; ISO.at = c.at; } }
-    if (!ISO.cache || Date.now() - ISO.at > 3 * 3600e3) {
-      const la = [], lo = []; lats.forEach(a => lons.forEach(o => { la.push(a); lo.push(o); }));
-      const d = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.join(",")}&longitude=${lo.join(",")}&hourly=pressure_msl&forecast_days=3&timezone=GMT`)).json();
-      if (id !== ISO.req) return; if (!Array.isArray(d) || !d[0] || !d[0].hourly) throw new Error(d && d.reason || "bad response");
-      ISO.at = Date.now(); ISO.cache = { at: ISO.at, n: d.length, t: d[0].hourly.time, v: d.map(it => it.hourly.pressure_msl) }; LS.set("thv_iso", ISO.cache);
+    if (!ISO.cache) { const c = LS.get("thv_iso", null); if (c && c.n === N && Array.isArray(c.e)) { ISO.cache = c; ISO.at = c.at; } }
+    if (!ISO.cache || Date.now() - ISO.at > ISO.ttl) {
+      const pts = [], parts = []; lats.forEach(a => lons.forEach(o => pts.push([a, o])));
+      for (let c = 0; c < pts.length; c += 150) parts.push(pts.slice(c, c + 150));   // large multi-point replies get cut off — ≤150 points a request
+      const rs = await Promise.all(parts.map(async ch => { const r = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${ch.map(p => p[0]).join(",")}&longitude=${ch.map(p => p[1]).join(",")}&hourly=pressure_msl&forecast_days=3&timezone=GMT`)).json();
+        if (!Array.isArray(r) || r.length !== ch.length) throw new Error(r && r.reason || "bad response"); return r; }));
+      const d = rs.flat(); if (id !== ISO.req) return; if (d.length !== N || !d[0].hourly) throw new Error("bad response");
+      ISO.at = Date.now(); ISO.cache = { at: ISO.at, n: d.length, t: d[0].hourly.time, e: d.map(it => Math.round(it.elevation ?? 0)), v: d.map(it => it.hourly.pressure_msl) }; LS.set("thv_iso", ISO.cache);
     }
-    const key = getEtd().toISOString().slice(0, 13) + ":00", i0 = ISO.cache.t.indexOf(key), P = lats.map(() => []);
+    const key = getEtd().toISOString().slice(0, 13) + ":00", i0 = ISO.cache.t.indexOf(key), P0 = lats.map(() => []);
     if (i0 < 0) throw new Error("ETD outside the 3-day model range");
-    ISO.cache.v.forEach((vs, k) => { P[Math.floor(k / lons.length)][k % lons.length] = vs[i0] ?? null; });
-    const all = P.flat().filter(v => v != null); if (!all.length) throw new Error("no data");
-    const mn = Math.min(...all), mx = Math.max(...all), stp = mx - mn > 14 ? 2 : 1;
+    ISO.cache.v.forEach((vs, k) => { P0[Math.floor(k / lons.length)][k % lons.length] = ISO.cache.e[k] > ISO.hiElev ? null : vs[i0] ?? null; });
+    const P = isoSmooth(P0), all = P.flat().filter(v => v != null); if (!all.length) throw new Error("no data");
+    const mn = Math.min(...all), mx = Math.max(...all), stp = 2, { Q, la, lo } = isoResample(P, lats, lons, 4);
     L_iso.clearLayers();
-    for (let lv = Math.ceil(mn / stp) * stp; lv <= mx; lv += stp) isoContours(P, lats, lons, lv).forEach(l => { if (l.length < 2) return; const sm = chaikin(l);
-      L.polyline(sm, { renderer: isoCanvas, interactive: false, color: "#f1f5f9", weight: lv % 4 === 0 ? 1.8 : 1.1, opacity: .8 }).addTo(L_iso);
-      if (sm.length >= 6) { const m = sm[Math.floor(sm.length / 2)]; L.marker(m, { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [34, 14], iconAnchor: [17, 7], html: `<div class="iso-lbl">${lv}</div>` }) }).addTo(L_iso); } });
+    for (let lv = Math.ceil(mn / stp) * stp; lv <= mx; lv += stp) isoContours(Q, la, lo, lv).forEach(l => { if (l.length < 4) return; const sm = chaikin(l, 1);
+      L.polyline(sm, { renderer: isoCanvas, interactive: false, color: "#f1f5f9", weight: lv % 4 === 0 ? 1.7 : 1.1, opacity: .85 }).addTo(L_iso);
+      if (sm.length < 10) return; const every = 46, n = Math.max(1, Math.floor(sm.length / every));
+      for (let k = 0; k < n; k++) { const m = sm[Math.floor((k + .5) * sm.length / n)];
+        L.marker(m, { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [34, 14], iconAnchor: [17, 7], html: `<div class="iso-lbl">${lv}</div>` }) }).addTo(L_iso); } });
+    // H / L: strict extreme of the smoothed grid over its 8 neighbours (±2.5°), ≥ 0.6 hPa from their mean
     for (let i = 1; i < lats.length - 1; i++) for (let j = 1; j < lons.length - 1; j++) { const v = P[i][j]; if (v == null) continue; const nb = [];
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) nb.push(P[i + a][j + b]); if (nb.some(x => x == null)) continue;
-      const hi = nb.every(x => v > x), lo = nb.every(x => v < x), avg = nb.reduce((s, x) => s + x, 0) / 8; if (!(hi || lo) || Math.abs(v - avg) < .4) continue;
-      L.marker([lats[i], lons[j]], { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [40, 30], iconAnchor: [20, 15], html: `<div class="iso-hl ${hi ? "h" : "l"}">${hi ? "H" : "L"}<small>${Math.round(v)}</small></div>` }) }).addTo(L_iso); }
-    setSrc("ความกดอากาศ", `MSL ${mn.toFixed(0)}–${mx.toFixed(0)} hPa ณ ${key.slice(11, 16)}Z`, true);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) nb.push(P[i + a][j + b]); const ok = nb.filter(x => x != null); if (ok.length < 7) continue;
+      const hi = ok.every(x => v > x), lw = ok.every(x => v < x), avg = ok.reduce((s, x) => s + x, 0) / ok.length; if (!(hi || lw) || Math.abs(v - avg) < .6) continue;
+      L.marker([lats[i], lons[j]], { interactive: false, pane: "isoPane", icon: L.divIcon({ className: "", iconSize: [40, 30], iconAnchor: [20, 15], html: `<div class="iso-hl ${hi ? "h" : "l"}">${hi ? "H" : "L"}<small>${Math.round(P0[i][j] ?? v)}</small></div>` }) }).addTo(L_iso); }
+    setSrc("ความกดอากาศ", `MSL ${mn.toFixed(0)}–${mx.toFixed(0)} hPa ทุก 2 hPa • พยากรณ์ ณ ${key.slice(11, 16)}Z`, true);
   } catch (e) { console.warn("isobars:", e); L_iso.clearLayers(); setSrc("ความกดอากาศ", /range/.test(e.message) ? "ETD เกินช่วงพยากรณ์ 3 วัน" : "โหลดไม่ได้", false); }
 }
-setInterval(() => { if (map.hasLayer(L_iso)) scheduleIso(0); }, 60 * 60e3);   // refetches once the 3-h cache is old
+setInterval(() => { if (map.hasLayer(L_iso)) scheduleIso(0); }, 60 * 60e3);   // redraws hourly; refetches once the 6-h cache is old
+
+// TMD surface chart (official analysis image, 00/06/12/18 UTC):
+// https://www.tmd.go.th/media/forecast/airmap/topchart_<dd>_<month>_<yyyy>_<hh>.jpg — published ~3.5 h after the hour.
+const TMD = { t: 0, auto: true, tries: 0 }, TMD_MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const tmdUrl = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `https://www.tmd.go.th/media/forecast/airmap/topchart_${p(d.getUTCDate())}_${TMD_MON[d.getUTCMonth()]}_${d.getUTCFullYear()}_${p(d.getUTCHours())}.jpg`; };
+const tmdLatest = () => { const t = Date.now() - 3.5 * 3600e3; return Math.floor(t / 216e5) * 216e5; };
+function loadTmd() {
+  const img = $("tmd-img"), d = new Date(TMD.t), url = tmdUrl(TMD.t);
+  $("tmd-sub").textContent = `${d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} น. (${String(d.getUTCHours()).padStart(2, "0")}00 UTC) • กรมอุตุนิยมวิทยา`;
+  $("tmd-msg").textContent = "กำลังโหลดภาพ (~3 MB)…"; $("tmd-msg").classList.remove("hidden"); img.classList.add("hidden");
+  $("tmd-open").href = url; $("tmd-next").disabled = TMD.t >= tmdLatest() + 216e5;
+  img.onload = () => { if (img.dataset.u !== url) return; $("tmd-msg").classList.add("hidden"); img.classList.remove("hidden"); };
+  img.onerror = () => { if (img.dataset.u !== url) return;
+    if (TMD.auto && TMD.tries++ < 4) { TMD.t -= 216e5; return loadTmd(); }
+    $("tmd-msg").textContent = navigator.onLine ? "ยังไม่มีภาพของเวลานี้บนเว็บกรมอุตุฯ — กด ‹ เพื่อดูเวลาก่อนหน้า" : "ออฟไลน์ — โหลดภาพไม่ได้"; };
+  img.dataset.u = url; img.src = url;
+}
+function openTmd() { TMD.t = tmdLatest(); TMD.auto = true; TMD.tries = 0; $("tmd-img").classList.remove("zoom"); $("tmd-sheet").classList.remove("hidden"); lucide.createIcons(); loadTmd(); }
+function closeTmd() { $("tmd-sheet").classList.add("hidden"); }
+$("btn-tmd").onclick = openTmd;
+$("tmd-prev").onclick = () => { TMD.auto = false; TMD.t -= 216e5; loadTmd(); };
+$("tmd-next").onclick = () => { TMD.auto = false; TMD.t += 216e5; loadTmd(); };
+$("tmd-img").onclick = e => { const img = e.currentTarget, box = $("tmd-box"), r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  img.classList.toggle("zoom"); if (img.classList.contains("zoom")) requestAnimationFrame(() => { box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2; box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2; }); };
+$("tmd-sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeTmd(); });
 
 // ---- 15c. NASA GIBS daily satellite imagery ----
 let satLayer = null;
@@ -2939,7 +2993,7 @@ window.addEventListener("resize", () => setSheet(sheetState));
 const TAB_ORDER = ["plan", "fuel", "brief", "sar", "airports", "notams", "weather", "tools"];
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && MS.on) return clearMeasure();
-  if (e.key === "Escape") { if (!$("adm-sheet").classList.contains("hidden")) return closeAdmin(); if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
+  if (e.key === "Escape") { if (!$("tmd-sheet").classList.contains("hidden")) return closeTmd(); if (!$("adm-sheet").classList.contains("hidden")) return closeAdmin(); if (!$("pos-sheet").classList.contains("hidden")) return closePosSheet(); if (!$("wp-dlg").classList.contains("hidden")) return closeWpDlg(); if (!$("dto-sheet").classList.contains("hidden")) return closeDtoSheet(); if (!$("app-modal").classList.contains("hidden")) return closeAppModal(); $("btn-layers-close").click(); setAddMode(false); if (state.sarPick) { state.sarPick = false; map.getContainer().style.cursor = ""; } return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(e.shiftKey); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y" && !e.target.matches("input,textarea,select")) { e.preventDefault(); routeUndo(true); return; }
   if (e.target.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) return;
