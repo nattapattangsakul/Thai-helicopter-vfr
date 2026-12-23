@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="2306fac7de">
+<html lang="th" data-build="e47c5cdda8">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.9152b66b15.css" />
+<link rel="stylesheet" href="./assets/app.def04d89bf.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -310,8 +310,18 @@
             <button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button>
           </div>
           <form id="cwp-form" class="hidden grid grid-cols-2 gap-2">
-            <input id="cwp-name" class="inp !text-[14px]" placeholder="ชื่อ เช่น HELIPAD-A" required/>
-            <input id="cwp-coords" class="inp !text-[14px]" placeholder="13.7563, 100.5018" required/>
+            <input id="cwp-name" class="inp !text-[14px] col-span-2" placeholder="ชื่อ เช่น HELIPAD-A" required/>
+            <div class="col-span-2 ce" id="cwp-ce">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="seg" role="radiogroup" aria-label="รูปแบบพิกัด"><button type="button" data-cef="DD">DD</button><button type="button" data-cef="DDM">DDM</button><button type="button" data-cef="DMS">DMS</button></div>
+                <button type="button" id="cwp-ce-map" class="btn btn-sm"><i data-lucide="crosshair" class="w-4 h-4"></i>กลางแผนที่</button>
+                <button type="button" id="cwp-ce-gps" class="btn btn-sm"><i data-lucide="locate-fixed" class="w-4 h-4"></i>GPS</button>
+              </div>
+              <div class="ce-row" data-ax="lat"><button type="button" class="ce-hem" data-hem="N" aria-label="ซีกโลก เหนือ/ใต้">N</button><span class="ce-ax">LAT</span><span class="ce-f"></span></div>
+              <div class="ce-row" data-ax="lon"><button type="button" class="ce-hem" data-hem="E" aria-label="ซีกโลก ตะวันออก/ตะวันตก">E</button><span class="ce-ax">LON</span><span class="ce-f"></span></div>
+              <input id="cwp-coords" class="inp mono !text-[13px]" placeholder="หรือวางพิกัดทั้งชุด เช่น 13°45.38'N 100°30.11'E / 134523N1003006E" autocomplete="off" autocapitalize="characters" spellcheck="false"/>
+              <div id="cwp-ce-out" class="ce-out" aria-live="polite"></div>
+            </div>
             <div class="col-span-2 flex justify-end gap-1.5">
               <button type="button" id="btn-cwp-cancel" class="btn btn-sm">ยกเลิก</button>
               <button type="button" id="btn-cwp-pin" class="btn btn-sm text-cyan-300">บันทึก</button>
@@ -921,6 +931,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.fdddb0bb5a.js"></script>
+<script src="./assets/app.19c965e457.js"></script>
 </body>
 </html>

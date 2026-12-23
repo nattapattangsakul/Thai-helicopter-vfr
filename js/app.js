@@ -1638,9 +1638,62 @@ function renderCwps() {
 }
 window.delCwp = i => { state.cwps.splice(i, 1); LS.set(K.wps, state.cwps); map.closePopup(); renderCwps(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
-$("btn-toggle-cwp-form").onclick = () => $("cwp-form").classList.toggle("hidden");
+// coordinate entry in DD / DDM / DMS: one numeric box per part (numeric keypad on phones / tablets), N/S and E/W
+// toggles, a paste box that accepts any format parseUserCoords reads, and a live preview / range check
+const CE = { fmt: null };
+const CE_PARTS = { DD: [["°", 6]], DDM: [["°", 0], ["'", 3]], DMS: [["°", 0], ["'", 0], ['"', 2]] };
+function ceRender() {
+  const f = CE.fmt; document.querySelectorAll("#cwp-ce [data-cef]").forEach(b => { b.classList.toggle("on", b.dataset.cef === f); b.setAttribute("aria-checked", b.dataset.cef === f); });
+  document.querySelectorAll("#cwp-ce .ce-row").forEach(r => { const lat = r.dataset.ax === "lat";
+    r.querySelector(".ce-f").innerHTML = CE_PARTS[f].map(([u, dp], i) => `<label><input class="inp" inputmode="decimal" autocomplete="off" data-i="${i}" placeholder="${i === 0 ? (f === "DD" ? (lat ? "13.7563" : "100.5018") : (lat ? "13" : "100")) : i === 1 ? (f === "DDM" ? "45.38" : "45") : "22.7"}" aria-label="${lat ? "ละติจูด" : "ลองจิจูด"} ${["องศา", "ลิปดา", "ฟิลิปดา"][i]}" /><span class="u">${u}</span></label>`).join(""); });
+}
+function ceGet() {   // → { lat, lon } | { err }
+  const out = {};
+  for (const r of document.querySelectorAll("#cwp-ce .ce-row")) { const lat = r.dataset.ax === "lat", max = lat ? 90 : 180, v = [...r.querySelectorAll("input")].map(i => i.value.trim().replace(",", "."));
+    if (v.every(x => x === "")) return { err: "" };
+    if (v.some(x => x !== "" && !/^\d+(\.\d*)?$/.test(x))) return { err: `${lat ? "LAT" : "LON"}: ใส่ตัวเลขเท่านั้น (ใช้ปุ่ม ${lat ? "N/S" : "E/W"} แทนเครื่องหมายลบ)` };
+    const [d, m = "0", sx = "0"] = v.map(x => x || "0"), D = +d, M = +m, Sx = +sx;
+    if (CE.fmt !== "DD" && !Number.isInteger(D)) return { err: `${lat ? "LAT" : "LON"}: องศาต้องเป็นจำนวนเต็มในรูปแบบ ${CE.fmt}` };
+    if (CE.fmt === "DMS" && !Number.isInteger(M)) return { err: `${lat ? "LAT" : "LON"}: ลิปดาต้องเป็นจำนวนเต็มในรูปแบบ DMS` };
+    if (M >= 60 || Sx >= 60) return { err: `${lat ? "LAT" : "LON"}: ลิปดา/ฟิลิปดาต้องน้อยกว่า 60` };
+    const val = D + M / 60 + Sx / 3600; if (val > max) return { err: `${lat ? "LAT" : "LON"}: เกิน ${max}°` };
+    out[lat ? "lat" : "lon"] = val * (/[SW]/.test(r.querySelector(".ce-hem").dataset.hem) ? -1 : 1); }
+  return out;
+}
+function ceSet(lat, lon) {
+  const parts = (a, f) => { a = Math.abs(a); if (f === "DD") return [+a.toFixed(6)];
+    if (f === "DDM") { let d = Math.floor(a), m = +((a - d) * 60).toFixed(3); if (m >= 60) { d++; m = 0; } return [d, m]; }
+    let d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf), sc = +((mf - m) * 60).toFixed(1); if (sc >= 60) { sc = 0; m++; } if (m >= 60) { m = 0; d++; } return [d, m, sc]; };
+  [["lat", lat, "N", "S"], ["lon", lon, "E", "W"]].forEach(([ax, v, p, n]) => { const r = document.querySelector(`#cwp-ce .ce-row[data-ax="${ax}"]`), h = r.querySelector(".ce-hem");
+    h.dataset.hem = h.textContent = v < 0 ? n : p; const ins = r.querySelectorAll("input"); parts(v, CE.fmt).forEach((x, i) => ins[i].value = x); });
+  ceShow();
+}
+function ceShow() {
+  const g = ceGet(), o = $("cwp-ce-out");
+  if (g.err === "" ) { o.className = "ce-out"; o.textContent = ""; return; }
+  if (g.err) { o.className = "ce-out bad"; o.textContent = g.err; return; }
+  o.className = "ce-out ok"; o.innerHTML = `<b>${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}</b> • ${esc(vorFixStr(g.lat, g.lon))}`;
+}
+function ceInit() { CE.fmt = S.cwpFmt || S.coord || "DD"; ceRender(); $("cwp-coords").value = ""; ceShow(); }
+$("cwp-ce").addEventListener("click", e => {
+  const b = e.target.closest("[data-cef]");
+  if (b && b.dataset.cef !== CE.fmt) { const g = ceGet(); CE.fmt = S.cwpFmt = b.dataset.cef; saveS(); ceRender(); if (g.lat != null) ceSet(g.lat, g.lon); else ceShow(); return; }
+  const h = e.target.closest(".ce-hem"); if (h) { h.dataset.hem = h.textContent = { N: "S", S: "N", E: "W", W: "E" }[h.dataset.hem]; ceShow(); }
+});
+$("cwp-ce").addEventListener("input", e => {
+  if (e.target.id === "cwp-coords") { const c = parseUserCoords(e.target.value); if (c) ceSet(c.lat, c.lon); else if (e.target.value.trim()) { const o = $("cwp-ce-out"); o.className = "ce-out bad"; o.textContent = "อ่านพิกัดที่วางไม่ได้"; } return; }
+  const t = e.target; if (!t.matches(".ce-f input")) return;
+  if (/^-/.test(t.value)) { t.value = t.value.replace(/^-+/, ""); const h = t.closest(".ce-row").querySelector(".ce-hem"); h.dataset.hem = h.textContent = { N: "S", E: "W" }[h.dataset.hem] || h.dataset.hem; }
+  // DDM / DMS: jump to the next box once the whole degrees / minutes are typed
+  const lat = t.closest(".ce-row").dataset.ax === "lat", i = +t.dataset.i, full = CE.fmt !== "DD" && ((i === 0 && t.value.length >= (lat ? 2 : 3)) || (i === 1 && CE.fmt === "DMS" && t.value.length >= 2)) && /^\d+$/.test(t.value);
+  if (full) { const all = [...document.querySelectorAll("#cwp-ce .ce-f input")], nx = all[all.indexOf(t) + 1]; if (nx) nx.focus(); }
+  ceShow();
+});
+$("cwp-ce-map").onclick = () => { const c = map.getCenter(); ceSet(c.lat, c.lng); };
+$("cwp-ce-gps").onclick = () => { const g = state.gps; if (g && g.lat != null) ceSet(g.lat, g.lon); else toast("ยังไม่มีตำแหน่ง GPS — เปิด GPS ก่อน"); };
+$("btn-toggle-cwp-form").onclick = () => { const f = $("cwp-form"); f.classList.toggle("hidden"); if (!f.classList.contains("hidden")) { ceInit(); lucide.createIcons(); } };
 $("btn-cwp-cancel").onclick = () => $("cwp-form").classList.add("hidden");
-function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = parseUserCoords($("cwp-coords").value); if (!n) return toast("ใส่ชื่อ Waypoint"); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
+function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = ceGet(); if (!n) return toast("ใส่ชื่อ Waypoint"); if (c.err != null) return toast(c.err || "ใส่พิกัด"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
 $("btn-cwp-pin").onclick = () => cwpFromForm(false);
 $("cwp-form").addEventListener("submit", e => { e.preventDefault(); cwpFromForm(true); });
 // ---- save-waypoint dialog: the name is typed in a dialog pinned to the top of the screen, so the
