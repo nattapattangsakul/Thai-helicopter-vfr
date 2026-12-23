@@ -529,6 +529,7 @@ function renderBmGallery() { $("bm-gallery").innerHTML = Object.entries(BASEMAPS
 map.createPane("terrainPane").style.zIndex = 350;
 map.createPane("osmPane").style.zIndex = 420;
 map.createPane("routePane").style.zIndex = 650;
+map.createPane("routeMkPane").style.zIndex = 655;   // route markers / leg labels: own pane above the route lines (a marker's own z-index goes negative near the top of the view, which put it under the lines)
 const osmCanvas = L.canvas({ pane: "osmPane", padding: .3 });
 map.createPane("isoPane").style.zIndex = 380; map.getPane("isoPane").style.pointerEvents = "none";   // isobars (15b2)
 const L_iso = L.layerGroup(), isoCanvas = L.canvas({ pane: "isoPane", padding: .3 });
@@ -898,7 +899,7 @@ function legDragStart(ev, i, line, a, b) {
   const move = e => {
     if (e.pointerId !== id) { pts++; return end(e, true); }   // a second finger: pinch-zoom wins
     if (!ghost) { if (Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return; routeDragStart();
-      ghost = L.marker(cpt(e), { pane: "routePane", zIndexOffset: 900, interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="wp-num" style="background:#f5a524;color:#1a1205">+</div>` }) }).addTo(map); }
+      ghost = L.marker(cpt(e), { pane: "routeMkPane", zIndexOffset: 900, interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="wp-num" style="background:#f5a524;color:#1a1205">+</div>` }) }).addTo(map); }
     ghost.setLatLng(cpt(e)); snapDrag(ghost); const p = ghost.getLatLng(); line.setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]);
   };
   const end = (e, cancel) => {
@@ -930,13 +931,13 @@ function renderRoute() {
     const leg = state.legs[i];
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
     if (!edit) {   // locked: no drag handle, but keep the leg's heading / distance label
-      if (leg) L.marker(mid, { pane: "routePane", interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap"><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(L_route);
+      if (leg) L.marker(mid, { pane: "routeMkPane", interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap"><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(L_route);
       continue;
     }
     // wide invisible band over the leg: press anywhere on the line and drag to insert a point there
     const hit = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { pane: "routePane", weight: 26, opacity: 0, interactive: true, className: "route-hit" }).addTo(L_route);
     if (hit._path) hit._path.addEventListener("pointerdown", ev => legDragStart(ev, i, lines[i], a, b));
-    const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
+    const h = L.marker(mid, { draggable: true, pane: "routeMkPane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
     h.on("dragstart", () => { h._snap = null; routeDragStart(); });
     h.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
     h.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap), p = e.target.getLatLng();
@@ -944,7 +945,7 @@ function renderRoute() {
   }
   r.forEach((w, idx) => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
-    const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
+    const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routeMkPane", zIndexOffset: 600 }).addTo(L_route);
     m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div>${(ap => ap ? `<div class="mono text-[11px] font-bold text-amber-300">ELEV ${fmt(ap.elev)} ft (AIP)</div>` : elevDiv(w.lat, w.lon))(AIRPORTS.find(a => a.icao === w.id))}<div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="editRouteWp(${idx})" class="btn btn-sm flex-1 text-amber-300">แก้ไข</button><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red">ลบ</button></div></div>`);
     m.on("dragstart", () => { m._snap = null; routeDragStart(); });
     m.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
