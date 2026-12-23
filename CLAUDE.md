@@ -63,6 +63,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
 - Airspace (`ASP`): P/R/D/TRA + TADIZ layers with toggles, tap-to-inspect, route check in the briefing.
+- NOTAMs on the map / list = in effect now only (`state.notams`); `S.ntmFuture` (checkbox `notam-future`) adds those not yet
+  started. Route briefing (`routeNotamHits`) and airspace activation (`aspNotamOn`) use `state.notamsAll` (not expired).
 - NOTAM series chips (`S.ntmSer`, `notamSer`): aerodrome NOTAMs without coordinates are grouped as an
   "N n" badge per airport (`aeroNotamGroups`), not drawn as circles. NOTAM shapes are on the shared OSM canvas; a tap
   lists every NOTAM under it, smallest first (`notamsAt`, `openNotamsAt` from the map click handler, after airport/VOR hits; shapes are not interactive). Q-line radius ≥ 100 NM (999 = whole FIR) gets
