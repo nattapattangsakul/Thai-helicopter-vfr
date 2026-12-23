@@ -498,8 +498,9 @@ const state = {
   fly: Object.assign({ on:false, min:false, target:1, takeoff:null, landed:null }, LS.get(K.fly, {}))
 };
 if (!Array.isArray(state.route)) state.route = [];
-state.notams = [];
+state.notams = []; state.notamsAll = [];
 function notamExpired(n, now = new Date()) { const v = notamValidity(n); return !!(v && v.to < now); }
+function notamUpcoming(n, now = new Date()) { const v = notamValidity(n); return !!(v && v.from > now); }
 // NOTAM series: J (navigation warnings / areas) plus AEROTHAI series A, C, G, H — each can be shown or hidden
 const NOTAM_SERIES = ["A", "C", "G", "H", "J"];
 const notamSer = n => n && /^[A-Z]\d{4}\/\d{2}$/.test(n.id || "") ? n.id[0] : null;
@@ -520,8 +521,12 @@ function rebuildNotams() {
   const pub = live ? [...live.list, ...[...base, ...extra].filter(n => { const v = notamValidity(n); return v && v.from > cut; })] : [...base, ...extra];
   const all = [...state.customNotams, ...pub].filter(n => { if (seen.has(n.id)) return false; seen.add(n.id); return true; });
   const shown = all.filter(n => { const k = notamSer(n); return !k || n.series === "LOCAL" || serOn(k); });
-  state.notams = shown.filter(n => !notamExpired(n, now)); state.notamsExpired = shown.length - state.notams.length;
-  state.notamCounts = {}; NOTAM_SERIES.forEach(k => state.notamCounts[k] = all.filter(n => notamSer(n) === k && !notamExpired(n, now)).length);
+  // map / list show only NOTAMs in effect now (S.ntmFuture also shows those not yet started); the route briefing and the
+  // airspace status use notamsAll (not expired), so a NOTAM that starts by ETD/ETA is still caught
+  state.notamsAll = shown.filter(n => !notamExpired(n, now)); state.notamsExpired = shown.length - state.notamsAll.length;
+  state.notamsUpcoming = state.notamsAll.filter(n => notamUpcoming(n, now)).length;
+  state.notams = S.ntmFuture ? state.notamsAll : state.notamsAll.filter(n => !notamUpcoming(n, now));
+  state.notamCounts = {}; NOTAM_SERIES.forEach(k => state.notamCounts[k] = all.filter(n => notamSer(n) === k && !notamExpired(n, now) && (S.ntmFuture || !notamUpcoming(n, now))).length);
   if (typeof renderSeriesChips === "function") renderSeriesChips();
   if (typeof ASP !== "undefined" && ASP.d) drawAirspace();   // NOTAM "VT Rx ACT" changes area status
 }
@@ -1272,7 +1277,7 @@ function routeNotamHits() {
   if (r.length === 1) pts.push({ p: [r[0].lat, r[0].lon], leg: 0 });
   for (let i = 0; i < r.length - 1; i++) { const d = distNM(r[i].lat, r[i].lon, r[i + 1].lat, r[i + 1].lon), n = Math.max(1, Math.ceil(d / .5)); for (let k = 0; k <= n; k++) pts.push({ p: [r[i].lat + (r[i + 1].lat - r[i].lat) * k / n, r[i].lon + (r[i + 1].lon - r[i].lon) * k / n], leg: i }); }
   const hits = [], etd = getEtd(), eta = state.totals.eta || new Date(etd.getTime() + 3600e3);
-  for (const n of state.notams) {
+  for (const n of state.notamsAll) {
     const g = notamGeom(n); if (!g) continue; let best = Infinity, leg = 0, inside = false;
     for (const s of pts) {
       let d;
@@ -1333,7 +1338,7 @@ function renderBrief() {
   [[dep, "ต้นทาง"], [dst, "ปลายทาง"]].forEach(([ap, t]) => { if (ap) { const f = flightCat(ap.icao); if (f.ok != null) add(f.ok ? (f.marg ? "warn" : "go") : "stop", `อากาศ${t} ${ap.icao}`, f.label + (f.src === "METAR" ? " (METAR)" : " (ค่าโมเดล)")); } });
   const hits = routeNotamHits(), act = hits.filter(h => h.active && h.inside);
   add(act.some(h => h.n.severity === "critical") ? "stop" : act.length ? "warn" : "go", "NOTAM ตามเส้นทาง", act.length ? `${act.length} รายการตัดผ่านเส้นทางในช่วงเวลาบิน` : hits.length ? `${hits.length} รายการใกล้เส้นทาง (ไม่ตัดผ่าน/ไม่อยู่ในช่วงเวลา)` : "ไม่พบในชุดข้อมูล");
-  { const aps = [...new Set(r.filter(w => w.kind === "AP").map(w => w.id))], adn = aps.map(ic => ({ ic, ns: state.notams.filter(n => n.icao === ic && notamAero(n)) })).filter(x => x.ns.length);
+  { const aps = [...new Set(r.filter(w => w.kind === "AP").map(w => w.id))], adn = aps.map(ic => ({ ic, ns: state.notamsAll.filter(n => n.icao === ic && notamAero(n)) })).filter(x => x.ns.length);
     if (aps.length) { const clsd = adn.flatMap(x => x.ns.filter(n => /\b(RWY|AD)\b[^.]*\b(CLSD|CLOSED)\b/.test(n.body)).map(n => `${x.ic} ${n.id}`));
       add(clsd.length ? "warn" : adn.length ? "info" : "go", "NOTAM สนามบิน (Series A/C/H)", adn.length ? `${adn.map(x => `${x.ic} ${x.ns.length} รายการ`).join(" • ")}${clsd.length ? ` — มีปิดทางวิ่ง/สนามบิน: ${clsd.slice(0, 4).join(", ")}` : ""} — อ่านรายละเอียดในแท็บ NOTAM หรือแตะป้าย N บนแผนที่` : `ไม่มี NOTAM สนามบินสำหรับ ${aps.join(", ")}${NOTAM_SERIES.some(k => !serOn(k)) ? " (บางชุดถูกซ่อนอยู่)" : ""}`); } }
   { const ac = aspRouteCheck(); if (ac) { const inV0 = ac.filter(h => h.vert !== false), inV = inV0.filter(h => h.act === "on" || h.act === "unk"), idle = inV0.filter(h => h.act === "off" || h.act === "notam"), P = inV.filter(h => h.a.type === "P"), others = inV.filter(h => h.a.type !== "P"), below = ac.filter(h => h.vert === false);
@@ -1482,7 +1487,8 @@ $("airport-search").addEventListener("input", renderAirportsList);
 
 function renderNotams() {
   const list = filteredNotams(); $("notam-count-badge").textContent = state.notams.length;
-  $("notam-expired-note").textContent = state.notamsExpired ? `ซ่อน ${state.notamsExpired} รายการที่หมดอายุแล้ว` : "";
+  const up = state.notamsUpcoming || 0; $("notam-future").checked = !!S.ntmFuture; $("notam-future-n").textContent = up;
+  $("notam-expired-note").textContent = [S.ntmFuture ? "" : up ? `ซ่อน ${up} รายการที่ยังไม่เริ่มมีผล` : "", state.notamsExpired ? `ซ่อน ${state.notamsExpired} รายการที่หมดอายุแล้ว` : ""].filter(Boolean).join(" • ");
   const now = new Date();
   $("notams-list").innerHTML = list.length ? list.map(n => { const v = notamValidity(n), exp = v && v.to < now, sty = { critical: "border-rose-500/40 bg-rose-950/15", caution: "border-amber-500/40 bg-amber-950/15", info: "border-[#1c2638] bg-[#0c1322]" }[n.severity] || "";
     return `<div class="border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
@@ -1491,6 +1497,7 @@ function renderNotams() {
     : `<div class="text-center text-[13px] text-slate-500 py-6">ไม่พบ NOTAM ตามตัวกรอง</div>`;
   renderNotamLayer();
 }
+$("notam-future").addEventListener("change", e => { S.ntmFuture = e.target.checked; saveS(); rebuildNotams(); renderNotams(); renderMapMarkers(); });
 $("notams-list").addEventListener("click", e => {
   const f = e.target.closest("[data-nfly]"), d = e.target.closest("[data-ndel]");
   if (f) { const n = state.notams.find(x => x.id === f.dataset.nfly), g = n && notamGeom(n), ap = n && !g && AIRPORTS.find(a => a.icao === n.icao); if (g) map.flyTo(g.center, 10); else if (ap) map.flyTo([ap.lat, ap.lon], 11); else toast("NOTAM นี้ไม่มีตำแหน่งบนแผนที่ (ทั้ง FIR / เส้นทางบิน)"); }
@@ -2774,7 +2781,7 @@ function aspSchedule(a) {
 }
 function aspNotamOn(a, t) {   // a NOTAM in the app's list activates this area at time t
   const code = a.id.replace(/\s+/g, ""), re = new RegExp(`\\bVT\\s?${code.slice(2, 3)}\\s?${code.slice(3)}\\b(?![A-Z0-9])`);
-  return (state.notams || []).some(n => re.test(n.body || "") && /\bACT|ACTIVATED|WILL BE ACTIVE/.test(n.body || "") && (() => { const v = notamValidity(n); return !v || (v.from <= t && v.to >= t); })());
+  return (state.notamsAll || []).some(n => re.test(n.body || "") && /\bACT|ACTIVATED|WILL BE ACTIVE/.test(n.body || "") && (() => { const v = notamValidity(n); return !v || (v.from <= t && v.to >= t); })());
 }
 function aspStatusAt(a, t) {
   if (aspNotamOn(a, t)) return "on";
@@ -3685,7 +3692,7 @@ function liveForget() {   // signed out: the members' list must not stay on the 
 $("btn-notam-update").onclick = async () => { await updateNotamsFromServer(true); if (await loadLiveNotams(true)) { const l = liveNotams(); if (l) toast(`NOTAM ล่าสุด (สมาชิก) ${l.count} รายการ • ณ ${new Date(l.fetched).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" })} ICT`); } };
 setInterval(() => { if (document.visibilityState === "visible") loadLiveNotams(false); }, 15 * 60e3);
 rebuildNotams(); notamSetLabel();
-setInterval(() => { const n = state.notams.length; rebuildNotams(); if (n !== state.notams.length) { renderNotams(); renderMapMarkers(); renderBrief(); } }, 30 * 60e3);
+setInterval(() => { const ids = state.notams.map(n => n.id).join(); rebuildNotams(); if (ids !== state.notams.map(n => n.id).join()) { renderNotams(); renderMapMarkers(); renderBrief(); } }, 5 * 60e3);   // NOTAMs start / end
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine && (!state.metarAt || Date.now() - state.metarAt > 5 * 60e3)) { loadMetar(); loadRadar(); } });
 (async function boot() {
   setSheet(window.innerHeight < 700 ? "peek" : "half");
