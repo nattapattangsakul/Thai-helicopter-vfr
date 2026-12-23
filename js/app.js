@@ -519,13 +519,27 @@ const BASEMAPS = {
 };
 const refLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, opacity: .75 });
 if (!BASEMAPS[S.basemap]) S.basemap = "sat";
-let activeBase = BASEMAPS[S.basemap].l.addTo(map);
-if (S.basemap === "relief") refLabels.addTo(map);
-function setBasemap(k) {
-  if (!BASEMAPS[k]) return; map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
-  S.basemap = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map); saveS(); renderBmGallery();
+// basemaps whose tiles can be downloaded for offline use (Google tiles are opaque / not CORS — only cached when seen)
+const OFFLINE_OK = { esri: true, topo: true, dark: true, otm: true, relief: true };
+// offline with a basemap that cannot be stored (Google / OSM): show Esri Imagery instead without changing the user's
+// choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
+const BASE = { shown: null, auto: false };
+let activeBase = null;
+function showBase(k) {
+  if (BASE.shown === k) return; if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
+  BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
-function renderBmGallery() { $("bm-gallery").innerHTML = Object.entries(BASEMAPS).map(([k, b]) => `<button data-bm="${k}" class="bm-btn ${S.basemap === k ? "active" : ""}"><i style="background:${b.sw}"></i>${b.n}</button>`).join(""); }
+function baseForNet(announce) {
+  const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esri" : S.basemap, was = BASE.auto;
+  BASE.auto = k !== S.basemap; showBase(k); if (typeof renderBmGallery === "function" && $("bm-gallery")) renderBmGallery();
+  if (announce && BASE.auto && !was) toast(`ออฟไลน์ — เปลี่ยนเป็น Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) ชั่วคราว`);
+  if (announce && !BASE.auto && was) toast(`กลับมาออนไลน์ — ใช้แผนที่ ${BASEMAPS[S.basemap].n} ตามเดิม`);
+}
+baseForNet(false); if (BASE.auto) setTimeout(() => toast("ออฟไลน์ — ใช้ Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) แทนชั่วคราว"), 2500);
+function setBasemap(k) {
+  if (!BASEMAPS[k]) return; S.basemap = k; BASE.auto = false; showBase(k); saveS(); renderBmGallery();
+}
+function renderBmGallery() { $("bm-gallery").innerHTML = Object.entries(BASEMAPS).map(([k, b]) => `<button data-bm="${k}" class="bm-btn ${S.basemap === k ? "active" : ""}${BASE.auto && BASE.shown === k ? " auto" : ""}"${BASE.auto && BASE.shown === k ? ' title="ใช้แทนชั่วคราวขณะออฟไลน์"' : ""}><i style="background:${b.sw}"></i>${b.n}${BASE.auto && BASE.shown === k ? '<small class="bm-auto">ออฟไลน์</small>' : ""}</button>`).join(""); }
 map.createPane("terrainPane").style.zIndex = 350;
 map.createPane("osmPane").style.zIndex = 420;
 map.createPane("routePane").style.zIndex = 650;
@@ -3032,8 +3046,8 @@ $("app-build").textContent = document.documentElement.dataset.build || "dev";
 
 // ---- online / offline ----
 function renderNet() { $("net-pill").style.display = navigator.onLine ? "none" : ""; }
-window.addEventListener("online", () => { renderNet(); toast("กลับมาออนไลน์ — กำลังอัปเดตข้อมูล"); loadMetar(); loadWeather(); loadRadar(); });
-window.addEventListener("offline", () => { renderNet(); toast("ออฟไลน์ — ใช้แผนที่และข้อมูลที่บันทึกไว้"); });
+window.addEventListener("online", () => { renderNet(); toast("กลับมาออนไลน์ — กำลังอัปเดตข้อมูล"); baseForNet(true); loadMetar(); loadWeather(); loadRadar(); });
+window.addEventListener("offline", () => { renderNet(); toast("ออฟไลน์ — ใช้แผนที่และข้อมูลที่บันทึกไว้"); baseForNet(true); });
 
 // ---- service worker + update flow ----
 let swReg = null, reloading = false;
@@ -3061,7 +3075,6 @@ $("btn-check-update").onclick = async () => {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p && isStandalone()) navigator.storage.persist().catch(() => {}); }).catch(() => {});
 
 // ---- offline map download along route ----
-const OFFLINE_OK = { esri: true, topo: true, dark: true, otm: true, relief: true };
 let offlineAbort = null;
 const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const lat2y = (lat, z) => { const r = toRad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };

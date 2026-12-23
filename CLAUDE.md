@@ -62,6 +62,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - Coordinate entry in DD / DDM / DMS (`mkCE` → `CWP_CE` in the "+ สร้าง" form `#cwp-form`, `WPD_CE` in the waypoint dialog
   `#wp-dlg`): format kept in `S.cwpFmt`, N/S E/W toggles, map-centre / GPS fill, paste box parsed by `parseUserCoords`;
   an axis left untouched keeps its exact value (boxes show it rounded).
+- Basemap (`setBasemap`, `showBase`, `baseForNet`): offline with a basemap that cannot be downloaded (not in `OFFLINE_OK`:
+  Google / OSM) shows Esri Imagery instead (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online.
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
