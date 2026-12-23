@@ -59,6 +59,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   SAR, Position Report (`POS`), flight logbook (`FL`, tracks in IndexedDB `thv_trk_<id>`), measure tool (`MS`).
 - Rail: Flightradar24 link (`btn-fr24`, centred on the map). Saved route "แก้" → `routeEditStart`: loads it, unlocks
   dragging, edit bar with save/cancel (`routeEditDone`, state in `RE`).
+- Saved-waypoint "+ สร้าง" form (`#cwp-form`): coordinate entry in DD / DDM / DMS (`CE`, `ceRender`/`ceGet`/`ceSet`, format
+  kept in `S.cwpFmt`), N/S E/W toggles, map-centre / GPS fill, paste box parsed by `parseUserCoords`.
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
