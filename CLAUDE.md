@@ -39,6 +39,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   (`applyAdFreq`, `aipAtc`) replaces an airport's hand-entered `atc` with it; airports the AIP lists as NIL or does not
   include keep theirs, marked as unconfirmed (`atcSrcLine`).
 - `data/osm-th.json` — OSM helipads/obstacles for Thailand, weekly "Update OSM" Action (`scripts/fetch-osm.mjs`).
+  Overpass calls go through `scripts/lib/overpass.mjs`: all mirrors, rounds with growing waits (~17 min),
+  stops before the 45-min job timeout and puts the server's error text in the failure annotation.
 - `cloudflare/wx-worker/` — Cloudflare Worker `thv-wx` (`https://thv-wx.nattapatpumlamjiak.workers.dev`):
   `worker.js` = METAR/TAF relay (`/metar`, `/taf`); `sync.js` = accounts + sync + backups on Cloudflare D1
   database `thv-sync` (`schema.sql`, applied idempotently on every deploy). Deployed by
