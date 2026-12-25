@@ -610,16 +610,31 @@ const BASEMAPS = {
 };
 const refLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, opacity: .75 });
 if (!BASEMAPS[S.basemap]) S.basemap = "sat";
-let activeBase = BASEMAPS[S.basemap].l.addTo(map);
-if (S.basemap === "relief") refLabels.addTo(map);
-function setBasemap(k) {
-  if (!BASEMAPS[k]) return; map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
-  S.basemap = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map); saveS(); renderBmGallery();
+// basemaps whose tiles can be downloaded for offline use (Google tiles are opaque / not CORS — only cached when seen)
+const OFFLINE_OK = { esri: true, topo: true, dark: true, otm: true, relief: true };
+// offline with a basemap that cannot be stored (Google / OSM): show Esri Imagery instead without changing the user's
+// choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
+const BASE = { shown: null, auto: false };
+let activeBase = null;
+function showBase(k) {
+  if (BASE.shown === k) return; if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
+  BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
-function renderBmGallery() { $("bm-gallery").innerHTML = Object.entries(BASEMAPS).map(([k, b]) => `<button data-bm="${k}" class="bm-btn ${S.basemap === k ? "active" : ""}"><i style="background:${b.sw}"></i>${b.n}</button>`).join(""); }
+function baseForNet(announce) {
+  const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esri" : S.basemap, was = BASE.auto;
+  BASE.auto = k !== S.basemap; showBase(k); if (typeof renderBmGallery === "function" && $("bm-gallery")) renderBmGallery();
+  if (announce && BASE.auto && !was) toast(`ออฟไลน์ — เปลี่ยนเป็น Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) ชั่วคราว`);
+  if (announce && !BASE.auto && was) toast(`กลับมาออนไลน์ — ใช้แผนที่ ${BASEMAPS[S.basemap].n} ตามเดิม`);
+}
+baseForNet(false); if (BASE.auto) setTimeout(() => toast("ออฟไลน์ — ใช้ Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) แทนชั่วคราว"), 2500);
+function setBasemap(k) {
+  if (!BASEMAPS[k]) return; S.basemap = k; BASE.auto = false; showBase(k); saveS(); renderBmGallery();
+}
+function renderBmGallery() { $("bm-gallery").innerHTML = Object.entries(BASEMAPS).map(([k, b]) => `<button data-bm="${k}" class="bm-btn ${S.basemap === k ? "active" : ""}${BASE.auto && BASE.shown === k ? " auto" : ""}"${BASE.auto && BASE.shown === k ? ' title="ใช้แทนชั่วคราวขณะออฟไลน์"' : ""}><i style="background:${b.sw}"></i>${b.n}${BASE.auto && BASE.shown === k ? '<small class="bm-auto">ออฟไลน์</small>' : ""}</button>`).join(""); }
 map.createPane("terrainPane").style.zIndex = 350;
 map.createPane("osmPane").style.zIndex = 420;
 map.createPane("routePane").style.zIndex = 650;
+map.createPane("routeMkPane").style.zIndex = 655;   // route markers / leg labels: own pane above the route lines (a marker's own z-index goes negative near the top of the view, which put it under the lines)
 const osmCanvas = L.canvas({ pane: "osmPane", padding: .3 });
 map.createPane("isoPane").style.zIndex = 380; map.getPane("isoPane").style.pointerEvents = "none";   // isobars (15b2)
 const L_iso = L.layerGroup(), isoCanvas = L.canvas({ pane: "isoPane", padding: .3 });
@@ -989,7 +1004,7 @@ function legDragStart(ev, i, line, a, b) {
   const move = e => {
     if (e.pointerId !== id) { pts++; return end(e, true); }   // a second finger: pinch-zoom wins
     if (!ghost) { if (Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return; routeDragStart();
-      ghost = L.marker(cpt(e), { pane: "routePane", zIndexOffset: 900, interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="wp-num" style="background:#f5a524;color:#1a1205">+</div>` }) }).addTo(map); }
+      ghost = L.marker(cpt(e), { pane: "routeMkPane", zIndexOffset: 900, interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="wp-num" style="background:#f5a524;color:#1a1205">+</div>` }) }).addTo(map); }
     ghost.setLatLng(cpt(e)); snapDrag(ghost); const p = ghost.getLatLng(); line.setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]);
   };
   const end = (e, cancel) => {
@@ -1021,13 +1036,13 @@ function renderRoute() {
     const leg = state.legs[i];
     const mid = [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2];
     if (!edit) {   // locked: no drag handle, but keep the leg's heading / distance label
-      if (leg) L.marker(mid, { pane: "routePane", interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap"><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(L_route);
+      if (leg) L.marker(mid, { pane: "routeMkPane", interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap"><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(L_route);
       continue;
     }
     // wide invisible band over the leg: press anywhere on the line and drag to insert a point there
     const hit = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { pane: "routePane", weight: 26, opacity: 0, interactive: true, className: "route-hit" }).addTo(L_route);
     if (hit._path) hit._path.addEventListener("pointerdown", ev => legDragStart(ev, i, lines[i], a, b));
-    const h = L.marker(mid, { draggable: true, pane: "routePane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
+    const h = L.marker(mid, { draggable: true, pane: "routeMkPane", zIndexOffset: 500, icon: L.divIcon({ className: "", html: `<div style="display:flex;align-items:center;gap:3px;white-space:nowrap;transform:translate(-9px,-9px)"><div style="width:18px;height:18px;border-radius:999px;background:#060a13;border:2px solid #f5a524;color:#f5a524;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;cursor:grab">+</div><span class="lbl-tag" style="color:#fde68a;font-size:10px">${pad3(leg.mh)}° ${leg.dist.toFixed(1)}NM</span></div>`, iconSize: [18, 18], iconAnchor: [0, 0] }) }).addTo(L_route);
     h.on("dragstart", () => { h._snap = null; routeDragStart(); });
     h.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); lines[i].setLatLngs([[a.lat, a.lon], [p.lat, p.lng], [b.lat, b.lon]]); });
     h.on("dragend", e => { routeDragEnd(); const sn = e.target._snap && snapWp(e.target._snap), p = e.target.getLatLng();
@@ -1035,7 +1050,7 @@ function renderRoute() {
   }
   r.forEach((w, idx) => {
     const icon = L.divIcon({ className: "", html: `<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:${edit ? "grab" : "pointer"};transform:translate(-11px,-11px)"><div class="wp-num">${idx + 1}</div><span class="lbl-tag" style="color:#fff;border:1px solid #f5a524;font-size:10px;line-height:16px">${esc(w.id)}</span></div>`, iconSize: [22, 22], iconAnchor: [0, 0] });
-    const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routePane", zIndexOffset: 600 }).addTo(L_route);
+    const m = L.marker([w.lat, w.lon], { icon, draggable: edit, pane: "routeMkPane", zIndexOffset: 600 }).addTo(L_route);
     m.bindPopup(() => `<div class="text-xs space-y-1.5"><b>WP ${idx + 1}: ${esc(w.id)}</b><div class="mono text-[11px] text-cyan-300">${fmtLL(w.lat, w.lon)}</div>${(ap => ap ? `<div class="mono text-[11px] font-bold text-amber-300">ELEV ${fmt(ap.elev)} ft (AIP)</div>` : elevDiv(w.lat, w.lon))(AIRPORTS.find(a => a.icao === w.id))}<div class="mono text-[11px] text-sky-300">${vorFixStr(w.lat, w.lon)}</div><div class="flex gap-1"><button onclick="editRouteWp(${idx})" class="btn btn-sm flex-1 text-amber-300">แก้ไข</button><button onclick="saveRouteWp(${idx})" class="btn btn-sm flex-1">บันทึก WP</button><button onclick="removeWp(${idx})" class="btn btn-sm btn-red">ลบ</button></div></div>`);
     m.on("dragstart", () => { m._snap = null; routeDragStart(); });
     m.on("drag", e => { snapDrag(e.target); const p = e.target.getLatLng(); if (lines[idx - 1]) lines[idx - 1].setLatLngs([[r[idx - 1].lat, r[idx - 1].lon], [p.lat, p.lng]]); if (lines[idx]) lines[idx].setLatLngs([[p.lat, p.lng], [r[idx + 1].lat, r[idx + 1].lon]]); });
@@ -1728,9 +1743,68 @@ function renderCwps() {
 }
 window.delCwp = i => { state.cwps.splice(i, 1); LS.set(K.wps, state.cwps); map.closePopup(); renderCwps(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
-$("btn-toggle-cwp-form").onclick = () => $("cwp-form").classList.toggle("hidden");
+// coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
+// E/W toggles, a paste box that accepts any format parseUserCoords reads, a live preview / range check, optional
+// map-centre / GPS fill. Used by the "+ สร้าง" form (CWP_CE) and the waypoint dialog (WPD_CE). A point set by code and
+// left untouched comes back exactly (the boxes show it rounded). The chosen format is shared (S.cwpFmt).
+const CE_PARTS = { DD: 1, DDM: 2, DMS: 3 };
+function mkCE(root) {
+  const q = sel => root.querySelector(sel), qa = sel => [...root.querySelectorAll(sel)], out = q(".ce-out"), paste = q(".ce-paste");
+  const ce = { fmt: S.cwpFmt || S.coord || "DD", exact: null, snap: {} };
+  const snapAx = r => r.querySelector(".ce-hem").dataset.hem + "|" + [...r.querySelectorAll("input")].map(i => i.value).join() + "|" + ce.fmt;
+  ce.render = () => { const f = ce.fmt;
+    qa("[data-cef]").forEach(b => { b.classList.toggle("on", b.dataset.cef === f); b.setAttribute("aria-checked", b.dataset.cef === f); });
+    qa(".ce-row").forEach(r => { const lat = r.dataset.ax === "lat";
+      r.querySelector(".ce-f").innerHTML = Array.from({ length: CE_PARTS[f] }, (_, i) => `<label><input class="inp" inputmode="decimal" autocomplete="off" enterkeyhint="next" data-i="${i}" placeholder="${i === 0 ? (f === "DD" ? (lat ? "13.7563" : "100.5018") : (lat ? "13" : "100")) : i === 1 ? (f === "DDM" ? "45.38" : "45") : "22.7"}" aria-label="${lat ? "ละติจูด" : "ลองจิจูด"} ${["องศา", "ลิปดา", "ฟิลิปดา"][i]}" /><span class="u">${["°", "'", '"'][i]}</span></label>`).join(""); }); };
+  ce.get = () => {   // → { lat, lon } | { err } (err "" = nothing entered)
+    const o = {};
+    for (const r of qa(".ce-row")) { const lat = r.dataset.ax === "lat";
+      if (ce.exact && ce.snap[r.dataset.ax] === snapAx(r)) { o[r.dataset.ax] = ce.exact[r.dataset.ax]; continue; }   // untouched axis: exact value
+      const max = lat ? 90 : 180, ax = lat ? "LAT" : "LON", v = [...r.querySelectorAll("input")].map(i => i.value.trim().replace(",", "."));
+      if (v.every(x => x === "")) return { err: "" };
+      if (v.some(x => x !== "" && !/^\d+(\.\d*)?$/.test(x))) return { err: `${ax}: ใส่ตัวเลขเท่านั้น (ใช้ปุ่ม ${lat ? "N/S" : "E/W"} แทนเครื่องหมายลบ)` };
+      const [D, M = 0, Sx = 0] = v.map(x => +(x || 0));
+      if (ce.fmt !== "DD" && !Number.isInteger(D)) return { err: `${ax}: องศาต้องเป็นจำนวนเต็มในรูปแบบ ${ce.fmt}` };
+      if (ce.fmt === "DMS" && !Number.isInteger(M)) return { err: `${ax}: ลิปดาต้องเป็นจำนวนเต็มในรูปแบบ DMS` };
+      if (M >= 60 || Sx >= 60) return { err: `${ax}: ลิปดา/ฟิลิปดาต้องน้อยกว่า 60` };
+      const val = D + M / 60 + Sx / 3600; if (val > max) return { err: `${ax}: เกิน ${max}°` };
+      o[lat ? "lat" : "lon"] = val * (/[SW]/.test(r.querySelector(".ce-hem").dataset.hem) ? -1 : 1); }
+    return o; };
+  ce.set = (lat, lon) => {
+    const parts = (a, f) => { a = Math.abs(a); if (f === "DD") return [+a.toFixed(6)];
+      if (f === "DDM") { let d = Math.floor(a), m = +((a - d) * 60).toFixed(3); if (m >= 60) { d++; m = 0; } return [d, m]; }
+      let d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf), sc = +((mf - m) * 60).toFixed(1); if (sc >= 60) { sc = 0; m++; } if (m >= 60) { m = 0; d++; } return [d, m, sc]; };
+    [["lat", lat, "N", "S"], ["lon", lon, "E", "W"]].forEach(([ax, v, p, n]) => { const r = q(`.ce-row[data-ax="${ax}"]`), h = r.querySelector(".ce-hem");
+      h.dataset.hem = h.textContent = v < 0 ? n : p; const ins = r.querySelectorAll("input"); parts(v, ce.fmt).forEach((x, i) => ins[i].value = x); });
+    ce.exact = { lat, lon }; ce.snap = {}; qa(".ce-row").forEach(r => ce.snap[r.dataset.ax] = snapAx(r)); ce.show(); };
+  ce.show = () => { const g = ce.get();
+    if (g.err === "") { out.className = "ce-out"; out.textContent = ""; return; }
+    if (g.err) { out.className = "ce-out bad"; out.textContent = g.err; return; }
+    out.className = "ce-out ok"; out.innerHTML = `<b>${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}</b> • ${esc(vorFixStr(g.lat, g.lon))}`; };
+  ce.init = (lat, lon) => { ce.fmt = S.cwpFmt || S.coord || "DD"; ce.exact = null; ce.render(); if (paste) paste.value = ""; if (lat != null) ce.set(lat, lon); else ce.show(); };
+  root.addEventListener("click", e => {
+    const b = e.target.closest("[data-cef]");
+    if (b && b.dataset.cef !== ce.fmt) { const g = ce.get(); ce.fmt = S.cwpFmt = b.dataset.cef; saveS(); ce.render(); if (g.lat != null) ce.set(g.lat, g.lon); else ce.show(); return; }
+    const h = e.target.closest(".ce-hem"); if (h) { h.dataset.hem = h.textContent = { N: "S", S: "N", E: "W", W: "E" }[h.dataset.hem]; ce.show(); return; }
+    if (e.target.closest("[data-ce-map]")) { const c = map.getCenter(); ce.set(c.lat, c.lng); return; }
+    if (e.target.closest("[data-ce-gps]")) { const g = state.gps; if (g && g.lat != null) ce.set(g.lat, g.lon); else toast("ยังไม่มีตำแหน่ง GPS — เปิด GPS ก่อน"); }
+  });
+  root.addEventListener("keydown", e => { if (e.key !== "Enter" || !e.target.matches(".ce-f input")) return;   // Enter / "next" moves on, never submits
+    e.preventDefault(); const all = qa(".ce-f input"), nx = all[all.indexOf(e.target) + 1]; if (nx) nx.focus(); else e.target.blur(); });
+  root.addEventListener("input", e => { const t = e.target;
+    if (t === paste) { const c = parseUserCoords(t.value); if (c) ce.set(c.lat, c.lon); else if (t.value.trim()) { out.className = "ce-out bad"; out.textContent = "อ่านพิกัดที่วางไม่ได้"; } return; }
+    if (!t.matches(".ce-f input")) return;
+    if (/^-/.test(t.value)) { t.value = t.value.replace(/^-+/, ""); const h = t.closest(".ce-row").querySelector(".ce-hem"); h.dataset.hem = h.textContent = { N: "S", E: "W" }[h.dataset.hem] || h.dataset.hem; }
+    // DDM / DMS: jump to the next box once the whole degrees / minutes are typed
+    const lat = t.closest(".ce-row").dataset.ax === "lat", i = +t.dataset.i, full = ce.fmt !== "DD" && ((i === 0 && t.value.length >= (lat ? 2 : 3)) || (i === 1 && ce.fmt === "DMS" && t.value.length >= 2)) && /^\d+$/.test(t.value);
+    if (full) { const all = qa(".ce-f input"), nx = all[all.indexOf(t) + 1]; if (nx) nx.focus(); }
+    ce.show(); });
+  return ce;
+}
+const CWP_CE = mkCE($("cwp-ce"));
+$("btn-toggle-cwp-form").onclick = () => { const f = $("cwp-form"); f.classList.toggle("hidden"); if (!f.classList.contains("hidden")) { CWP_CE.init(); lucide.createIcons(); } };
 $("btn-cwp-cancel").onclick = () => $("cwp-form").classList.add("hidden");
-function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = parseUserCoords($("cwp-coords").value); if (!n) return toast("ใส่ชื่อ Waypoint"); if (!c) return toast("รูปแบบพิกัดไม่ถูกต้อง"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
+function cwpFromForm(addRoute) { const n = $("cwp-name").value.trim(), c = CWP_CE.get(); if (!n) return toast("ใส่ชื่อ Waypoint"); if (c.err != null) return toast(c.err || "ใส่พิกัด"); upsertCwp(n, c.lat, c.lon); if (addRoute) window.addLL(c.lat, c.lon, n); map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 10)); $("cwp-form").reset(); $("cwp-form").classList.add("hidden"); }
 $("btn-cwp-pin").onclick = () => cwpFromForm(false);
 $("cwp-form").addEventListener("submit", e => { e.preventDefault(); cwpFromForm(true); });
 // ---- save-waypoint dialog: the name is typed in a dialog pinned to the top of the screen, so the
@@ -1740,10 +1814,11 @@ function wpDlgMode(edit) {
   $("wp-dlg-title-t").textContent = edit ? (wpDlg.mode === "route" ? `แก้ไขจุดบิน WP ${wpDlg.idx + 1}` : "แก้ไข Waypoint") : "บันทึก Waypoint";
   $("wp-dlg-route").classList.toggle("hidden", !!edit); $("wp-dlg-move").classList.toggle("hidden", !edit);
   $("wp-dlg-save").textContent = edit ? "บันทึกการแก้ไข" : "บันทึก WP";
-  $("wp-dlg-coords").value = wpDlg.coordsInit = fmtLL(wpDlg.lat, wpDlg.lon);
+  WPD_CE.init(wpDlg.lat, wpDlg.lon);
 }
-// coordinates typed in the dialog; unchanged text keeps the exact original position (the shown text is rounded)
-const wpDlgCoords = () => { const v = $("wp-dlg-coords").value.trim(); return v === wpDlg.coordsInit ? { lat: wpDlg.lat, lon: wpDlg.lon } : parseUserCoords(v); };
+// coordinates in the dialog (DD / DDM / DMS boxes); untouched boxes keep the exact original position
+const WPD_CE = mkCE($("wp-dlg-ce"));
+const wpDlgCoords = () => { const c = WPD_CE.get(); return c.err != null ? null : c; };
 function wpDlgInfo(lat, lon) {   // VOR fix + terrain elevation of the point in the waypoint dialog
   const el = $("wp-dlg-info"), fix = vorFixStr(lat, lon); el.textContent = `${fix} • ELEV …`;
   elevFtAt(lat, lon).then(r => { if (wpDlg && wpDlg.lat === lat && wpDlg.lon === lon) el.textContent = `${fix} • ELEV ${fmt(Math.max(0, Math.round(r.ft)))} ft`; }, () => { el.textContent = `${fix} • ELEV —`; });
@@ -3062,8 +3137,8 @@ $("app-build").textContent = document.documentElement.dataset.build || "dev";
 
 // ---- online / offline ----
 function renderNet() { $("net-pill").style.display = navigator.onLine ? "none" : ""; }
-window.addEventListener("online", () => { renderNet(); toast("กลับมาออนไลน์ — กำลังอัปเดตข้อมูล"); loadMetar(); loadWeather(); loadRadar(); });
-window.addEventListener("offline", () => { renderNet(); toast("ออฟไลน์ — ใช้แผนที่และข้อมูลที่บันทึกไว้"); });
+window.addEventListener("online", () => { renderNet(); toast("กลับมาออนไลน์ — กำลังอัปเดตข้อมูล"); baseForNet(true); loadMetar(); loadWeather(); loadRadar(); });
+window.addEventListener("offline", () => { renderNet(); toast("ออฟไลน์ — ใช้แผนที่และข้อมูลที่บันทึกไว้"); baseForNet(true); });
 
 // ---- service worker + update flow ----
 let swReg = null, reloading = false;
@@ -3091,7 +3166,6 @@ $("btn-check-update").onclick = async () => {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p && isStandalone()) navigator.storage.persist().catch(() => {}); }).catch(() => {});
 
 // ---- offline map download along route ----
-const OFFLINE_OK = { esri: true, topo: true, dark: true, otm: true, relief: true };
 let offlineAbort = null;
 const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const lat2y = (lat, z) => { const r = toRad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };

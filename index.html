@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="599dd09482">
+<html lang="th" data-build="26b03f9044">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.9152b66b15.css" />
+<link rel="stylesheet" href="./assets/app.d92584be65.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -310,8 +310,18 @@
             <button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button>
           </div>
           <form id="cwp-form" class="hidden grid grid-cols-2 gap-2">
-            <input id="cwp-name" class="inp !text-[14px]" placeholder="ชื่อ เช่น HELIPAD-A" required/>
-            <input id="cwp-coords" class="inp !text-[14px]" placeholder="13.7563, 100.5018" required/>
+            <input id="cwp-name" class="inp !text-[14px] col-span-2" placeholder="ชื่อ เช่น HELIPAD-A" required/>
+            <div class="ce col-span-2" id="cwp-ce">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="seg" role="radiogroup" aria-label="รูปแบบพิกัด"><button type="button" data-cef="DD">DD</button><button type="button" data-cef="DDM">DDM</button><button type="button" data-cef="DMS">DMS</button></div>
+                <button type="button" data-ce-map class="btn btn-sm"><i data-lucide="crosshair" class="w-4 h-4"></i>กลางแผนที่</button>
+                <button type="button" data-ce-gps class="btn btn-sm"><i data-lucide="locate-fixed" class="w-4 h-4"></i>GPS</button>
+              </div>
+              <div class="ce-row" data-ax="lat"><button type="button" class="ce-hem" data-hem="N" aria-label="ซีกโลก เหนือ/ใต้">N</button><span class="ce-ax">LAT</span><span class="ce-f"></span></div>
+              <div class="ce-row" data-ax="lon"><button type="button" class="ce-hem" data-hem="E" aria-label="ซีกโลก ตะวันออก/ตะวันตก">E</button><span class="ce-ax">LON</span><span class="ce-f"></span></div>
+              <input class="ce-paste inp mono !text-[13px]" placeholder="หรือวางพิกัดทั้งชุด เช่น 13°45.38'N 100°30.11'E / 134523N1003006E" autocomplete="off" autocapitalize="characters" spellcheck="false"/>
+              <div class="ce-out" aria-live="polite"></div>
+            </div>
             <div class="col-span-2 flex justify-end gap-1.5">
               <button type="button" id="btn-cwp-cancel" class="btn btn-sm">ยกเลิก</button>
               <button type="button" id="btn-cwp-pin" class="btn btn-sm text-cyan-300">บันทึก</button>
@@ -680,7 +690,7 @@
 <!-- ================= SAVE WAYPOINT DIALOG (top-anchored so the keyboard never covers it) ================= -->
 <div id="wp-dlg" class="no-print hidden fixed inset-0 z-[2700]" role="dialog" aria-modal="true" aria-labelledby="wp-dlg-title">
   <div class="absolute inset-0 bg-black/50" data-close></div>
-  <form id="wp-dlg-form" class="glass absolute left-1/2 -translate-x-1/2 w-[min(420px,calc(100vw-24px))] rounded-2xl p-3.5 space-y-2.5" style="top:calc(12px + env(safe-area-inset-top))">
+  <form id="wp-dlg-form" class="glass absolute left-1/2 -translate-x-1/2 w-[min(440px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain rounded-2xl p-3.5 space-y-2.5" style="top:calc(12px + env(safe-area-inset-top))">
     <div class="flex items-center justify-between gap-2">
       <h2 id="wp-dlg-title" class="text-[15px] font-bold text-white flex items-center gap-2"><i data-lucide="map-pin-plus" class="w-4 h-4 text-cyan-300"></i><span id="wp-dlg-title-t">บันทึก Waypoint</span></h2>
       <button type="button" class="btn btn-sm !px-2" data-close aria-label="ปิด"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -688,7 +698,19 @@
     <div class="mono text-[12px] text-cyan-300" id="wp-dlg-ll">--</div>
     <div class="mono text-[11.5px] text-slate-400" id="wp-dlg-info">--</div>
     <div><label class="lbl" for="wp-dlg-name">ชื่อ Waypoint</label><input id="wp-dlg-name" class="inp !text-[16px]" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" /></div>
-    <div><label class="lbl" for="wp-dlg-coords">พิกัด (DD, DDM, DMS หรือ 134523N1003006E)</label><input id="wp-dlg-coords" class="inp mono !text-[14px]" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" /></div>
+    <div><span class="lbl">พิกัด</span>
+    <div class="ce" id="wp-dlg-ce">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="seg" role="radiogroup" aria-label="รูปแบบพิกัด"><button type="button" data-cef="DD">DD</button><button type="button" data-cef="DDM">DDM</button><button type="button" data-cef="DMS">DMS</button></div>
+        
+        <button type="button" data-ce-gps class="btn btn-sm"><i data-lucide="locate-fixed" class="w-4 h-4"></i>GPS</button>
+      </div>
+      <div class="ce-row" data-ax="lat"><button type="button" class="ce-hem" data-hem="N" aria-label="ซีกโลก เหนือ/ใต้">N</button><span class="ce-ax">LAT</span><span class="ce-f"></span></div>
+      <div class="ce-row" data-ax="lon"><button type="button" class="ce-hem" data-hem="E" aria-label="ซีกโลก ตะวันออก/ตะวันตก">E</button><span class="ce-ax">LON</span><span class="ce-f"></span></div>
+      <input class="ce-paste inp mono !text-[13px]" placeholder="หรือวางพิกัดทั้งชุด เช่น 13°45.38'N 100°30.11'E / 134523N1003006E" autocomplete="off" autocapitalize="characters" spellcheck="false"/>
+      <div class="ce-out" aria-live="polite"></div>
+    </div>
+    </div>
     <div class="grid grid-cols-3 gap-1.5">
       <button type="button" class="btn btn-sm" data-close>ยกเลิก</button>
       <button type="button" id="wp-dlg-move" class="btn btn-sm text-amber-300 hidden" data-act="move">ลากย้ายบนแผนที่</button>
@@ -921,6 +943,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.18889bba70.js"></script>
+<script src="./assets/app.3865fb3b08.js"></script>
 </body>
 </html>
