@@ -97,6 +97,17 @@ let html = fs.readFileSync(r("index.html"), "utf8")
 fs.writeFileSync(r("index.html"), html);
 log("assets:", Object.values(hashed).join(", "));
 
+// ---------- 5b. Thailand outline for "download all of Thailand" (simplified to ~1 NM) ----------
+{
+  const R = JSON.parse(fs.readFileSync(r("scripts/data/th-outline.json"), "utf8")).ring;
+  const dp = (pts, eps) => { let dmax = 0, idx = 0; const a = pts[0], b = pts[pts.length - 1];
+    for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], dx = b[1] - a[1], dy = b[0] - a[0], L = Math.hypot(dx, dy) || 1e-12, d = Math.abs(dy * (p[1] - a[1]) - dx * (p[0] - a[0])) / L; if (d > dmax) { dmax = d; idx = i; } }
+    return dmax > eps ? [...dp(pts.slice(0, idx + 1), eps).slice(0, -1), ...dp(pts.slice(idx), eps)] : [a, b]; };
+  const h = R.length >> 1, ring = [...dp(R.slice(0, h + 1), 0.02).slice(0, -1), ...dp(R.slice(h), 0.02)].map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]);
+  fs.writeFileSync(r("data/th-area.json"), JSON.stringify({ source: "Natural Earth 1:10m (public domain), mainland Thailand, simplified ~1 NM — written by scripts/build.mjs", ring }) + "\n");
+  log("data/th-area.json", ring.length, "points");
+}
+
 // ---------- 6. service worker precache list + version ----------
 const walk = d => fs.readdirSync(r(d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const PRECACHE = [
