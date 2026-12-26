@@ -63,7 +63,11 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `#wp-dlg`): format kept in `S.cwpFmt`, N/S E/W toggles, map-centre / GPS fill, paste box parsed by `parseUserCoords`;
   an axis left untouched keeps its exact value (boxes show it rounded).
 - Basemap (`setBasemap`, `showBase`, `baseForNet`): offline with a basemap that cannot be downloaded (not in `OFFLINE_OK`:
-  Google / OSM) shows Esri Imagery instead (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online.
+  Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, multiply, native z13) instead
+  (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online. Basemap tiles use `FbTile`: a failed tile
+  shows the nearest lower-zoom tile scaled up (offline past the downloaded zoom is never blank).
+- Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
+  (`off-pad`); stored in cache `thv-tiles-dl-v1`, which the service worker never trims (browsing cache `thv-tiles-v1` is).
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.

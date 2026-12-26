@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="26b03f9044">
+<html lang="th" data-build="2bf885d992">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.d92584be65.css" />
+<link rel="stylesheet" href="./assets/app.51b56b0137.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -887,11 +887,12 @@
           <div class="h2"><i data-lucide="map" class="text-sky-300"></i>แผนที่ออฟไลน์ (ตามเส้นทาง)</div>
           <span id="tiles-count" class="mono text-[11px] text-slate-400">—</span>
         </div>
-        <p class="text-[12px] text-slate-400">ดาวน์โหลดแผนที่ฐานตามแนวเส้นทางปัจจุบันเก็บไว้ในเครื่อง เพื่อใช้ในพื้นที่ไม่มีสัญญาณ แผนที่ที่เคยเปิดดูจะถูกเก็บอัตโนมัติด้วย</p>
+        <p class="text-[12px] text-slate-400">ดาวน์โหลดแผนที่ฐานตามแนวเส้นทางปัจจุบันเก็บไว้ในเครื่อง เพื่อใช้ในพื้นที่ไม่มีสัญญาณ แนะนำ "ดาวเทียม+เงาภูเขา" — ซูมเกินที่โหลดไว้จะขยายภาพเดิมให้ (ไม่ว่าง) แผนที่ที่เคยเปิดดูจะถูกเก็บอัตโนมัติด้วย</p>
         <div class="grid grid-cols-3 gap-2">
           <div class="col-span-3 sm:col-span-1"><label class="lbl">แผนที่ฐาน</label><select id="off-base" class="sel !text-[13px]"></select></div>
           <div><label class="lbl">กว้างข้างละ (NM)</label><select id="off-buf" class="sel !text-[13px]"><option>5</option><option selected>10</option><option>20</option></select></div>
           <div><label class="lbl">ซูมสูงสุด</label><select id="off-zoom" class="sel !text-[13px]"><option value="11">11 (ภาพรวม)</option><option value="12" selected>12</option><option value="13">13 (ละเอียด)</option></select></div>
+          <div class="col-span-3"><label class="lbl">ภาพละเอียดรอบจุดในเส้นทาง (จุดลงจอด / ลานจอด ฮ.)</label><select id="off-pad" class="sel !text-[13px]"><option value="0">ไม่โหลด</option><option value="0.5:17" selected>รัศมี 0.5 NM • ซูม 17 (เห็นลานจอด ≈1 MB/จุด)</option><option value="1:17">รัศมี 1 NM • ซูม 17 (≈4 MB/จุด)</option><option value="0.5:18">รัศมี 0.5 NM • ซูม 18 (ชัดสุด ≈4 MB/จุด)</option></select></div>
         </div>
         <div id="off-est" class="text-[12px] text-slate-400 mono">—</div>
         <div id="off-prog" class="hidden h-2 rounded-full overflow-hidden" style="background:rgba(148,163,184,.15)"><div class="h-full bg-sky-400 transition-all" style="width:0%"></div></div>
@@ -943,6 +944,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.3865fb3b08.js"></script>
+<script src="./assets/app.ada463e4a4.js"></script>
 </body>
 </html>
