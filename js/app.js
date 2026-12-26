@@ -3143,33 +3143,98 @@ async function renderOffline() {
   const sel = $("off-base");
   if (!sel.options.length) sel.innerHTML = Object.entries(BASEMAPS).filter(([k]) => OFFLINE_OK[k]).map(([k, b]) => `<option value="${k}">${b.n}</option>`).join("");
   if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
-  estimateOffline();
+  estimateOffline(); estimateTh();
   try {
     if ("caches" in window) { const n = (await (await caches.open("thv-tiles-v1")).keys()).length + (await (await caches.open("thv-tiles-dl-v1")).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
   } catch (_) {}
 }
 ["off-base", "off-buf", "off-zoom", "off-pad"].forEach(id => $(id).addEventListener("change", estimateOffline));
-$("btn-off-dl").onclick = async () => {
+// download a tile list into the never-trimmed offline cache (skips tiles already there, so pressing again resumes)
+async function dlTiles(list, doneMsg) {
   if (!("caches" in window)) return toast("เบราว์เซอร์นี้ไม่รองรับการเก็บแผนที่ออฟไลน์");
   if (!navigator.onLine) return toast("ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดาวน์โหลด");
-  const list = estimateOffline(); if (!list.length || list.length > MAX_DL) return;
+  if (offlineAbort) return toast("กำลังดาวน์โหลดอยู่");
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const cache = await caches.open("thv-tiles-dl-v1"), bar = $("off-prog").firstElementChild;
   offlineAbort = new AbortController(); const sig = offlineAbort.signal;
-  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = true;
-  let done = 0, fail = 0, i = 0;
+  let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (_) {}   // keep the screen on: a sleeping phone stops the download
+  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = true;
+  let done = 0, fail = 0, got = 0, bytes = 0, i = 0;
+  const show = () => { bar.style.width = (done / list.length * 100).toFixed(1) + "%"; $("off-est").textContent = `ดาวน์โหลด ${fmt(done)} / ${fmt(list.length)}${got ? ` • ใหม่ ${(bytes / 1048576).toFixed(0)} MB` : ""}${fail ? ` • ล้มเหลว ${fmt(fail)}` : ""}`; };
   const worker = async () => {
     while (i < list.length && !sig.aborted) {
       const u = list[i++];
-      try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: "cors", signal: sig }); if (r.ok) await cache.put(u, r); else fail++; } } catch (_) { if (!sig.aborted) fail++; }
-      done++; if (done % 10 === 0 || done === list.length) { bar.style.width = (done / list.length * 100).toFixed(1) + "%"; $("off-est").textContent = `ดาวน์โหลด ${fmt(done)} / ${fmt(list.length)}${fail ? ` • ล้มเหลว ${fail}` : ""}`; }
+      try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: "cors", signal: sig }); if (r.ok) { const b = await r.blob(); bytes += b.size; got++; await cache.put(u, new Response(b, { headers: { "Content-Type": r.headers.get("Content-Type") || "image/jpeg" } })); } else fail++; } } catch (_) { if (!sig.aborted) fail++; }
+      done++; if (done % 20 === 0 || done === list.length) show();
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
-  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = false;
-  toast(sig.aborted ? "หยุดดาวน์โหลดแล้ว" : fail ? `ดาวน์โหลดเสร็จ (ล้มเหลว ${fail} ไทล์)` : "ดาวน์โหลดแผนที่ออฟไลน์เสร็จ ✓");
+  try { lock && lock.release(); } catch (_) {}
+  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = false;
+  toast(sig.aborted ? "หยุดดาวน์โหลดแล้ว — กดดาวน์โหลดอีกครั้งเพื่อทำต่อจากเดิม" : fail ? `ดาวน์โหลดเสร็จ (ล้มเหลว ${fmt(fail)} ไทล์ — กดอีกครั้งเพื่อลองใหม่)` : doneMsg);
   offlineAbort = null; setTimeout(() => $("off-prog").classList.add("hidden"), 1500); renderOffline();
+}
+$("btn-off-dl").onclick = () => { const list = estimateOffline(); if (list.length && list.length <= MAX_DL) dlTiles(list, "ดาวน์โหลดแผนที่ออฟไลน์เสร็จ ✓"); };
+
+// ---- all of Thailand: every tile within 10 NM of the mainland outline or of a helipad / aerodrome (islands), up to
+// zoom 12 or 13, optionally close-ups (zoom 17, 0.3 NM) around every aerodrome and helipad. Esri basemaps only:
+// OpenTopoMap / OSM tile policies forbid bulk downloads. The hillshade of "ดาวเทียม+เงาภูเขา" is taken to zoom 11 only
+// (it is smooth; FbTile scales it up offline).
+const TH_OK = { esri: 1, esrihs: 1, topo: 1, relief: 1, dark: 1 };
+const TH = { ring: null, cache: {} };
+const x2lon = (x, z) => x / 2 ** z * 360 - 180, y2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return 180 / Math.PI * Math.atan(Math.sinh(n)); };
+async function thSites() {
+  let heli = []; try { heli = (await loadOsmData()).heli; } catch (_) {}
+  return [...AIRPORTS.map(a => ({ lat: a.lat, lon: a.lon })), ...heli.map(h => ({ lat: h.lat, lon: h.lon }))].filter(p => isFinite(p.lat) && isFinite(p.lon));
+}
+async function thTiles(key, maxZ, pads) {
+  const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
+  if (!TH.ring) TH.ring = (await (await fetch("./data/th-area.json")).json()).ring;
+  const ring = TH.ring, sites = await thSites(), BUF = 10;
+  const inPoly = (la, lo) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > la) !== (yj > la) && lo < (xj - xi) * (la - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const near = (la, lo, r) => { const k = Math.cos(toRad(la)), px = lo * k;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const ax = ring[j][1] * k, ay = ring[j][0], dx = ring[i][1] * k - ax, dy = ring[i][0] - ay;
+      let t = ((px - ax) * dx + (la - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(px - ax - t * dx, la - ay - t * dy) * 60 < r) return true; }
+    for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < r) return true; return false; };
+  const want = (x, y, z) => { const la = y2lat(y + .5, z), lo = x2lon(x + .5, z), half = Math.hypot(x2lon(x + 1, z) - x2lon(x, z), y2lat(y, z) - y2lat(y + 1, z)) * 30; return inPoly(la, lo) || near(la, lo, BUF + half); };
+  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [], seen = new Set();
+  const add = (layer, x, y, z) => { const u = tileUrl(layer, x, y, z); if (!seen.has(u)) { seen.add(u); out.push(u); } };
+  let cur = []; for (let x = lon2x(96.5, 6); x <= lon2x(106.5, 6); x++) for (let y = lat2y(21.5, 6); y <= lat2y(4.5, 6); y++) cur.push([x, y]);
+  const levels = [];
+  for (let z = 6; z <= maxZ; z++) {
+    if (z > 6) cur = cur.flatMap(([x, y]) => [[2 * x, 2 * y], [2 * x + 1, 2 * y], [2 * x, 2 * y + 1], [2 * x + 1, 2 * y + 1]]);
+    const keep = []; for (let n = 0; n < cur.length; n++) { if (want(cur[n][0], cur[n][1], z)) keep.push(cur[n]); if (n % 4000 === 3999) await new Promise(r => setTimeout(r)); }
+    cur = keep; levels.push([z, cur]);
+  }
+  for (const layer of layers) {
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.className === "bm-hs" ? 11 : top;
+    for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) add(layer, x, y, z);
+    if (pads && top >= 14) for (const p of sites) for (let z = maxZ + 1; z <= Math.min(17, top); z++) {
+      const r = 0.3, dLa = r / 60, dLo = r / (60 * Math.cos(toRad(p.lat)));
+      for (let x = lon2x(p.lon - dLo, z); x <= lon2x(p.lon + dLo, z); x++) for (let y = lat2y(p.lat + dLa, z); y <= lat2y(p.lat - dLa, z); y++) add(layer, x, y, z);
+    }
+  }
+  return (TH.cache[ck] = out);
+}
+async function estimateTh() {
+  const key = $("off-base").value, el = $("off-th-est"), btn = $("btn-off-th");
+  if (!TH_OK[key]) { el.textContent = "ดาวน์โหลดทั้งประเทศได้เฉพาะแผนที่ Esri (ดาวเทียม / เงาภูเขา / Topo / เฉดความสูง / กลางคืน)"; btn.disabled = true; return null; }
+  const z = +$("off-th-zoom").value, pads = $("off-th-pads").checked, tok = estimateTh.tok = {};
+  el.textContent = "กำลังคำนวณ…"; btn.disabled = true;
+  try {
+    const list = await thTiles(key, z, pads); if (tok !== estimateTh.tok) return null;
+    el.innerHTML = `ทั้งประเทศ <b class="text-white">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.round(list.length * 13 / 1024))} MB • ใช้ Wi-Fi • หยุดแล้วกดใหม่ได้ ทำต่อจากเดิม`;
+    btn.disabled = !!offlineAbort; return list;
+  } catch (_) { el.textContent = "คำนวณไม่ได้ (ต้องต่ออินเทอร์เน็ตครั้งแรก)"; return null; }
+}
+["off-base", "off-th-zoom", "off-th-pads"].forEach(id => $(id).addEventListener("change", estimateTh));
+$("btn-off-th").onclick = async () => {
+  const list = await estimateTh(); if (!list || !list.length) return;
+  const mb = Math.round(list.length * 13 / 1024);
+  try { const e = await navigator.storage?.estimate?.(); if (e && e.quota && e.quota - e.usage < mb * 1048576 * 1.2) return toast(`พื้นที่เก็บข้อมูลในเครื่องไม่พอ (ต้องการ ≈ ${fmt(mb)} MB)`); } catch (_) {}
+  if (!confirm(`ดาวน์โหลดแผนที่ทั้งประเทศไทย ${fmt(list.length)} ไทล์ (≈ ${fmt(mb)} MB)?\nแนะนำใช้ Wi-Fi และเปิดหน้าจอไว้จนเสร็จ — ถ้าหยุดกลางทาง กดใหม่จะทำต่อจากเดิม`)) return;
+  dlTiles(list, "ดาวน์โหลดแผนที่ทั้งประเทศไทยเสร็จ ✓");
 };
 $("btn-off-stop").onclick = () => offlineAbort && offlineAbort.abort();
 $("btn-off-clear").onclick = async () => {
