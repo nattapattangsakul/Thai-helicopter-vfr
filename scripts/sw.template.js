@@ -1,7 +1,8 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
 const VERSION = "__VERSION__";
 const SHELL = `thv-shell-${VERSION}`;
-const TILES = "thv-tiles-v1";      // basemap tiles (also filled by "ดาวน์โหลดแผนที่ออฟไลน์")
+const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
+const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
 const LIB = "thv-lib-v1";         // on-demand libraries (pdf.js for NOTAM import)
 const DATA = "thv-data-v1";        // last good API responses (METAR, forecast, elevation...)
 const MAX_TILES = 8000;           // CORS tiles (Esri, CARTO, OSM, OpenTopoMap, GIBS)
@@ -39,7 +40,7 @@ async function trim(name, max) {
 }
 
 async function tileStrategy(req) {
-  const hit = await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
+  const hit = await caches.match(req, { ignoreVary: true, cacheName: DL }) || await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
   if (hit) return hit;
   try {
     // Upgrade <img> (no-cors) tile requests to CORS where the host allows it: CORS responses are

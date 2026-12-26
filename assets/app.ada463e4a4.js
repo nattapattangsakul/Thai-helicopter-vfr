@@ -596,22 +596,48 @@ window.addLL = (lat, lon, name) => { const id = (name || `WPT${state.route.lengt
 // markerZoomAnimation off: ~300 DOM markers are hidden during the zoom animation and placed once at the end
 // instead of being re-positioned every frame (the main cause of zoom stutter on phones)
 const map = L.map("map", { center: [13.55, 100.35], zoom: 8, zoomControl: false, worldCopyJump: true, markerZoomAnimation: false });
+// Basemap tile layer that never leaves a blank square: a tile that fails (offline and not downloaded, or past the
+// zoom that was downloaded) shows the matching part of the nearest lower-zoom tile, scaled up. So zooming in past
+// the offline download stays usable, and an area downloaded only at overview zoom still shows something.
+const FbTile = L.TileLayer.extend({
+  createTile(c, done) {
+    const tile = document.createElement("div"), img = document.createElement("img"), z0 = this._getZoomForUrl(); let d = 0;
+    tile.complete = false; tile.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation"); img.draggable = false;
+    img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none";
+    const go = () => {
+      const k = 2 ** d, x = c.x >> d, y = c.y >> d;   // c is already wrapped by GridLayer
+      if (d) { img.style.width = img.style.height = k * 100 + "%"; img.style.left = -(c.x - x * k) * 100 + "%"; img.style.top = -(c.y - y * k) * 100 + "%"; }
+      img.src = L.Util.template(this._url, L.Util.extend({ r: "", s: this._getSubdomain({ x, y }), x, y, z: z0 - d }, this.options));
+    };
+    img.onload = () => { tile.complete = true; done(null, tile); };
+    img.onerror = () => { if (++d <= 8 && z0 - d >= 0) go(); else { tile.complete = true; img.style.display = "none"; done(null, tile); } };
+    tile.appendChild(img); go(); return tile;
+  }
+});
+const T = (url, o) => new FbTile(url, o);
+const ESRI_IMG = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const ESRI_HS = "https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}";
 const BASEMAPS = {
-  sat:    { n:"ดาวเทียม+ถนน", sw:"linear-gradient(135deg,#2f4a2b,#1e3a5f 60%,#e5c07b)", l:L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
-  gearth: { n:"ดาวเทียมล้วน", sw:"linear-gradient(135deg,#1f3b24,#3d5a3a 50%,#264d73)", l:L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
-  esri:   { n:"Esri Imagery", sw:"linear-gradient(135deg,#384d2d,#1d3557 70%)", l:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }) },
+  sat:    { n:"ดาวเทียม+ถนน", sw:"linear-gradient(135deg,#2f4a2b,#1e3a5f 60%,#e5c07b)", l:T("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
+  gearth: { n:"ดาวเทียมล้วน", sw:"linear-gradient(135deg,#1f3b24,#3d5a3a 50%,#264d73)", l:T("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
+  esri:   { n:"Esri Imagery", sw:"linear-gradient(135deg,#384d2d,#1d3557 70%)", l:T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }) },
+  // imagery with Esri hillshade multiplied over it: ridges and valleys stand out; the hillshade is smooth, so it is only
+  // fetched up to zoom 13 and scaled above that (adds ~nothing to an offline download)
+  esrihs: { n:"ดาวเทียม+เงาภูเขา", sw:"linear-gradient(135deg,#2b3a24,#55604a 45%,#1d3557)", l:L.layerGroup([
+            T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }),
+            T(ESRI_HS, { attribution: "Hillshade: Esri", maxZoom: 19, maxNativeZoom: 13, className: "bm-hs", opacity: .8 })]) },
   dark:   { n:"กลางคืน", sw:"linear-gradient(135deg,#0b0f19,#1f2937 60%,#374151)", l:L.layerGroup([
-            L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, HERE, Garmin, © OpenStreetMap", maxZoom: 16 }),
-            L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 })]) },
-  topo:   { n:"Esri Topo", sw:"linear-gradient(135deg,#e8e2c8,#b9d3a0 50%,#9cc3e0)", l:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 18 }) },
-  otm:    { n:"OpenTopo", sw:"linear-gradient(135deg,#f1e7c9,#c9b98a 40%,#8fb07a)", l:L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap, SRTM | © OpenTopoMap", subdomains:"abc", maxZoom: 17 }) },
-  osm:    { n:"OSM ถนน", sw:"linear-gradient(135deg,#f2efe9,#e6d9b8 50%,#aad3df)", l:L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }) },
-  relief: { n:"เฉดความสูง", sw:"linear-gradient(135deg,#d6d0c4,#9e968a 50%,#5f5a52)", l:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 13 }) }
+            T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, HERE, Garmin, © OpenStreetMap", maxZoom: 16 }),
+            T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 })]) },
+  topo:   { n:"Esri Topo", sw:"linear-gradient(135deg,#e8e2c8,#b9d3a0 50%,#9cc3e0)", l:T("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 18 }) },
+  otm:    { n:"OpenTopo", sw:"linear-gradient(135deg,#f1e7c9,#c9b98a 40%,#8fb07a)", l:T("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap, SRTM | © OpenTopoMap", subdomains:"abc", maxZoom: 17 }) },
+  osm:    { n:"OSM ถนน", sw:"linear-gradient(135deg,#f2efe9,#e6d9b8 50%,#aad3df)", l:T("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }) },
+  relief: { n:"เฉดความสูง", sw:"linear-gradient(135deg,#d6d0c4,#9e968a 50%,#5f5a52)", l:T("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 13 }) }
 };
 const refLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, opacity: .75 });
 if (!BASEMAPS[S.basemap]) S.basemap = "sat";
 // basemaps whose tiles can be downloaded for offline use (Google tiles are opaque / not CORS — only cached when seen)
-const OFFLINE_OK = { esri: true, topo: true, dark: true, otm: true, relief: true };
+const OFFLINE_OK = { esri: true, esrihs: true, topo: true, dark: true, otm: true, relief: true };
 // offline with a basemap that cannot be stored (Google / OSM): show Esri Imagery instead without changing the user's
 // choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
 const BASE = { shown: null, auto: false };
@@ -621,12 +647,12 @@ function showBase(k) {
   BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
 function baseForNet(announce) {
-  const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esri" : S.basemap, was = BASE.auto;
+  const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esrihs" : S.basemap, was = BASE.auto;
   BASE.auto = k !== S.basemap; showBase(k); if (typeof renderBmGallery === "function" && $("bm-gallery")) renderBmGallery();
-  if (announce && BASE.auto && !was) toast(`ออฟไลน์ — เปลี่ยนเป็น Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) ชั่วคราว`);
+  if (announce && BASE.auto && !was) toast(`ออฟไลน์ — เปลี่ยนเป็นดาวเทียม Esri (แผนที่ที่ดาวน์โหลดไว้) ชั่วคราว`);
   if (announce && !BASE.auto && was) toast(`กลับมาออนไลน์ — ใช้แผนที่ ${BASEMAPS[S.basemap].n} ตามเดิม`);
 }
-baseForNet(false); if (BASE.auto) setTimeout(() => toast("ออฟไลน์ — ใช้ Esri Imagery (แผนที่ที่ดาวน์โหลดไว้) แทนชั่วคราว"), 2500);
+baseForNet(false); if (BASE.auto) setTimeout(() => toast("ออฟไลน์ — ใช้ดาวเทียม Esri (แผนที่ที่ดาวน์โหลดไว้) แทนชั่วคราว"), 2500);
 function setBasemap(k) {
   if (!BASEMAPS[k]) return; S.basemap = k; BASE.auto = false; showBase(k); saveS(); renderBmGallery();
 }
@@ -3173,50 +3199,54 @@ function tileUrl(layer, x, y, z) {
   const o = layer.options, sd = o.subdomains || "abc", s = typeof sd === "string" ? sd[Math.abs(x + y) % sd.length] : sd[Math.abs(x + y) % sd.length];
   return L.Util.template(layer._url, { s, x, y, z, r: L.Browser.retina ? "@2x" : "" });
 }
-function offlineTiles(key, bufNM, maxZ) {
-  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], set = new Set(), out = [];
+// corridor along the route up to maxZ, plus (pad = "radiusNM:zoom") close-up tiles up to that zoom around every route
+// point (landing sites / helipads), so the map can be zoomed right in where it matters without storing the whole corridor
+function offlinePts() { return state.route.length ? state.route : [{ lat: map.getCenter().lat, lon: map.getCenter().lng }]; }
+function offlineTiles(key, bufNM, maxZ, pad) {
+  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], set = new Set(), out = [], pts = offlinePts();
+  const [padR, padZ] = String(pad || "0").split(":").map(Number);
+  const box = (layer, z, la, lo, r) => {
+    const dLa = r / 60, dLo = r / (60 * Math.cos(toRad(la)));
+    const x0 = lon2x(lo - dLo, z), x1 = lon2x(lo + dLo, z), y0 = lat2y(la + dLa, z), y1 = lat2y(la - dLa, z);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const u = tileUrl(layer, x, y, z); if (!set.has(u)) { set.add(u); out.push(u); } }
+  };
   for (const layer of layers) {
-  const mz = Math.min(maxZ, layer.options.maxZoom || 18);
-  const pts = state.route.length ? state.route : [{ lat: map.getCenter().lat, lon: map.getCenter().lng }];
-  for (let z = 6; z <= mz; z++) {
-    for (let i = 0; i < Math.max(1, pts.length - 1); i++) {
-      const a = pts[i], b = pts[i + 1] || pts[i], d = distNM(a.lat, a.lon, b.lat, b.lon), steps = Math.max(1, Math.ceil(d / Math.max(1, bufNM)));
-      for (let k = 0; k <= steps; k++) {
-        const la = a.lat + (b.lat - a.lat) * k / steps, lo = a.lon + (b.lon - a.lon) * k / steps;
-        const dLa = bufNM / 60, dLo = bufNM / (60 * Math.cos(toRad(la)));
-        const x0 = lon2x(lo - dLo, z), x1 = lon2x(lo + dLo, z), y0 = lat2y(la + dLa, z), y1 = lat2y(la - dLa, z);
-        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const u = tileUrl(layer, x, y, z); if (!set.has(u)) { set.add(u); out.push(u); } }
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), mz = Math.min(maxZ, top);
+    for (let z = 6; z <= mz; z++) {
+      for (let i = 0; i < Math.max(1, pts.length - 1); i++) {
+        const a = pts[i], b = pts[i + 1] || pts[i], d = distNM(a.lat, a.lon, b.lat, b.lon), steps = Math.max(1, Math.ceil(d / Math.max(1, bufNM)));
+        for (let k = 0; k <= steps; k++) box(layer, z, a.lat + (b.lat - a.lat) * k / steps, a.lon + (b.lon - a.lon) * k / steps, bufNM);
       }
     }
-  }
+    if (padR > 0) for (let z = mz + 1; z <= Math.min(padZ, top); z++) for (const p of pts) box(layer, z, p.lat, p.lon, padR);
   }
   return out;
 }
 const MAX_DL = 6000;
 function estimateOffline() {
   const key = $("off-base").value; if (!key) return [];
-  const list = offlineTiles(key, +$("off-buf").value, +$("off-zoom").value);
-  $("off-est").innerHTML = `${state.route.length >= 2 ? `เส้นทาง ${esc(state.route[0].id)} → ${esc(state.route[state.route.length - 1].id)}` : "บริเวณกลางแผนที่ (ยังไม่มีเส้นทาง)"} • <b class="${list.length > MAX_DL ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${(list.length * 22 / 1024).toFixed(0)} MB${list.length > MAX_DL ? ` — เกิน ${fmt(MAX_DL)} ลดซูม/ความกว้าง` : ""}`;
+  const list = offlineTiles(key, +$("off-buf").value, +$("off-zoom").value, $("off-pad").value);
+  $("off-est").innerHTML = `${state.route.length >= 2 ? `เส้นทาง ${esc(state.route[0].id)} → ${esc(state.route[state.route.length - 1].id)}` : "บริเวณกลางแผนที่ (ยังไม่มีเส้นทาง)"}${$("off-pad").value !== "0" ? ` + ละเอียด ${offlinePts().length} จุด` : ""} • <b class="${list.length > MAX_DL ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${Math.max(1, Math.round(list.length * 14 / 1024))} MB${list.length > MAX_DL ? ` — เกิน ${fmt(MAX_DL)} ลดซูม/ความกว้าง` : ""}`;
   $("btn-off-dl").disabled = !list.length || list.length > MAX_DL;
   return list;
 }
 async function renderOffline() {
   const sel = $("off-base");
   if (!sel.options.length) sel.innerHTML = Object.entries(BASEMAPS).filter(([k]) => OFFLINE_OK[k]).map(([k, b]) => `<option value="${k}">${b.n}</option>`).join("");
-  if (OFFLINE_OK[S.basemap]) sel.value = S.basemap;
+  if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
   estimateOffline();
   try {
-    if ("caches" in window) { const c = await caches.open("thv-tiles-v1"); const n = (await c.keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
+    if ("caches" in window) { const n = (await (await caches.open("thv-tiles-v1")).keys()).length + (await (await caches.open("thv-tiles-dl-v1")).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
   } catch (_) {}
 }
-["off-base", "off-buf", "off-zoom"].forEach(id => $(id).addEventListener("change", estimateOffline));
+["off-base", "off-buf", "off-zoom", "off-pad"].forEach(id => $(id).addEventListener("change", estimateOffline));
 $("btn-off-dl").onclick = async () => {
   if (!("caches" in window)) return toast("เบราว์เซอร์นี้ไม่รองรับการเก็บแผนที่ออฟไลน์");
   if (!navigator.onLine) return toast("ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดาวน์โหลด");
   const list = estimateOffline(); if (!list.length || list.length > MAX_DL) return;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const cache = await caches.open("thv-tiles-v1"), bar = $("off-prog").firstElementChild;
+  const cache = await caches.open("thv-tiles-dl-v1"), bar = $("off-prog").firstElementChild;
   offlineAbort = new AbortController(); const sig = offlineAbort.signal;
   $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = true;
   let done = 0, fail = 0, i = 0;
@@ -3235,7 +3265,7 @@ $("btn-off-dl").onclick = async () => {
 $("btn-off-stop").onclick = () => offlineAbort && offlineAbort.abort();
 $("btn-off-clear").onclick = async () => {
   if (!confirm("ลบแผนที่ที่เก็บไว้ในเครื่องทั้งหมด?")) return;
-  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-opaque-v1"); toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
+  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-dl-v1"); await caches.delete("thv-tiles-opaque-v1"); toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
 };
 
 // ---- backup / restore ----

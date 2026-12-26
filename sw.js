@@ -1,7 +1,8 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "26b03f9044";
+const VERSION = "2bf885d992";
 const SHELL = `thv-shell-${VERSION}`;
-const TILES = "thv-tiles-v1";      // basemap tiles (also filled by "ดาวน์โหลดแผนที่ออฟไลน์")
+const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
+const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
 const LIB = "thv-lib-v1";         // on-demand libraries (pdf.js for NOTAM import)
 const DATA = "thv-data-v1";        // last good API responses (METAR, forecast, elevation...)
 const MAX_TILES = 8000;           // CORS tiles (Esri, CARTO, OSM, OpenTopoMap, GIBS)
@@ -11,8 +12,8 @@ const PRECACHE = [
   "./index.html",
   "./manifest.webmanifest",
   "./css/fonts.css",
-  "./assets/app.d92584be65.css",
-  "./assets/app.3865fb3b08.js",
+  "./assets/app.51b56b0137.css",
+  "./assets/app.ada463e4a4.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",
@@ -74,7 +75,7 @@ async function trim(name, max) {
 }
 
 async function tileStrategy(req) {
-  const hit = await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
+  const hit = await caches.match(req, { ignoreVary: true, cacheName: DL }) || await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
   if (hit) return hit;
   try {
     // Upgrade <img> (no-cors) tile requests to CORS where the host allows it: CORS responses are
