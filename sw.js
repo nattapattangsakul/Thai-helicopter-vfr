@@ -1,5 +1,5 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "1f03ee458d";
+const VERSION = "cab731c8b0";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
 const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
@@ -13,7 +13,7 @@ const PRECACHE = [
   "./manifest.webmanifest",
   "./css/fonts.css",
   "./assets/app.941c625349.css",
-  "./assets/app.dd4a22936b.js",
+  "./assets/app.a2b10e260a.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",

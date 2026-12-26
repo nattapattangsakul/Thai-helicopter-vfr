@@ -3228,6 +3228,8 @@ function estimateOffline() {
   const list = offlineTiles(key, +$("off-buf").value, +$("off-zoom").value, $("off-pad").value);
   $("off-est").innerHTML = `${state.route.length >= 2 ? `เส้นทาง ${esc(state.route[0].id)} → ${esc(state.route[state.route.length - 1].id)}` : "บริเวณกลางแผนที่ (ยังไม่มีเส้นทาง)"}${$("off-pad").value !== "0" ? ` + ละเอียด ${offlinePts().length} จุด` : ""} • <b class="${list.length > MAX_DL ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${Math.max(1, Math.round(list.length * 14 / 1024))} MB${list.length > MAX_DL ? ` — เกิน ${fmt(MAX_DL)} ลดซูม/ความกว้าง` : ""}`;
   $("btn-off-dl").disabled = !list.length || list.length > MAX_DL;
+  if ("caches" in window && list.length && list.length <= MAX_DL) { const tok = estimateOffline.tok = {}; dlStatus(list).then(n => { if (tok !== estimateOffline.tok || offlineAbort) return;
+    $("off-est").insertAdjacentHTML("beforeend", n === list.length ? ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>` : n ? ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>` : ` • ยังไม่ได้โหลด`); }); }
   return list;
 }
 async function renderOffline() {
@@ -3262,6 +3264,7 @@ async function dlTiles(list, doneMsg) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   try { lock && lock.release(); } catch (_) {}
+  dlHaveP = null;
   $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = false;
   toast(sig.aborted ? "หยุดดาวน์โหลดแล้ว — กดดาวน์โหลดอีกครั้งเพื่อทำต่อจากเดิม" : fail ? `ดาวน์โหลดเสร็จ (ล้มเหลว ${fmt(fail)} ไทล์ — กดอีกครั้งเพื่อลองใหม่)` : doneMsg);
   offlineAbort = null; setTimeout(() => $("off-prog").classList.add("hidden"), 1500); renderOffline();
@@ -3308,6 +3311,10 @@ async function thTiles(key, maxZ, pads) {
   }
   return (TH.cache[ck] = out);
 }
+// which tile URLs are already in the offline download cache (cached until the next download / clear)
+let dlHaveP = null;
+const dlHave = () => dlHaveP ??= caches.open("thv-tiles-dl-v1").then(c => c.keys()).then(k => new Set(k.map(r => r.url))).catch(() => new Set());
+async function dlStatus(list) { const have = await dlHave(); let n = 0; for (const u of list) if (have.has(u)) n++; return n; }
 async function estimateTh() {
   const key = $("off-base").value, el = $("off-th-est"), btn = $("btn-off-th");
   if (!TH_OK[key]) { el.textContent = "ดาวน์โหลดทั้งประเทศได้เฉพาะแผนที่ Esri (ดาวเทียม / เงาภูเขา / Topo / เฉดความสูง / กลางคืน)"; btn.disabled = true; return null; }
@@ -3315,8 +3322,14 @@ async function estimateTh() {
   el.textContent = "กำลังคำนวณ…"; btn.disabled = true;
   try {
     const list = await thTiles(key, z, pads); if (tok !== estimateTh.tok) return null;
-    el.innerHTML = `ทั้งประเทศ <b class="text-white">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.round(list.length * 13 / 1024))} MB • ใช้ Wi-Fi • หยุดแล้วกดใหม่ได้ ทำต่อจากเดิม`;
-    btn.disabled = !!offlineAbort; return list;
+    const n = "caches" in window ? await dlStatus(list) : 0; if (tok !== estimateTh.tok) return null;
+    const left = list.length - n, full = left === 0, lbl = $("off-th-lbl");
+    el.innerHTML = `ทั้งประเทศ <b class="text-white">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.round(list.length * 13 / 1024))} MB<br>`
+      + (full ? `<b class="text-emerald-300">✓ โหลดครบแล้ว — ใช้ออฟไลน์ได้ทั้งประเทศ</b>`
+        : n ? `<b class="text-amber-300">โหลดแล้ว ${fmt(n)} / ${fmt(list.length)} (${Math.floor(n / list.length * 100)}%) — ยังไม่ครบ</b>`
+        : `ยังไม่ได้โหลด • ใช้ Wi-Fi • หยุดแล้วกดใหม่ได้ ทำต่อจากเดิม`);
+    lbl.textContent = full ? "โหลดครบแล้ว ✓" : n ? `ดาวน์โหลดต่อ (เหลือ ${fmt(left)} ไทล์)` : "ดาวน์โหลดทั้งประเทศไทย";
+    btn.disabled = !!offlineAbort || full; return list;
   } catch (_) { el.textContent = "คำนวณไม่ได้ (ต้องต่ออินเทอร์เน็ตครั้งแรก)"; return null; }
 }
 ["off-base", "off-th-zoom", "off-th-pads"].forEach(id => $(id).addEventListener("change", estimateTh));
@@ -3330,7 +3343,7 @@ $("btn-off-th").onclick = async () => {
 $("btn-off-stop").onclick = () => offlineAbort && offlineAbort.abort();
 $("btn-off-clear").onclick = async () => {
   if (!confirm("ลบแผนที่ที่เก็บไว้ในเครื่องทั้งหมด?")) return;
-  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-dl-v1"); await caches.delete("thv-tiles-opaque-v1"); toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
+  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-dl-v1"); await caches.delete("thv-tiles-opaque-v1"); dlHaveP = null; toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
 };
 
 // ---- backup / restore ----

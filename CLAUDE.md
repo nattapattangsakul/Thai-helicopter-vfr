@@ -71,7 +71,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   "ดาวน์โหลดทั้งประเทศไทย" (`thTiles`, `dlTiles`): tiles within 10 NM of the mainland outline `data/th-area.json` (written by
   the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12 or z13 (+ optional z17 close-ups
   0.3 NM around every aerodrome and helipad). Esri basemaps only (`TH_OK`: OSM/OpenTopoMap forbid bulk downloads);
-  hillshade only to z11. Pressing again resumes (cached tiles skipped); screen wake lock while downloading.
+  hillshade only to z11. Pressing again resumes (cached tiles skipped); screen wake lock while downloading. Status
+  ("โหลดครบแล้ว" / "โหลดแล้ว n%") compares the tile list with the cache keys (`dlStatus`, `dlHave`).
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
