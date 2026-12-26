@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="2bf885d992">
+<html lang="th" data-build="1f03ee458d">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.51b56b0137.css" />
+<link rel="stylesheet" href="./assets/app.941c625349.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -901,6 +901,15 @@
           <button id="btn-off-stop" class="btn btn-sm hidden">หยุด</button>
           <button id="btn-off-clear" class="btn btn-sm btn-red"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ล้างแผนที่</button>
         </div>
+        <div class="off-th">
+          <div class="text-[12.5px] font-semibold text-slate-200">ทั้งประเทศไทย <span class="font-normal text-slate-400">— โหลดครั้งเดียว ไม่ต้องโหลดตามเส้นทางทุกครั้ง</span></div>
+          <div class="grid grid-cols-2 gap-2 items-end">
+            <div><label class="lbl">ความละเอียด</label><select id="off-th-zoom" class="sel !text-[13px]"><option value="12" selected>ซูม 12 (≈170 MB)</option><option value="13">ซูม 13 (≈550 MB)</option></select></div>
+            <label class="flex items-center gap-2 text-[12px] text-slate-300 pb-2"><input type="checkbox" id="off-th-pads" class="w-4 h-4 accent-sky-400"/>ภาพละเอียดรอบสนามบิน + ลานจอด ฮ. ทุกแห่ง (ซูม 17, +≈120 MB)</label>
+          </div>
+          <div id="off-th-est" class="text-[12px] text-slate-400 mono">—</div>
+          <button id="btn-off-th" class="btn btn-sm w-full text-sky-300"><i data-lucide="globe" class="w-3.5 h-3.5"></i>ดาวน์โหลดทั้งประเทศไทย</button>
+        </div>
         <div class="flex items-center justify-between text-[11.5px] text-slate-400"><span>พื้นที่เก็บข้อมูลที่ใช้</span><span id="storage-use" class="mono">—</span></div>
       </div>
 
@@ -944,6 +953,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.ada463e4a4.js"></script>
+<script src="./assets/app.dd4a22936b.js"></script>
 </body>
 </html>
