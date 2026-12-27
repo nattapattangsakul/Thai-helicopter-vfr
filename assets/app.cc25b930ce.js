@@ -499,10 +499,19 @@ const LS = {
   set(k, v) {
     const t = JSON.stringify(v), put = () => { try { localStorage.setItem(k, t); return true; } catch (_) { return false; } };
     // storage full: a silent failure would bring the old value back at the next start — drop re-downloadable data and retry
-    if (!put()) for (const c of ["thv_iso", "thv11_notam_live"]) { if (c === k) continue; try { localStorage.removeItem(c); } catch (_) {} if (put()) break; }
+    if (!put()) {
+      let ok = false; for (const c of ["thv_iso", "thv11_notam_live"]) { if (c === k) continue; try { localStorage.removeItem(c); } catch (_) {} if ((ok = put())) break; }
+      saveFailed(k, ok);
+    }
     idbSet(k, v); if (typeof syncMark === "function") syncMark(k);
   }
 };
+// a save that did not fit: remembered (IndexedDB "thv_diag", shown in the account panel) and, when data was really not saved, told to the user
+let failTold = false;
+function saveFailed(k, recovered) {
+  if (!recovered && !failTold) { failTold = true; setTimeout(() => toast("พื้นที่เก็บข้อมูลของแอปเต็ม — บันทึกลงเครื่องไม่ได้ กรุณาสำรองข้อมูล (.json) แล้วลบแผนที่ออฟไลน์ที่ไม่ใช้"), 0); }
+  idbSet("thv_diag", { at: Date.now(), k, recovered });
+}
 function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) return rej(); const r = indexedDB.open("ThaiHeliVfrDB", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv"); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
@@ -4141,10 +4150,15 @@ async function localValue(k) {
   if (MLIST[k]) return JSON.stringify(MLIST[k].get());
   const v = localStorage.getItem(k); return v == null ? "null" : v;
 }
+// newest server revision per key applied or sent by this page: with two requests under way at once, the older reply can
+// arrive last and must not replace newer data (the sync position would already be past it, so it would never be corrected)
+let seenRev = {};
+const staleReply = it => it.rev < (seenRev[it.k] || 0) && !MLIST[it.k] && !ListMerge.isDead(it.k);   // the lists are merged, so any copy is safe
 function applyItem(it) {   // write a value received from the server and refresh what is on screen
   let v; try { v = JSON.parse(it.v); } catch (_) { return; }
   SY.applying = true;
   try {
+    if (it.rev) { if (staleReply(it)) return; seenRev[it.k] = Math.max(seenRev[it.k] || 0, it.rev); }
     if (it.k.startsWith("trk:")) { idbSet(`thv_trk_${it.k.slice(4)}`, v); return; }
     if (v == null) return;
     if (MLIST[it.k] || ListMerge.isDead(it.k)) {   // merge, never replace; what the server lacks is sent back
@@ -4175,6 +4189,7 @@ async function syncPush() {
       const items = await Promise.all(part.map(async k => { sent[k] = SY.m.dirty[k]; return { k, v: await localValue(k), updated: SY.m.dirty[k] }; }));
       const r = await api("/sync", { items });
       part.forEach(k => { if (SY.m.dirty[k] === sent[k]) delete SY.m.dirty[k]; });
+      if (r.rev) part.forEach(k => { seenRev[k] = Math.max(seenRev[k] || 0, r.rev); });
       (r.items || []).forEach(applyItem);   // server copy is newer, or merged (flight log)
     }
     SY.m.last = Date.now(); SY.m.err = "";
@@ -4193,7 +4208,7 @@ async function syncPull(full) {
   if (!SY.m.token || !navigator.onLine) return;
   try {
     const r = await api(`/sync?since=${full ? 0 : SY.m.rev || 0}`);
-    (r.items || []).forEach(it => { if (MLIST[it.k] || ListMerge.isDead(it.k)) return applyItem(it); const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
+    (r.items || []).forEach(it => { if (MLIST[it.k] || ListMerge.isDead(it.k)) return applyItem(it); if (staleReply(it)) return; const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
     SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncLists(); syncSave();
     if (Object.keys(SY.m.dirty).length) await syncPush();
   } catch (e) { if (SY.m.token) { SY.m.err = `ดึงข้อมูลไม่สำเร็จ: ${e.message}`; syncSave(); } }
@@ -4205,6 +4220,7 @@ function syncQueueAll(stamp) {
   (FL.list || []).forEach(f => { SY.m.dirty[`trk:${f.id}`] = stamp; }); syncSave();
 }
 async function signedIn(j, isNew) {
+  seenRev = {};
   SY.m = { user: j.username, token: j.token, rev: 0, dirty: {}, last: 0, err: "" }; syncQueueAll(isNew ? Date.now() : 1);
   await syncPull(true); await syncPush(); renderSync(); syncRole(); loadLiveNotams(false);
   toast(isNew ? `สร้างบัญชี ${j.username} แล้ว — ข้อมูลในเครื่องถูกสำรองขึ้นคลาวด์` : `เข้าสู่ระบบ ${j.username} — ซิงก์ข้อมูลแล้ว`);
@@ -4264,6 +4280,8 @@ ac("acct-more").onclick = async () => {
     const [me, bk] = await Promise.all([api("/auth/me"), api("/backups")]); const d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
     if (me.role) { SY.m.role = me.role; if (me.username) SY.m.user = me.username; syncSave(); renderSync(); }
     ac("acct-usage").textContent = `ใช้พื้นที่ ${(me.bytes / 1024).toFixed(0)} KB / 20 MB • ${me.items} รายการ • สมัครเมื่อ ${d8(me.created)}`;
+    const dg = await idbGet("thv_diag"), kb = Object.entries(localStorage).reduce((n, [k, v]) => n + k.length + v.length, 0) / 1024;
+    ac("acct-usage").textContent += ` • ข้อมูลในเครื่อง ${kb.toFixed(0)} KB${dg ? ` • ⚠ พื้นที่เคยเต็มตอนบันทึก ล่าสุด ${d8(dg.at)}` : " • บันทึกลงเครื่องปกติ"}`;
     ac("acct-devs").innerHTML = me.devices.map(d => `<div class="flex justify-between text-[12px]"><span>${esc(d.device || "อุปกรณ์")}${d.current ? ' <span class="text-emerald-300">(เครื่องนี้)</span>' : ""}</span><span class="mono text-slate-400">${d8(d.last_seen)}</span></div>`).join("");
     ac("acct-bks").innerHTML = bk.backups.length ? bk.backups.map(b => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="mono">${d8(b.created)} ICT • ${(b.bytes / 1024).toFixed(0)} KB</span><button class="btn btn-sm" data-bk="${b.id}">กู้คืน</button></div>`).join("") : `<span class="text-[11.5px] text-slate-500">ยังไม่มี — ระบบสำรองให้อัตโนมัติวันละครั้งเมื่อมีการซิงก์</span>`;
   } catch (e) { ac("acct-devs").textContent = e.message; ac("acct-bks").textContent = ""; }
