@@ -719,21 +719,33 @@ let activeBase = null;
 // from OpenStreetMap (data/th-border.json, ~12 m detail — not an official boundary), drawn as a
 // vector over "ดาวเทียม+เงาภูเขา": sharp at every zoom and needs no tiles offline
 const BORDER = { layer: null, p: null };
+// level of detail by zoom + only the pieces near the view (all ~27,000 points at every zoom froze phones)
+function drawBorder() {
+  if (BASE.shown !== "esrihs" || !BORDER.lod) return;
+  const z = map.getZoom(), lv = z <= 8 ? 0 : z <= 11 ? 1 : 2, v = map.getBounds().pad(.6);
+  const pick = cs => { const out = []; let last = -2; cs.forEach((c, i) => { if (!v.intersects(c.b)) return; if (c.next && last === i - 1) { for (let k = 1; k < c.pts.length; k++) out.at(-1).push(c.pts[k]); } else out.push(c.pts.slice()); last = i; }); return { out, key: out.map(p => p[0].lat + "," + p.length).join() }; };
+  const land = pick(BORDER.lod[lv]), sea = pick(BORDER.sea), key = lv + "|" + land.key + "|" + sea.key; if (key === BORDER.key) return; BORDER.key = key;
+  const [bg, a, b] = BORDER.parts; bg.setLatLngs([...land.out, ...sea.out]); a.setLatLngs(land.out); b.setLatLngs(sea.out);
+}
 function showBorder(on) {
   if (!on) { if (BORDER.layer) map.removeLayer(BORDER.layer); return; }
-  if (BORDER.layer) { BORDER.layer.addTo(map); return; }
+  if (BORDER.layer) { drawBorder(); BORDER.layer.addTo(map); return; }
   BORDER.p ??= fetch("./data/th-border.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     if (!map.getPane("borderPane")) { map.createPane("borderPane").style.zIndex = 360; map.getPane("borderPane").style.pointerEvents = "none"; }
     // SVG: one more full-screen canvas slowed every frame of a zoom (measured)
     const rd = L.svg({ pane: "borderPane", padding: .3 }), o = { pane: "borderPane", renderer: rd, interactive: false, smoothFactor: 1.5, attribution: "เขตแดน © OpenStreetMap contributors" }, sea = d.sea || [];
-    BORDER.layer = L.layerGroup([L.polyline([...d.lines, ...sea], { ...o, color: "#0b0f19", weight: 5, opacity: .55 }), L.polyline(d.lines, { ...o, color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" }),
-      L.polyline(sea, { ...o, color: "#7dd3fc", weight: 2, opacity: .95, dashArray: "8 7" })]);
+    const line = x => L.polyline([], { ...o, ...x });
+    BORDER.parts = [line({ color: "#0b0f19", weight: 5, opacity: .55 }), line({ color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" }), line({ color: "#7dd3fc", weight: 2, opacity: .95, dashArray: "8 7" })];
+    // cut into pieces of ≤100 points with their bounds, so only those near the view are drawn
+    const cut = ls => ls.flatMap(l => { const r = []; for (let i = 0; i < l.length - 1; i += 100) { const pts = l.slice(i, i + 101).map(p => L.latLng(p)); r.push({ pts, b: L.latLngBounds(pts), next: i > 0 }); } return r; });
+    BORDER.lod = [d.low || d.lines, d.mid || d.lines, d.lines].map(cut); BORDER.sea = cut(sea);
+    BORDER.layer = L.layerGroup(BORDER.parts); drawBorder(); map.on("zoomend moveend", drawBorder);
     if (BASE.shown === "esrihs") BORDER.layer.addTo(map);
   }).catch(() => { BORDER.p = null; });
 }
 function showBase(k) {
-  if (BASE.shown === k) return; showBorder(k === "esrihs"); if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
-  BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
+  if (BASE.shown === k) return; if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
+  BASE.shown = k; showBorder(k === "esrihs"); activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
 function baseForNet(announce) {
   const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esrihs" : S.basemap, was = BASE.auto;
@@ -1608,7 +1620,7 @@ function showAirportDetail(icao) {
 function renderAirportsList() {
   const q = $("airport-search").value.trim().toLowerCase();
   const list = AIRPORTS.filter(a => !q || [a.icao, a.iata, a.name, a.nameTh, ...a.navaids.map(n => n.id), ...a.ils.map(l => l.id || "")].some(s => s.toLowerCase().includes(q)));
-  $("airports-list").innerHTML = list.map(a => { const fc = flightCat(a.icao); return `<div data-ap="${a.icao}" class="bg-[#0c1322] border border-[#1c2638] hover:border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer transition">
+  $("airports-list").innerHTML = list.map(a => { const fc = flightCat(a.icao); return `<div data-ap="${a.icao}" class="lazy-card bg-[#0c1322] border border-[#1c2638] hover:border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer transition">
       <div class="min-w-0"><div class="flex items-center gap-1.5"><b class="mono text-[13px] text-emerald-300">${a.icao}</b><span class="pill ${fc.cls}">${fc.label}</span>${fc.src === "METAR" ? `<span class="text-[9.5px] text-slate-500">METAR</span>` : ""}<span class="text-[13px] truncate">${esc(a.nameTh)}</span></div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(a.lat, a.lon)} • ${a.elev} ft${a.navaids.length ? " • " + a.navaids.filter(n => /VOR/.test(n.type)).map(n => n.id).join("/") : ""}${a.ils.length ? ` • <span class="text-fuchsia-300">ILS ${a.ils.map(l => l.rwy).join("/")}</span>` : ""}</div></div>
       <button data-add="${a.icao}" class="btn btn-sm btn-go shrink-0">+</button></div>`; }).join("");
 }
@@ -1621,7 +1633,7 @@ function renderNotams() {
   $("notam-expired-note").textContent = [S.ntmFuture ? "" : up ? `ซ่อน ${up} รายการที่ยังไม่เริ่มมีผล` : "", state.notamsExpired ? `ซ่อน ${state.notamsExpired} รายการที่หมดอายุแล้ว` : ""].filter(Boolean).join(" • ");
   const now = new Date();
   $("notams-list").innerHTML = list.length ? list.map(n => { const v = notamValidity(n), exp = v && v.to < now, sty = { critical: "border-rose-500/40 bg-rose-950/15", caution: "border-amber-500/40 bg-amber-950/15", info: "border-[#1c2638] bg-[#0c1322]" }[n.severity] || "";
-    return `<div class="border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
+    return `<div class="lazy-card border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
       <div class="text-[13px] font-semibold">${esc(n.title)}</div><div class="space-y-1">${notamBodyHtml(n, true)}</div>
       <div class="flex justify-between items-center"><span class="text-[11px] text-slate-400"><span class="text-sky-200">${notamValidTh(n)}</span><br><span class="mono">VALID ${esc(n.valid)} UTC</span></span><span class="flex gap-1"><button data-nfly="${esc(n.id)}" class="btn btn-sm">แผนที่</button>${n.series === "LOCAL" ? `<button data-ndel="${esc(n.id)}" class="btn btn-sm btn-red">ลบ</button>` : ""}</span></div></div>`; }).join("")
     : `<div class="text-center text-[13px] text-slate-500 py-6">ไม่พบ NOTAM ตามตัวกรอง</div>`;
@@ -3327,7 +3339,7 @@ async function renderOffline() {
   if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
   estimateOffline(); estimateTh(); estimateArea();
   try {
-    if ("caches" in window) { let n = 0; for (const c of ["thv-tiles-v1", ...Object.values(DLC)]) n += (await (await caches.open(c)).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
+    if ("caches" in window) { let n = (await (await caches.open("thv-tiles-v1")).keys()).length; for (const s of Object.values(await dlKeys())) n += s.size; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
   } catch (_) {}
 }
@@ -3388,23 +3400,26 @@ async function thGeo() {
     for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < 0.3 + half) return true; return false; };
   return { want, nearSite, sites };
 }
+// long loops give the screen a turn every ~8 ms, so taps keep working meanwhile
+const slicer = () => { let t = performance.now(); return { due: () => performance.now() - t > 8, rest: () => new Promise(r => setTimeout(r)).then(() => { t = performance.now(); }) }; };
 async function thTiles(key, maxZ, pads) {
   const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
-  const { want, sites } = await thGeo();  const layers = baseLayers(key), out = [], seen = new Set();
+  const { want, sites } = await thGeo();  const layers = baseLayers(key), out = [], seen = new Set(), sl = slicer();
   const add = (layer, x, y, z) => { const u = tileUrl(layer, x, y, z); if (!seen.has(u)) { seen.add(u); out.push(u); } };
   let cur = []; for (let x = lon2x(96.5, 6); x <= lon2x(106.5, 6); x++) for (let y = lat2y(21.5, 6); y <= lat2y(4.5, 6); y++) cur.push([x, y]);
   const levels = [];
   for (let z = 6; z <= maxZ; z++) {
-    if (z > 6) cur = cur.flatMap(([x, y]) => [[2 * x, 2 * y], [2 * x + 1, 2 * y], [2 * x, 2 * y + 1], [2 * x + 1, 2 * y + 1]]);
-    const keep = []; for (let n = 0; n < cur.length; n++) { if (want(cur[n][0], cur[n][1], z)) keep.push(cur[n]); if (n % 4000 === 3999) await new Promise(r => setTimeout(r)); }
+    const keep = [], up = z > 6 ? 2 : 1;
+    for (const [px, py] of cur) { for (let i = 0; i < up; i++) for (let j = 0; j < up; j++) { const x = px * up + i, y = py * up + j; if (want(x, y, z)) keep.push([x, y]); } if (sl.due()) await sl.rest(); }
     cur = keep; levels.push([z, cur]);
   }
   for (const layer of layers) {
     const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.hillshade ? Math.min(top, maxZ >= 14 ? 13 : maxZ >= 13 ? 12 : 11) : top;
-    for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) add(layer, x, y, z);
+    for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) { add(layer, x, y, z); if (sl.due()) await sl.rest(); }
     if (pads && top >= 14) for (const p of sites) for (let z = maxZ + 1; z <= Math.min(17, top); z++) {
       const r = 0.3, dLa = r / 60, dLo = r / (60 * Math.cos(toRad(p.lat)));
       for (let x = lon2x(p.lon - dLo, z); x <= lon2x(p.lon + dLo, z); x++) for (let y = lat2y(p.lat + dLa, z); y <= lat2y(p.lat - dLa, z); y++) add(layer, x, y, z);
+      if (sl.due()) await sl.rest();
     }
   }
   return (TH.cache[ck] = out);
@@ -3413,7 +3428,7 @@ async function thTiles(key, maxZ, pads) {
 // (a kind counts its own cache plus the pre-split mixed cache)
 let dlHaveP = null;
 const dlKeys = () => dlHaveP ??= Promise.all(Object.entries(DLC).map(([k, n]) => caches.open(n).then(c => c.keys()).then(r => [k, new Set(r.map(q => q.url))]))).then(Object.fromEntries).catch(() => ({}));
-async function dlStatus(list, kind) { const k = await dlKeys(), a = k[kind] || new Set(), o = k.old || new Set(); let n = 0; for (const u of list) if (a.has(u) || o.has(u)) n++; return n; }
+async function dlStatus(list, kind) { const k = await dlKeys(), a = k[kind] || new Set(), o = k.old || new Set(), sl = slicer(); let n = 0; for (const u of list) { if (a.has(u) || o.has(u)) n++; if (sl.due()) await sl.rest(); } return n; }
 async function estimateTh() {
   const key = $("off-base").value, el = $("off-th-est"), btn = $("btn-off-th");
   if (!TH_OK[key]) { el.textContent = "ดาวน์โหลดทั้งประเทศได้เฉพาะแผนที่ Esri (ดาวเทียม / เงาภูเขา / Topo / เฉดความสูง / กลางคืน)"; btn.disabled = true; return null; }

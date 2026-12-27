@@ -71,7 +71,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   out never shows the dark background. `dl` = its two tile sets for downloads (`baseLayers`).
   `esrihs` also draws Thailand's land borders (white) and maritime limits (`sea`, light blue) as a vector (`showBorder`, `data/th-border.json` from OpenStreetMap (ODbL,
   credited in the map attribution), rebuilt by hand with `node scripts/fetch-border.mjs`; not an official boundary; precached,
-  so it works offline at any zoom).
+  so it works offline at any zoom; `drawBorder` draws only the pieces near the view, from `low` / `mid` / `lines` by zoom).
+  Keep the main thread free: long loops yield with `slicer()`, long lists use `.lazy-card`, no backdrop blur on touch devices.
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
   (`off-pad`). Each download kind has its own cache (`DLC`: `thv-tiles-route-v1`, `-th-v1`, `-area-v1`; each keeps a full copy)
   that the service worker never trims (browsing cache `thv-tiles-v1` is) and that its own "ลบ" button deletes (`dlDelete`);
