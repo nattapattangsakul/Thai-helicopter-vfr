@@ -1,6 +1,7 @@
-// Thailand's land borders from OpenStreetMap (ODbL, © OpenStreetMap contributors) → data/th-border.json
+// Thailand's land borders and maritime limits from OpenStreetMap (ODbL, © OpenStreetMap contributors) → data/th-border.json
 // Run by hand when an update is wanted: node scripts/fetch-border.mjs   (then npm run build)
-// A border way is a member of both Thailand's admin_level 2 relation and a neighbour's; maritime ways are left out.
+// A border way is a member of both Thailand's admin_level 2 relation and a neighbour's (→ lines).
+// Thailand's maritime ways — outer limit of the territorial sea and the sea borders — go to `sea`.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data"
 const API = "https://api.openstreetmap.org/api/0.6/relation/", TH = 2067731;
 const NB = { Myanmar: 50371, Laos: 49903, Cambodia: 49898, Malaysia: 2108121 };
 const MIN_KM = { Myanmar: 2000, Laos: 1500, Cambodia: 650, Malaysia: 500 };   // refuse a broken / vandalised relation
+const MIN_SEA_KM = 1800;
 const EPS_M = 12;   // simplification tolerance
 
 const get = async u => { const r = await fetch(API + u, { headers: { "User-Agent": "thai-heli-vfr-build" } }); if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`); return (await r.json()).elements; };
@@ -25,13 +27,17 @@ function simplify(p, eps) {   // Douglas-Peucker, iterative; distance to the seg
 const full = await get(`${TH}/full.json`), nodes = new Map(), ways = new Map();
 for (const e of full) { if (e.type === "node") nodes.set(e.id, [e.lat, e.lon]); else if (e.type === "way") ways.set(e.id, e); }
 const mine = full.find(e => e.type === "relation" && e.id === TH).members.filter(m => m.type === "way").map(m => m.ref);
-const segs = [];
+const segs = [], sea = mine.map(r => ways.get(r)).filter(w => w.tags?.maritime === "yes").map(w => w.nodes);
+const lenKm = n => { let s = 0; for (let i = 1; i < n.length; i++) s += dist(nodes.get(n[i - 1]), nodes.get(n[i])) / 1000; return s; };
+const seaKm = sea.reduce((s, n) => s + lenKm(n), 0);
+console.log("sea", Math.round(seaKm), "km"); if (seaKm < MIN_SEA_KM) throw new Error(`sea: only ${Math.round(seaKm)} km — not written`);
 for (const [name, id] of Object.entries(NB)) {
   const theirs = new Set((await get(`${id}.json`))[0].members.filter(m => m.type === "way").map(m => m.ref)); let km = 0;
-  for (const ref of mine) { const w = ways.get(ref); if (!theirs.has(ref) || w.tags?.maritime === "yes") continue; segs.push(w.nodes); for (let i = 1; i < w.nodes.length; i++) km += dist(nodes.get(w.nodes[i - 1]), nodes.get(w.nodes[i])) / 1000; }
+  for (const ref of mine) { const w = ways.get(ref); if (!theirs.has(ref) || w.tags?.maritime === "yes") continue; segs.push(w.nodes); km += lenKm(w.nodes); }
   console.log(name, Math.round(km), "km"); if (km < MIN_KM[name]) throw new Error(`${name}: only ${Math.round(km)} km of border — not written`);
 }
 // join ways end to end, so the dash pattern runs on continuously
+function join(segs) {
 const lines = [], left = new Set(segs);
 while (left.size) {
   let [c] = left; left.delete(c); c = [...c];
@@ -41,5 +47,8 @@ while (left.size) {
       left.delete(s); grew = true; } }
   lines.push(simplify(c.map(n => nodes.get(n)), EPS_M).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]));
 }
-fs.writeFileSync(OUT, JSON.stringify({ source: "© OpenStreetMap contributors (ODbL, openstreetmap.org/copyright) — Thailand land borders with Myanmar, Laos, Cambodia and Malaysia, simplified to ~12 m, [lat, lon]. Not an official boundary.", fetched: new Date().toISOString().slice(0, 10), lines }) + "\n");
-console.log(lines.length, "lines", lines.map(l => l.length).join(" "), "points,", Math.round(fs.statSync(OUT).size / 1024), "KB");
+return lines;
+}
+const lines = join(segs), seaLines = join(sea);
+fs.writeFileSync(OUT, JSON.stringify({ source: "© OpenStreetMap contributors (ODbL, openstreetmap.org/copyright) — Thailand land borders with Myanmar, Laos, Cambodia and Malaysia (lines) and maritime limits (sea), simplified to ~12 m, [lat, lon]. Not an official boundary.", fetched: new Date().toISOString().slice(0, 10), lines, sea: seaLines }) + "\n");
+console.log(lines.length, "lines", seaLines.length, "sea", [...lines, ...seaLines].map(l => l.length).join(" "), "points,", Math.round(fs.statSync(OUT).size / 1024), "KB");

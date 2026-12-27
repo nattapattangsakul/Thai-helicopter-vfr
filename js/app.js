@@ -526,15 +526,87 @@ const FbTile = L.TileLayer.extend({
 const T = (url, o) => new FbTile(url, o);
 const ESRI_IMG = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_HS = "https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}";
+// Imagery with the hillshade multiplied into it once, as one ordinary picture per tile. (Two stacked layers with CSS
+// mix-blend-mode + filter had to be blended again on every frame of a zoom: flicker and stutter on phones.)
+const HS_MAX = 13;
+// Draws one tile. Self-contained: its source text also runs in a Web Worker, so zooming never waits for it.
+function hsCompose() {
+  const shades = new Map(), off = typeof OffscreenCanvas !== "undefined";
+  const mk = () => { if (off) return new OffscreenCanvas(256, 256); const c = document.createElement("canvas"); c.width = c.height = 256; return c; };
+  const put = (g, src, x, y, d) => { const k = 2 ** d; g.drawImage(src, -(x - (x >> d) * k) * 256, -(y - (y >> d) * k) * 256, 256 * k, 256 * k); };
+  return async ({ x, y, base, hs, up }) => {   // base / hs = { blob, d }: d = zoom levels above the tile wanted
+    const cv = mk(), g = cv.getContext("2d"), b = await createImageBitmap(base.blob); put(g, b, x, y, base.d); b.close();
+    if (hs) {
+      let s = shades.get(hs.key);
+      if (!s) {
+        const h = await createImageBitmap(hs.blob); s = mk(); const q = s.getContext("2d"); put(q, h, x >> up, y >> up, hs.d); h.close();
+        // more contrast: colour-burn then colour-dodge with flat greys = contrast(1.6) brightness(1.08) (older Safari has no canvas filter)
+        for (const [op, v] of [["color-burn", 207], ["color-dodge", 73]]) { q.globalCompositeOperation = op; q.fillStyle = `rgb(${v},${v},${v})`; q.fillRect(0, 0, 256, 256); }
+        shades.set(hs.key, s); if (shades.size > 40) shades.delete(shades.keys().next().value);
+      }
+      g.globalCompositeOperation = "multiply"; g.globalAlpha = .8; put(g, s, x, y, up);
+    }
+    return off ? cv.convertToBlob({ type: "image/jpeg", quality: .9 }) : new Promise(ok => cv.toBlob(ok, "image/jpeg", .9));
+  };
+}
+const hsDraw = (() => {
+  let run = null, w = null, n = 0; const wait = new Map(), local = m => (run ??= hsCompose())(m);
+  try {
+    if (typeof OffscreenCanvas !== "undefined" && new OffscreenCanvas(1, 1).getContext("2d")) {
+      w = new Worker(URL.createObjectURL(new Blob([`const run=(${hsCompose})();onmessage=async e=>{let o=null;try{o=await run(e.data)}catch(_){}postMessage({id:e.data.id,o})}`], { type: "text/javascript" })));
+      w.onmessage = e => { const r = wait.get(e.data.id); wait.delete(e.data.id); if (r) e.data.o ? r.ok(e.data.o) : local(r.m).then(r.ok, r.no); };
+      w.onerror = () => { w = null; for (const r of wait.values()) local(r.m).then(r.ok, r.no); wait.clear(); };
+    }
+  } catch (_) { w = null; }
+  return m => w ? new Promise((ok, no) => { m = { ...m, id: ++n }; wait.set(n, { m, ok, no }); w.postMessage(m); }) : local(m);
+})();
+const HsTile = L.TileLayer.extend({
+  initialize(url, hsUrl, o) { L.TileLayer.prototype.initialize.call(this, url, o); this._hsUrl = hsUrl; this._hs = new Map(); this.on("tileunload tileabort", e => e.tile.ac?.abort()); },
+  // tile x,y,z or its nearest available parent → { blob, d } (d = levels up), null when there is none
+  async _get(url, x, y, z, signal) {
+    for (let d = 0; d <= 8 && z - d >= 0; d++) {
+      try { const r = await fetch(L.Util.template(url, { x: x >> d, y: y >> d, z: z - d }), { signal, credentials: "omit" }); if (r.ok) return { blob: await r.blob(), d }; } catch (_) { if (signal?.aborted) return null; }
+    }
+    return null;
+  },
+  _shade(x, y, z) {   // shared by all the imagery tiles over it
+    const key = `${z}/${x}/${y}`; let p = this._hs.get(key);
+    if (!p) {
+      p = this._get(this._hsUrl, x, y, z).then(r => { if (!r || r.d) this._hs.delete(key); return r && { ...r, key: key + "/" + r.d }; });   // a stand-in is asked for again next time
+      this._hs.set(key, p); if (this._hs.size > 60) this._hs.delete(this._hs.keys().next().value);
+    }
+    return p;
+  },
+  createTile(c, done) {
+    const tile = document.createElement("div"), z = this._getZoomForUrl(), up = Math.max(0, z - HS_MAX), ac = tile.ac = new AbortController(); let ready = false, last = 0;
+    tile.complete = false;
+    const finish = () => { if (!ready) { ready = true; tile.complete = true; done(null, tile); } };
+    const draw = async (b, h) => {
+      const n = ++last;
+      try {
+        const o = await hsDraw({ x: c.x, y: c.y, base: b, hs: h, up }); if (ac.signal.aborted || n !== last) return;
+        const img = new Image(), u = URL.createObjectURL(o); img.alt = ""; img.draggable = false; img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none";
+        img.onload = img.onerror = () => { URL.revokeObjectURL(u); tile.replaceChildren(img); finish(); }; img.src = u;
+      } catch (_) { finish(); }
+    };
+    // both together, so a tile does not change shade after it appears — unless the hillshade is slow
+    const hs = this._shade(c.x >> up, c.y >> up, z - up);
+    this._get(this._url, c.x, c.y, z, ac.signal).then(b => { if (ac.signal.aborted) return; if (!b) return finish(); const t = setTimeout(() => draw(b, null), 1500); hs.then(h => { clearTimeout(t); draw(b, h); }); });
+    return tile;
+  }
+});
 const BASEMAPS = {
   sat:    { n:"ดาวเทียม+ถนน", sw:"linear-gradient(135deg,#2f4a2b,#1e3a5f 60%,#e5c07b)", l:T("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
   gearth: { n:"ดาวเทียมล้วน", sw:"linear-gradient(135deg,#1f3b24,#3d5a3a 50%,#264d73)", l:T("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
   esri:   { n:"Esri Imagery", sw:"linear-gradient(135deg,#384d2d,#1d3557 70%)", l:T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }) },
   // imagery with Esri hillshade multiplied over it: ridges and valleys stand out; the hillshade is smooth, so it is only
-  // fetched up to zoom 13 and scaled above that (adds ~nothing to an offline download)
-  esrihs: { n:"ดาวเทียม+เงาภูเขา", sw:"linear-gradient(135deg,#2b3a24,#55604a 45%,#1d3557)", l:L.layerGroup([
-            T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }),
-            T(ESRI_HS, { attribution: "Hillshade: Esri", maxZoom: 19, maxNativeZoom: 13, className: "bm-hs", opacity: .8 })]) },
+  // fetched up to zoom 13 and scaled above that (adds ~nothing to an offline download). dl = the two tile sets to download
+  esrihs: { n:"ดาวเทียม+เงาภูเขา", sw:"linear-gradient(135deg,#2b3a24,#55604a 45%,#1d3557)",
+            // first layer: overview that stays put at every zoom, so zooming out never uncovers the dark background
+            // (which is why the second one can skip the zoom levels passed through during a pinch)
+            l:L.layerGroup([new HsTile(ESRI_IMG, ESRI_HS, { maxZoom: 19, maxNativeZoom: 8, keepBuffer: 1 }),
+              new HsTile(ESRI_IMG, ESRI_HS, { attribution: "Esri, Maxar, Earthstar, Hillshade: Esri", maxZoom: 19, updateWhenZooming: false })]),
+            dl:[T(ESRI_IMG, { maxZoom: 19 }), T(ESRI_HS, { maxZoom: 19, maxNativeZoom: HS_MAX, hillshade: true })] },
   dark:   { n:"กลางคืน", sw:"linear-gradient(135deg,#0b0f19,#1f2937 60%,#374151)", l:L.layerGroup([
             T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, HERE, Garmin, © OpenStreetMap", maxZoom: 16 }),
             T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 })]) },
@@ -543,6 +615,7 @@ const BASEMAPS = {
   osm:    { n:"OSM ถนน", sw:"linear-gradient(135deg,#f2efe9,#e6d9b8 50%,#aad3df)", l:T("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }) },
   relief: { n:"เฉดความสูง", sw:"linear-gradient(135deg,#d6d0c4,#9e968a 50%,#5f5a52)", l:T("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 13 }) }
 };
+const baseLayers = k => { const b = BASEMAPS[k]; return b.dl || (b.l.getLayers ? b.l.getLayers() : [b.l]); };   // tile sets of a basemap, for the offline download
 const refLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, opacity: .75 });
 if (!BASEMAPS[S.basemap]) S.basemap = "sat";
 // basemaps whose tiles can be downloaded for offline use (Google tiles are opaque / not CORS — only cached when seen)
@@ -551,7 +624,8 @@ const OFFLINE_OK = { esri: true, esrihs: true, topo: true, dark: true, otm: true
 // choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
 const BASE = { shown: null, auto: false };
 let activeBase = null;
-// Thailand land borders (OpenStreetMap, data/th-border.json, ~12 m detail — not an official boundary), drawn as a
+// Thailand land borders (white) and maritime limits (light blue: outer limit of the territorial sea + sea borders)
+// from OpenStreetMap (data/th-border.json, ~12 m detail — not an official boundary), drawn as a
 // vector over "ดาวเทียม+เงาภูเขา": sharp at every zoom and needs no tiles offline
 const BORDER = { layer: null, p: null };
 function showBorder(on) {
@@ -559,8 +633,10 @@ function showBorder(on) {
   if (BORDER.layer) { BORDER.layer.addTo(map); return; }
   BORDER.p ??= fetch("./data/th-border.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     if (!map.getPane("borderPane")) { map.createPane("borderPane").style.zIndex = 360; map.getPane("borderPane").style.pointerEvents = "none"; }
-    const rd = L.svg({ pane: "borderPane", padding: .5 }), o = { pane: "borderPane", renderer: rd, interactive: false, smoothFactor: 1.5, attribution: "เขตแดน © OpenStreetMap contributors" };
-    BORDER.layer = L.layerGroup([L.polyline(d.lines, { ...o, color: "#0b0f19", weight: 5, opacity: .55 }), L.polyline(d.lines, { ...o, color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" })]);
+    // SVG: one more full-screen canvas slowed every frame of a zoom (measured)
+    const rd = L.svg({ pane: "borderPane", padding: .3 }), o = { pane: "borderPane", renderer: rd, interactive: false, smoothFactor: 1.5, attribution: "เขตแดน © OpenStreetMap contributors" }, sea = d.sea || [];
+    BORDER.layer = L.layerGroup([L.polyline([...d.lines, ...sea], { ...o, color: "#0b0f19", weight: 5, opacity: .55 }), L.polyline(d.lines, { ...o, color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" }),
+      L.polyline(sea, { ...o, color: "#7dd3fc", weight: 2, opacity: .95, dashArray: "8 7" })]);
     if (BASE.shown === "esrihs") BORDER.layer.addTo(map);
   }).catch(() => { BORDER.p = null; });
 }
@@ -3125,7 +3201,7 @@ function tileUrl(layer, x, y, z) {
 // point (landing sites / helipads), so the map can be zoomed right in where it matters without storing the whole corridor
 function offlinePts() { return state.route.length ? state.route : [{ lat: map.getCenter().lat, lon: map.getCenter().lng }]; }
 function offlineTiles(key, bufNM, maxZ, pad) {
-  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], set = new Set(), out = [], pts = offlinePts();
+  const layers = baseLayers(key), set = new Set(), out = [], pts = offlinePts();
   const [padR, padZ] = String(pad || "0").split(":").map(Number);
   const box = (layer, z, la, lo, r) => {
     const dLa = r / 60, dLo = r / (60 * Math.cos(toRad(la)));
@@ -3223,7 +3299,7 @@ async function thGeo() {
 }
 async function thTiles(key, maxZ, pads) {
   const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
-  const { want, sites } = await thGeo();  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [], seen = new Set();
+  const { want, sites } = await thGeo();  const layers = baseLayers(key), out = [], seen = new Set();
   const add = (layer, x, y, z) => { const u = tileUrl(layer, x, y, z); if (!seen.has(u)) { seen.add(u); out.push(u); } };
   let cur = []; for (let x = lon2x(96.5, 6); x <= lon2x(106.5, 6); x++) for (let y = lat2y(21.5, 6); y <= lat2y(4.5, 6); y++) cur.push([x, y]);
   const levels = [];
@@ -3233,7 +3309,7 @@ async function thTiles(key, maxZ, pads) {
     cur = keep; levels.push([z, cur]);
   }
   for (const layer of layers) {
-    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.className === "bm-hs" ? Math.min(top, maxZ >= 14 ? 13 : maxZ >= 13 ? 12 : 11) : top;
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.hillshade ? Math.min(top, maxZ >= 14 ? 13 : maxZ >= 13 ? 12 : 11) : top;
     for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) add(layer, x, y, z);
     if (pads && top >= 14) for (const p of sites) for (let z = maxZ + 1; z <= Math.min(17, top); z++) {
       const r = 0.3, dLa = r / 60, dLo = r / (60 * Math.cos(toRad(p.lat)));
@@ -3269,7 +3345,7 @@ async function estimateTh() {
 // ---- the area on screen, up to zoom 15–17 (very detailed imagery for one region: a province, an operating area)
 const AREA_MAX = 40000;
 function areaTiles(key, maxZ) {
-  const b = map.getBounds(), base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [];
+  const b = map.getBounds(), layers = baseLayers(key), out = [];
   const s = Math.max(-85, b.getSouth()), n = Math.min(85, b.getNorth()), w = b.getWest(), e = b.getEast();
   for (const layer of layers) {
     const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = Math.min(top, maxZ);

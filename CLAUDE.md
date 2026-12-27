@@ -63,10 +63,13 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `#wp-dlg`): format kept in `S.cwpFmt`, N/S E/W toggles, map-centre / GPS fill, paste box parsed by `parseUserCoords`;
   an axis left untouched keeps its exact value (boxes show it rounded).
 - Basemap (`setBasemap`, `showBase`, `baseForNet`): offline with a basemap that cannot be downloaded (not in `OFFLINE_OK`:
-  Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, multiply, native z13) instead
+  Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, native z13) instead
   (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online. Basemap tiles use `FbTile`: a failed tile
   shows the nearest lower-zoom tile scaled up (offline past the downloaded zoom is never blank).
-  `esrihs` also draws Thailand's land borders as a vector (`showBorder`, `data/th-border.json` from OpenStreetMap (ODbL,
+  `esrihs` = `HsTile`: imagery and hillshade are multiplied into one picture per tile in a Web Worker (`hsCompose` / `hsDraw`;
+  never stack them with CSS blend/filter or add a full-screen canvas — zoom stutters), over a fixed z8 overview layer so zooming
+  out never shows the dark background. `dl` = its two tile sets for downloads (`baseLayers`).
+  `esrihs` also draws Thailand's land borders (white) and maritime limits (`sea`, light blue) as a vector (`showBorder`, `data/th-border.json` from OpenStreetMap (ODbL,
   credited in the map attribution), rebuilt by hand with `node scripts/fetch-border.mjs`; not an official boundary; precached,
   so it works offline at any zoom).
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
