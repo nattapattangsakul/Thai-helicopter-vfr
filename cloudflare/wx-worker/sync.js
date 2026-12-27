@@ -176,7 +176,6 @@ export async function handleSync(request, env, kind, cors) {
     for (const it of items) { if (!it || !KEY_RE.test(String(it.k)) || typeof it.v !== "string" || !(+it.updated > 0)) return err(`invalid item ${String(it && it.k).slice(0, 40)}`, 400, H); if (it.v.length > MAX_ITEM) return err(`item too large: ${it.k}`, 413, H); }
     const used = await db.prepare("SELECT COALESCE(SUM(LENGTH(v)),0) AS b FROM items WHERE user_id = ?").bind(me.uid).first();
     if (used.b + items.reduce((s, i) => s + i.v.length, 0) > MAX_USER_BYTES) return err("พื้นที่บัญชีเต็ม (20 MB)", 413, H);
-    await snapshotIfDue(db, me.uid);   // daily backup of the state before today's changes
     const keys = items.map(i => i.k), cur = new Map();
     if (keys.length) for (const r of (await db.prepare(`SELECT k, v, updated FROM items WHERE user_id = ? AND k IN (${keys.map(() => "?").join(",")})`).bind(me.uid, ...keys).all()).results || []) cur.set(r.k, r);
     // tombstones for union keys (sent in the same request or stored)
@@ -189,13 +188,16 @@ export async function handleSync(request, env, kind, cors) {
     for (const it of items) {
       const old = cur.get(it.k); let v = it.v, updated = +it.updated;
       if (UNION_KEYS[it.k]) { v = unionMerge(old ? old.v : "[]", it.v, tomb[it.k]); updated = Math.max(updated, old ? old.updated : 0); }
-      else if (LISTS[it.k] || isDead(it.k)) { v = JSON.stringify(LISTS[it.k] ? mergeList(it.k, parse(old && old.v, []), parse(it.v, []), dead[LISTS[it.k].del]) : dead[it.k]); updated = Math.max(updated, old ? old.updated : 0); }
+      else if (LISTS[it.k] || isDead(it.k)) { v = JSON.stringify(LISTS[it.k] ? (updated === 1 ? mergeList(it.k, parse(it.v, []), parse(old && old.v, []), dead[LISTS[it.k].del]) : mergeList(it.k, parse(old && old.v, []), parse(it.v, []), dead[LISTS[it.k].del])) : dead[it.k]); updated = Math.max(updated, old ? old.updated : 0); }
       else if (old && old.updated > updated) { back.push({ k: it.k, v: old.v, updated: old.updated, rev: old.rev }); continue; }   // server copy is newer
+      if (v !== it.v) back.push({ k: it.k, v, updated, rev });   // also when nothing changes here: the device lacks something
       if (old && old.v === v && old.updated === updated) continue;
       stmts.push(db.prepare("INSERT INTO items (user_id, k, v, updated, rev) VALUES (?,?,?,?,?) ON CONFLICT(user_id, k) DO UPDATE SET v = excluded.v, updated = excluded.updated, rev = excluded.rev").bind(me.uid, it.k, v, updated, rev));
-      if (v !== it.v) back.push({ k: it.k, v, updated, rev });
     }
-    if (stmts.length) await db.batch(stmts);
+    if (stmts.length) {
+      await snapshotIfDue(db, me.uid).catch(e => console.error("snapshot failed", e && e.message));   // daily backup of the state before today's changes; must never block the sync
+      await db.batch(stmts);
+    }
     return json({ rev: stmts.length ? rev : 0, items: back }, 200, H);
   }
   if (kind === "backups" && request.method === "GET") {
