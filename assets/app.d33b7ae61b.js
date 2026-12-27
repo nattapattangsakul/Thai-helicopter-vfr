@@ -89,6 +89,34 @@
   root.parseNotamText = parseNotamText;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
+/* Merging of the saved-route and saved-waypoint lists, item by item — shared by the app (bundled in front of
+   js/app.js by the build) and the sync Worker (sync.js), so an older copy of a list can never wipe out items
+   added on another device. Deletions are remembered as { id: time }; the newest edit of an item wins. */
+(function (root) {
+  const LISTS = {
+    thai_heli_vfr_saved_routes_v1: { del: "thv9_routes_del", id: r => String(r.id), at: r => +r.updatedAt || 0, stamp: (r, t) => ({ ...r, updatedAt: t }) },
+    thai_heli_vfr_saved_waypoints_v1: { del: "thv9_wps_del", id: w => String(w.id).toLowerCase(), at: w => +w.t || 0, stamp: (w, t) => ({ ...w, t }) }
+  };
+  const arr = x => Array.isArray(x) ? x : [], ok = r => r && r.id != null;
+  // incoming order first, then what only the stored list has; same time = incoming wins
+  function merge(key, stored, incoming, dead) {
+    const L = LISTS[key], m = new Map(), D = dead || {};
+    for (const r of [...arr(incoming), ...arr(stored)]) {
+      if (!ok(r)) continue; const id = L.id(r), old = m.get(id);
+      if (Object.hasOwn(D, id) && D[id] >= L.at(r)) continue;
+      if (!old || L.at(r) > L.at(old)) m.set(id, r);
+    }
+    return [...m.values()];
+  }
+  function mergeDead(a, b) {
+    const o = {}; for (const d of [a, b]) if (d && typeof d === "object" && !Array.isArray(d)) for (const [k, t] of Object.entries(d)) if (+t > (Object.hasOwn(o, k) ? o[k] : 0)) o[k] = +t;
+    return Object.fromEntries(Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 500));
+  }
+  const same = (key, a, b) => { const f = l => JSON.stringify(arr(l).filter(ok).map(r => [LISTS[key].id(r), LISTS[key].at(r)]).sort()); return f(a) === f(b); };
+  const isDead = k => Object.values(LISTS).some(l => l.del === k);
+  root.ListMerge = { LISTS, merge, mergeDead, same, isDead };
+})(globalThis);
+
 // =========================================================================
 // 1. THAILAND AVIATION DATASET (CAAT eAIP / AEROTHAI) — carried over from v1/v2
 // =========================================================================
@@ -468,7 +496,12 @@ const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
 const isLg = () => window.innerWidth >= 1024;
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} idbSet(k, v); if (typeof syncMark === "function") syncMark(k); }
+  set(k, v) {
+    const t = JSON.stringify(v), put = () => { try { localStorage.setItem(k, t); return true; } catch (_) { return false; } };
+    // storage full: a silent failure would bring the old value back at the next start — drop re-downloadable data and retry
+    if (!put()) for (const c of ["thv_iso", "thv11_notam_live"]) { if (c === k) continue; try { localStorage.removeItem(c); } catch (_) {} if (put()) break; }
+    idbSet(k, v); if (typeof syncMark === "function") syncMark(k);
+  }
 };
 function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) return rej(); const r = indexedDB.open("ThaiHeliVfrDB", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv"); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
@@ -1859,7 +1892,16 @@ $("btn-refresh-weather").onclick = () => { loadRadar(); loadWeather(); loadMetar
 // =========================================================================
 // 9. SAVED WAYPOINTS & ROUTES
 // =========================================================================
-function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) { ex.lat = lat; ex.lon = lon; } else state.cwps.push({ id: name, name, lat, lon, elev: 0 }); LS.set(K.wps, state.cwps); renderCwps(); }
+// Saved routes / waypoints are merged item by item (ListMerge): with what another tab stored, and by the sync with other
+// devices. Always save with saveList and delete with forget, never by writing the whole list.
+const MLIST = {
+  [K.routes]: { get: () => state.savedRoutes, put: v => { state.savedRoutes = v; renderSavedRoutes(); } },
+  [K.wps]: { get: () => state.cwps, put: v => { state.cwps = v; renderCwps(); } }
+};
+function saveList(k) { const v = ListMerge.merge(k, LS.get(k, []), MLIST[k].get(), LS.get(ListMerge.LISTS[k].del, {})); LS.set(k, v); MLIST[k].put(v); }
+function forget(k, item) { const L = ListMerge.LISTS[k]; LS.set(L.del, ListMerge.mergeDead(LS.get(L.del, {}), { [L.id(item)]: Math.max(Date.now(), L.at(item)) })); }
+window.addEventListener("storage", e => { if (MLIST[e.key]) MLIST[e.key].put(ListMerge.merge(e.key, MLIST[e.key].get(), LS.get(e.key, []), LS.get(ListMerge.LISTS[e.key].del, {}))); });
+function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) Object.assign(ex, { lat, lon, t: Date.now() }); else state.cwps.push({ id: name, name, lat, lon, elev: 0, t: Date.now() + 1 }); saveList(K.wps); }
 function renderCwps() {
   L_cwp.clearLayers();
   if (typeof PL !== "undefined") pointsRedraw();
@@ -1868,7 +1910,7 @@ function renderCwps() {
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
   populateSelectors();
 }
-window.delCwp = i => { state.cwps.splice(i, 1); LS.set(K.wps, state.cwps); map.closePopup(); renderCwps(); };
+window.delCwp = i => { const [c] = state.cwps.splice(i, 1); if (c) forget(K.wps, c); saveList(K.wps); map.closePopup(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 // coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
 // E/W toggles, a paste box that accepts any format parseUserCoords reads, a live preview / range check, optional
@@ -1972,7 +2014,8 @@ function applyWpEdit(name, lat, lon) {
   if (d.mode === "cwp") {
     const c = state.cwps[d.idx], old = c.id;
     if (state.cwps.some((x, j) => j !== d.idx && x.id.toLowerCase() === name.toLowerCase())) { toast(`มี Waypoint ชื่อ ${name} อยู่แล้ว`); return false; }
-    Object.assign(c, { id: name, name, lat, lon }); LS.set(K.wps, state.cwps); renderCwps();
+    if (old.toLowerCase() !== name.toLowerCase()) forget(K.wps, { ...c });
+    Object.assign(c, { id: name, name, lat, lon, t: Date.now() + 1 }); saveList(K.wps);
     let n = 0; state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id: name, name, lat, lon }); n++; } });   // keep route points that use it in step
     if (n) afterRouteChange(); toast(`แก้ไข ${name} แล้ว${n ? ` (อัปเดตในเส้นทาง ${n} จุด)` : ""}`);
   } else {
@@ -2015,7 +2058,7 @@ $("saved-routes-list").addEventListener("click", e => {
   const find = id => state.savedRoutes.find(s => s.id === id);
   if (l) { if (RE.id) routeEditDone(false, true); const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); if (!isLg() && sheetState === "full") { setSheet("half"); setTimeout(fitRoute, 350); } else fitRoute(); toast(`โหลด "${s.name}"`); }
   if (ed) routeEditStart(find(ed.dataset.sre));
-  if (d) { state.savedRoutes = state.savedRoutes.filter(s => s.id !== d.dataset.srd); LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); }
+  if (d) { const s = find(d.dataset.srd); if (s) forget(K.routes, s); state.savedRoutes = state.savedRoutes.filter(x => x !== s); saveList(K.routes); }
 });
 // ---- edit a saved route on the map: it is shown with dragging unlocked and a bar with "บันทึก" (save back) / "ยกเลิก" ----
 const RE = { id: null, prev: null, lock: null };
@@ -2036,7 +2079,7 @@ function routeEditDone(save, quiet) {
     const name = $("re-name").value.trim() || (s && s.name) || state.route.map(w => w.id).join(" - ");
     if (s) Object.assign(s, { name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
     else state.savedRoutes.unshift({ id: RE.id || `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
-    LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); toast(`บันทึก "${name}" แล้ว`);
+    saveList(K.routes); toast(`บันทึก "${name}" แล้ว`);
   } else if (!quiet) { state.route = RE.prev || []; afterRouteChange(); toast("ยกเลิกการแก้ไข — กลับไปเส้นทางเดิม"); }
   if (RE.lock !== false && S.routeLock === false) { S.routeLock = RE.lock ?? true; saveS(); renderRouteLock(); renderRoute(); }
   Object.assign(RE, { id: null, prev: null, lock: null }); $("route-edit-bar").classList.add("hidden");
@@ -2050,7 +2093,7 @@ $("save-route-form").addEventListener("submit", e => {
   e.preventDefault(); const name = $("save-route-name").value.trim(), id = $("edit-route-id").value; if (!name) return;
   if (id) { const s = state.savedRoutes.find(x => x.id === id); if (s) { s.name = name; if (state.route.length >= 2) s.route = state.route.map(w => ({ ...w })); s.updatedAt = Date.now(); } }
   else state.savedRoutes.unshift({ id: `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
-  LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
+  saveList(K.routes); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
 $("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
 $("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
@@ -3535,7 +3578,7 @@ $("file-restore").onchange = async e => {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== "thai-heli-vfr-efb" || !j.data) throw new Error("ไม่ใช่ไฟล์สำรองของแอปนี้");
     if (!confirm(`กู้คืนข้อมูลจากไฟล์ (${(j.exported || "").slice(0, 10)})? ข้อมูลปัจจุบันจะถูกแทนที่`)) return;
-    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; LS.set(k, v); }
+    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; if (MLIST[k]) { MLIST[k].put(ListMerge.merge(k, MLIST[k].get(), (Array.isArray(v) ? v : []).map(x => ListMerge.LISTS[k].stamp(x, Date.now())), LS.get(ListMerge.LISTS[k].del, {}))); saveList(k); } else LS.set(k, v); }
     toast("กู้คืนข้อมูลแล้ว — กำลังโหลดใหม่"); setTimeout(() => location.reload(), 800);
   } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
 };
@@ -4046,8 +4089,9 @@ setInterval(() => { const ids = state.notams.map(n => n.id).join(); rebuildNotam
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine && (!state.metarAt || Date.now() - state.metarAt > 5 * 60e3)) { loadMetar(); loadRadar(); } });
 (async function boot() {
   setSheet(window.innerHeight < 700 ? "peek" : "half");
-  if (!state.cwps.length) { const v = await idbGet(K.wps); if (Array.isArray(v)) state.cwps = v; }
-  if (!state.savedRoutes.length) { const v = await idbGet(K.routes); if (Array.isArray(v)) state.savedRoutes = v; }
+  // second copy in IndexedDB: brings back anything localStorage lost (cleared, or full when it was saved)
+  for (const k of [K.wps, K.routes]) { const v = await idbGet(k), L = ListMerge.LISTS[k], dead = ListMerge.mergeDead(LS.get(L.del, {}), await idbGet(L.del)), cur = MLIST[k].get(), m = ListMerge.merge(k, v, cur, dead);
+    if (!ListMerge.same(k, m, cur)) { if (k === K.wps) state.cwps = m; else state.savedRoutes = m; LS.set(k, m); } }
   if (!state.route.length) { const v = await idbGet(K.route); if (Array.isArray(v)) state.route = v; }
   routeHistRecord(); populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
   renderMapMarkers(); renderCwps(); renderSavedRoutes(); renderAirportsList(); renderNotams(); renderRoute(); renderWxCards();
@@ -4076,7 +4120,7 @@ try { localStorage.removeItem("thv3_oaip_key"); } catch (_) {}   // openAIP airs
 // Flight log entries are merged across devices; other keys: the newest edit wins.
 // =========================================================================
 const SYNC_API = localStorage.getItem("thv_dev_api") || WX_RELAY;
-const SYNC_KEYS = [K.set, K.route, K.routes, K.wps, K.notams, K.check, K.pad, K.sar, K.posrep, K.flights, "thv8_flights_del"];
+const SYNC_KEYS = [K.set, K.route, K.routes, K.wps, K.notams, K.check, K.pad, K.sar, K.posrep, K.flights, "thv8_flights_del", ...Object.values(ListMerge.LISTS).map(l => l.del)];
 const SY = { m: Object.assign({ user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }, LS.get("thv10_sync", {})), applying: false, timer: null, busy: false, pullT: null };
 const syncSave = () => { try { localStorage.setItem("thv10_sync", JSON.stringify(SY.m)); } catch (_) {} };
 const deviceName = () => { const u = navigator.userAgent; const d = /iPad|Macintosh.*Mobile/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? (/Mobile/.test(u) ? "Android โทรศัพท์" : "Android แท็บเล็ต") : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "อุปกรณ์"; return `${d}${isStandalone() ? " (แอป)" : ""}`; };
@@ -4094,6 +4138,7 @@ async function api(path, body, method) {
 }
 async function localValue(k) {
   if (k.startsWith("trk:")) { const t = await idbGet(`thv_trk_${k.slice(4)}`); return JSON.stringify(t ?? null); }
+  if (MLIST[k]) return JSON.stringify(MLIST[k].get());
   const v = localStorage.getItem(k); return v == null ? "null" : v;
 }
 function applyItem(it) {   // write a value received from the server and refresh what is on screen
@@ -4102,11 +4147,16 @@ function applyItem(it) {   // write a value received from the server and refresh
   try {
     if (it.k.startsWith("trk:")) { idbSet(`thv_trk_${it.k.slice(4)}`, v); return; }
     if (v == null) return;
+    if (MLIST[it.k] || ListMerge.isDead(it.k)) {   // merge, never replace; what the server lacks is sent back
+      const LL = ListMerge.LISTS; let more;
+      if (MLIST[it.k]) { const m = ListMerge.merge(it.k, MLIST[it.k].get(), v, LS.get(LL[it.k].del, {})); more = !ListMerge.same(it.k, m, v); LS.set(it.k, m); MLIST[it.k].put(m); }
+      else { const d = ListMerge.mergeDead(LS.get(it.k, {}), v), k = Object.keys(LL).find(x => LL[x].del === it.k); more = Object.keys(d).some(x => d[x] !== v[x]); LS.set(it.k, d); const m = ListMerge.merge(k, [], MLIST[k].get(), d); if (m.length !== MLIST[k].get().length) { LS.set(k, m); MLIST[k].put(m); } }
+      if (more) { SY.m.dirty[it.k] = Date.now(); clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 3000); } else if (!SY.busy) delete SY.m.dirty[it.k];
+      return;
+    }
     LS.set(it.k, v);
     if (it.k === K.set) { Object.assign(S, v); fillInputs(); if ($("s-callsign")) $("s-callsign").value = S.callsign || ""; if ($("s-preset")) $("s-preset").value = S.preset || "custom"; $("s-autoflight").checked = S.autoFlight !== false; renderRouteLock(); renderRoute(); }
     else if (it.k === K.route) { if (!airborne() && !RE.id) { state.route = Array.isArray(v) ? v : []; renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); } }
-    else if (it.k === K.routes) { state.savedRoutes = v; renderSavedRoutes(); }
-    else if (it.k === K.wps) { state.cwps = v; renderCwps(); if (typeof pointsRedraw === "function") pointsRedraw(); }
     else if (it.k === K.notams) { state.customNotams = v; rebuildNotams(); renderNotams(); renderMapMarkers(); }
     else if (it.k === K.check) renderChecklist();
     else if (it.k === K.pad) PAD.forEach(id => { $(id).value = v[id] || ""; });
@@ -4135,7 +4185,7 @@ async function syncPull(full) {
   if (!SY.m.token || !navigator.onLine) return;
   try {
     const r = await api(`/sync?since=${full ? 0 : SY.m.rev || 0}`);
-    (r.items || []).forEach(it => { const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
+    (r.items || []).forEach(it => { if (MLIST[it.k] || ListMerge.isDead(it.k)) return applyItem(it); const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
     SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncSave();
     if (Object.keys(SY.m.dirty).length) await syncPush();
   } catch (e) { if (SY.m.token) { SY.m.err = `ดึงข้อมูลไม่สำเร็จ: ${e.message}`; syncSave(); } }
@@ -4214,6 +4264,26 @@ ac("acct-bks").addEventListener("click", async e => {
   const b = e.target.closest("[data-bk]"); if (!b) return;
   if (!confirm("กู้คืนข้อมูลจากชุดสำรองนี้? ข้อมูลปัจจุบันในทุกเครื่องจะถูกแทนที่ (ระบบสำรองสถานะปัจจุบันไว้ก่อน)")) return;
   try { await api("/backups/restore", { id: +b.dataset.bk }); SY.m.dirty = {}; SY.m.rev = 0; syncSave(); await syncPull(true); toast("กู้คืนข้อมูลแล้ว"); ac("acct-panel").classList.add("hidden"); } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
+});
+// saved routes / waypoints that are in a cloud backup (14 days) but no longer in the account
+let lostItems = [];
+function renderLost() {
+  const box = ac("acct-lostbox"), n = lostItems.filter(x => !x.deleted).length; box.classList.remove("hidden");
+  box.innerHTML = !lostItems.length ? `<p class="text-[12px] text-slate-400">ไม่พบเส้นทางหรือ Waypoint ที่หายไปในข้อมูลสำรอง</p>` :
+    `<div class="flex items-center justify-between gap-2"><b class="text-[12.5px]">พบ ${lostItems.length} รายการที่ไม่มีในเครื่อง</b>${n > 1 ? `<button class="btn btn-sm btn-go shrink-0" data-lost="all">กู้คืนทั้งหมด</button>` : ""}</div>` +
+    lostItems.map((x, i) => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="min-w-0 truncate">${x.k === K.routes ? `<span class="text-emerald-300">เส้นทาง</span> ${esc(x.item.name || "")}` : `<span class="text-cyan-300">◆</span> ${esc(x.item.id)}`} <span class="mono text-slate-500">${admDate(x.at)}${x.deleted ? " • เคยลบเอง" : ""}</span></span><button class="btn btn-sm shrink-0" data-lost="${i}">กู้คืน</button></div>`).join("");
+}
+ac("acct-lost").onclick = async () => {
+  const b = ac("acct-lost"); b.disabled = true;
+  try { await syncPull(); await syncPush(); const r = await api("/backups/lost"); lostItems = (r.items || []).filter(x => { const L = ListMerge.LISTS[x.k]; return L && !MLIST[x.k].get().some(y => L.id(y) === L.id(x.item)); }); renderLost(); }
+  catch (e) { toast(navigator.onLine ? `ค้นหาไม่สำเร็จ: ${e.message}` : "ต้องมีอินเทอร์เน็ต"); } finally { b.disabled = false; }
+};
+ac("acct-lostbox").addEventListener("click", e => {
+  const b = e.target.closest("[data-lost]"); if (!b) return;
+  const pick = b.dataset.lost === "all" ? lostItems.filter(x => !x.deleted) : [lostItems[+b.dataset.lost]];
+  for (const x of pick) MLIST[x.k].get().push(ListMerge.LISTS[x.k].stamp(x.item, Date.now() + 1));
+  for (const k of new Set(pick.map(x => x.k))) saveList(k);
+  lostItems = lostItems.filter(x => !pick.includes(x)); if (lostItems.length) renderLost(); else ac("acct-lostbox").classList.add("hidden"); toast(`กู้คืนแล้ว ${pick.length} รายการ`);
 });
 ac("acct-pw").onclick = async () => {
   const old = prompt("รหัสผ่านปัจจุบัน"); if (!old) return; const nw = prompt("รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)"); if (!nw) return;

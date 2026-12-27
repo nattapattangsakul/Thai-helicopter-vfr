@@ -105,6 +105,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
+  Saved routes and waypoints are merged item by item (`cloudflare/wx-worker/list-merge.js`, shared by app and Worker; deletions
+  as `{id: time}` in `thv9_routes_del` / `thv9_wps_del`): change them only through `saveList` / `forget`, never write the whole
+  list. "ค้นหาเส้นทาง / Waypoint ที่หายไป" (`acct-lost`, `GET /backups/lost`) lists items found only in the cloud backups.
+  Synced key names must match `KEY_RE` in `sync.js` (one digit after `thv`), else the whole push is refused.
   Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
   points the app at a local `wrangler dev` for testing.
 - Admin user management (`ADM`, `#adm-sheet`, "จัดการผู้ใช้" button in the account card; server `/admin/*` in

@@ -11,6 +11,7 @@
 //   POST /sync {items:[{k,v,updated}]}             (auth)      -> {rev, items:[...stored values that differ from what was sent]}
 //   GET  /backups                                  (auth)      -> {backups:[{id,created,bytes}]}
 //   POST /backups/restore {id}                     (auth)      -> {ok, rev}
+//   GET  /backups/lost                             (auth)      -> {items:[{k,item,at,deleted}]}  saved routes / waypoints found in backups but not in the account
 //   GET  /notam/live?have=FETCHED                  (auth)      -> {fetched, count, same} | the live NOTAM list (members only)
 //   GET  /admin/users                              (admin)     -> {stats, users:[...], me}
 //   POST /admin/user {id, action, ...}             (admin)     -> {ok, password?}  rename|note|role|disable|enable|password|signout|unlock|delete
@@ -23,10 +24,13 @@
 // session tokens are random 256-bit values stored only as SHA-256 hashes; 5 wrong passwords lock the
 // account for 15 min; sign-ups are limited per IP; if the SYNC_INVITE secret is set, sign-up needs it.
 
+import "./list-merge.js";
 const ITER = 100000, LOCK_FAILS = 5, LOCK_MS = 15 * 60e3, SESSION_MS = 365 * 864e5;
 const MAX_ITEM = 1_000_000, MAX_USER_BYTES = 20_000_000, MAX_USERS = 500, SIGNUPS_PER_IP_DAY = 5;
 const SNAPSHOT_EVERY = 20 * 3600e3, SNAPSHOTS_KEPT = 14;
 // keys whose value is an array of records with an "id": merged across devices instead of overwritten
+const { LISTS, merge: mergeList, mergeDead, isDead } = globalThis.ListMerge;   // saved routes / waypoints: merged item by item
+const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch (_) { return d; } };
 const UNION_KEYS = { thv8_flights: "thv8_flights_del" };
 const KEY_RE = /^(thv\d?_[a-z0-9_]+|thai_heli_vfr_[a-z0-9_]+|trk:\d+)$/;
 
@@ -78,7 +82,8 @@ async function snapshotIfDue(db, uid) {
   if (last && last.t && Date.now() - last.t < SNAPSHOT_EVERY) return;
   const rows = (await db.prepare("SELECT k, v, updated FROM items WHERE user_id = ?").bind(uid).all()).results || [];
   if (!rows.length) return;
-  const data = JSON.stringify(rows);
+  let data = JSON.stringify(rows);
+  if (data.length > 600_000) data = JSON.stringify(rows.filter(r => !r.k.startsWith("trk:")));   // D1 rows are limited to 2 MB (UTF-8): leave the GPS tracks out
   await db.batch([
     db.prepare("INSERT INTO snapshots (user_id, created, bytes, data) VALUES (?,?,?,?)").bind(uid, Date.now(), data.length, data),
     db.prepare("DELETE FROM snapshots WHERE user_id = ? AND id NOT IN (SELECT id FROM snapshots WHERE user_id = ? ORDER BY created DESC LIMIT ?)").bind(uid, uid, SNAPSHOTS_KEPT)
@@ -176,10 +181,15 @@ export async function handleSync(request, env, kind, cors) {
     if (keys.length) for (const r of (await db.prepare(`SELECT k, v, updated FROM items WHERE user_id = ? AND k IN (${keys.map(() => "?").join(",")})`).bind(me.uid, ...keys).all()).results || []) cur.set(r.k, r);
     // tombstones for union keys (sent in the same request or stored)
     const tomb = {}; for (const [k, dk] of Object.entries(UNION_KEYS)) { const sent = items.find(i => i.k === dk); let t = []; try { t = JSON.parse(sent ? sent.v : (cur.get(dk) || {}).v || (await db.prepare("SELECT v FROM items WHERE user_id = ? AND k = ?").bind(me.uid, dk).first() || {}).v || "[]"); } catch (_) {} tomb[k] = t; }
+    const dead = {};
+    for (const [k, L] of Object.entries(LISTS)) { if (!keys.includes(k) && !keys.includes(L.del)) continue;
+      const st = cur.get(L.del) || await db.prepare("SELECT v FROM items WHERE user_id = ? AND k = ?").bind(me.uid, L.del).first(), sent = items.find(i => i.k === L.del);
+      dead[L.del] = mergeDead(parse(st && st.v, {}), parse(sent && sent.v, {})); }
     const rev = now, stmts = [], back = [];
     for (const it of items) {
       const old = cur.get(it.k); let v = it.v, updated = +it.updated;
       if (UNION_KEYS[it.k]) { v = unionMerge(old ? old.v : "[]", it.v, tomb[it.k]); updated = Math.max(updated, old ? old.updated : 0); }
+      else if (LISTS[it.k] || isDead(it.k)) { v = JSON.stringify(LISTS[it.k] ? mergeList(it.k, parse(old && old.v, []), parse(it.v, []), dead[LISTS[it.k].del]) : dead[it.k]); updated = Math.max(updated, old ? old.updated : 0); }
       else if (old && old.updated > updated) { back.push({ k: it.k, v: old.v, updated: old.updated, rev: old.rev }); continue; }   // server copy is newer
       if (old && old.v === v && old.updated === updated) continue;
       stmts.push(db.prepare("INSERT INTO items (user_id, k, v, updated, rev) VALUES (?,?,?,?,?) ON CONFLICT(user_id, k) DO UPDATE SET v = excluded.v, updated = excluded.updated, rev = excluded.rev").bind(me.uid, it.k, v, updated, rev));
@@ -192,10 +202,22 @@ export async function handleSync(request, env, kind, cors) {
     const rows = (await db.prepare("SELECT id, created, bytes FROM snapshots WHERE user_id = ? ORDER BY created DESC").bind(me.uid).all()).results || [];
     return json({ backups: rows }, 200, H);
   }
+  if (kind === "backups/lost") {
+    const now_ = new Map(((await db.prepare("SELECT k, v FROM items WHERE user_id = ?").bind(me.uid).all()).results || []).map(r => [r.k, r.v])), found = new Map();
+    const ids = (await db.prepare("SELECT id, created FROM snapshots WHERE user_id = ? ORDER BY created DESC").bind(me.uid).all()).results || [];
+    for (const { id, created } of ids) {   // one at a time: each can be large
+      const s = await db.prepare("SELECT data FROM snapshots WHERE id = ? AND user_id = ?").bind(id, me.uid).first();
+      for (const r of parse(s && s.data, [])) { const L = LISTS[r.k]; if (!L) continue;
+        const have = new Set(parse(now_.get(r.k), []).map(L.id)), gone = parse(now_.get(L.del), {});
+        for (const x of parse(r.v, [])) { if (!x || x.id == null) continue; const i = L.id(x), fk = r.k + "|" + i; if (!have.has(i) && !found.has(fk)) found.set(fk, { k: r.k, item: x, at: created, deleted: Object.hasOwn(gone, i) }); } }
+    }
+    return json({ items: [...found.values()] }, 200, H);
+  }
   if (kind === "backups/restore") {
     const s = await db.prepare("SELECT data FROM snapshots WHERE id = ? AND user_id = ?").bind(+body.id || 0, me.uid).first(); if (!s) return err("ไม่พบข้อมูลสำรอง", 404, H);
     await snapshotIfDue(db, me.uid);
     const rows = JSON.parse(s.data), rev = now;
+    for (const r of rows) if (LISTS[r.k]) r.v = JSON.stringify(parse(r.v, []).map(x => LISTS[r.k].stamp(x, now)));   // newer than any later deletion
     // restored values become the newest version on every device
     await db.batch(rows.map(r => db.prepare("INSERT INTO items (user_id, k, v, updated, rev) VALUES (?,?,?,?,?) ON CONFLICT(user_id, k) DO UPDATE SET v = excluded.v, updated = excluded.updated, rev = excluded.rev").bind(me.uid, r.k, r.v, now, rev)));
     return json({ ok: true, rev, count: rows.length }, 200, H);
