@@ -109,6 +109,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   as `{id: time}` in `thv9_routes_del` / `thv9_wps_del`): change them only through `saveList` / `forget`, never write the whole
   list. "ค้นหาเส้นทาง / Waypoint ที่หายไป" (`acct-lost`, `GET /backups/lost`) lists items found only in the cloud backups.
   Every device also compares its whole lists with the account at start / every 10 min (`syncLists`, stamp 1 = not an edit).
+  Two requests can be under way at once: `seenRev` / `staleReply` drop an older reply that arrives last. A save that does not fit in
+  localStorage is recorded in IndexedDB `thv_diag` and shown in the account panel (`saveFailed`).
   Synced key names must match `KEY_RE` in `sync.js` (one digit after `thv`), else the whole push is refused.
   Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
   points the app at a local `wrangler dev` for testing.
