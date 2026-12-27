@@ -69,7 +69,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `esrihs` also draws Thailand's land borders as a vector (`showBorder`, `data/th-border.json` = Natural Earth 1:10m boundary
   lines, approximate; precached, so it works offline at any zoom).
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
-  (`off-pad`); stored in cache `thv-tiles-dl-v1`, which the service worker never trims (browsing cache `thv-tiles-v1` is).
+  (`off-pad`). Each download kind has its own cache (`DLC`: `thv-tiles-route-v1`, `-th-v1`, `-area-v1`; each keeps a full copy)
+  that the service worker never trims (browsing cache `thv-tiles-v1` is) and that its own "ลบ" button deletes (`dlDelete`);
+  `thv-tiles-dl-v1` = mixed downloads from before the split (country delete removes its tiles inside the country area via
+  `thGeo`, route delete the rest). "ลบทั้งหมด" clears every tile cache.
   "ดาวน์โหลดทั้งประเทศไทย" (`thTiles`, `dlTiles`): tiles within 10 NM of the mainland outline `data/th-area.json` (written by
   the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12, z13 or z14 (+ optional z17 close-ups
   0.3 NM around every aerodrome and helipad). Esri basemaps only (`TH_OK`: OSM/OpenTopoMap forbid bulk downloads);
