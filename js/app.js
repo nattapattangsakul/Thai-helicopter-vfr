@@ -698,7 +698,7 @@ let radarLayer = null;
 // hit-tested on the canvas and open the same popups as before.
 const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div>${elevDiv(v.lat, v.lon)}<div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
 const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div>${elevDiv(p.lat, p.lon)}<div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
-const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div>${elevDiv(c.lat, c.lon)}<div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
+const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div>${c.est ? `<div class="text-[11.5px] text-amber-300 max-w-[210px]">⚠ ตำแหน่งโดยประมาณ: ${esc(c.src || "")}<br>ยังไม่ใช่ที่ตั้งจริง — กด แก้ไข เพื่อลากหรือใส่พิกัดจริง</div>` : c.src ? `<div class="text-[11px] text-slate-400 max-w-[210px]">ที่มา: ${esc(c.src)}</div>` : ""}${elevDiv(c.lat, c.lon)}<div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const PointLayer = L.Layer.extend({
@@ -741,9 +741,9 @@ const PointLayer = L.Layer.extend({
       else { const r = { x0: p.x - 14, x1: p.x + 14, y0: p.y - 9, y1: p.y + 9 }; rr(g, r.x0, r.y0, 28, 18, 5); g.fillStyle = "rgba(6,10,19,.92)"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#38bdf8"; g.stroke(); g.fillStyle = "#7dd3fc"; g.font = `700 9px ${MONO}`; g.textAlign = "center"; g.fillText(v.id, p.x, p.y + .5); reg(r, { pri: 2, lat: v.lat, lon: v.lon, popup: () => vorPopup(v) }); }
     });
     if (!this.options.fly && on("tg-cwp")) state.cwps.forEach((w, i) => { if (!b.contains([w.lat, w.lon])) return; const p = P(w.lat, w.lon);
-      g.save(); g.translate(p.x, p.y); g.rotate(Math.PI / 4); g.fillStyle = "#22d3ee"; g.fillRect(-5, -5, 10, 10); g.lineWidth = 2; g.strokeStyle = "#083344"; g.strokeRect(-5, -5, 10, 10); g.restore();
+      g.save(); g.translate(p.x, p.y); g.rotate(Math.PI / 4); g.fillStyle = w.est ? "#0b1220" : "#22d3ee"; g.fillRect(-5, -5, 10, 10); g.lineWidth = 2; g.strokeStyle = w.est ? "#f59e0b" : "#083344"; g.strokeRect(-5, -5, 10, 10); g.restore();
       reg({ x0: p.x - 8, x1: p.x + 8, y0: p.y - 8, y1: p.y + 8 }, { pri: 2, lat: w.lat, lon: w.lon, popup: () => cwpPopup(w, i) });
-      if (z >= 9) labels.push({ x: p.x + 10, y: p.y, cx: p.x, pri: 3, text: w.id, fg: "#cffafe", bg: "#083344", bd: "#22d3ee" }); });
+      if (z >= 9) labels.push({ x: p.x + 10, y: p.y, cx: p.x, pri: 3, text: w.id, fg: w.est ? "#fcd34d" : "#cffafe", bg: "#083344", bd: w.est ? "#f59e0b" : "#22d3ee" }); });
     if (!this.options.fly && on("tg-vfr")) VFR_REPORTING_POINTS.forEach(v => { if (!b.contains([v.lat, v.lon])) return; const p = P(v.lat, v.lon), s = z < 8 ? 4 : 6;
       g.beginPath(); g.moveTo(p.x, p.y - s); g.lineTo(p.x + s, p.y + s * .85); g.lineTo(p.x - s, p.y + s * .85); g.closePath(); g.fillStyle = v.heli ? "#f97316" : "#eab308"; g.fill(); g.lineWidth = 1.2; g.strokeStyle = "#fff"; g.stroke();
       reg({ x0: p.x - s - 1, x1: p.x + s + 1, y0: p.y - s - 1, y1: p.y + s + 1 }, { pri: 1, lat: v.lat, lon: v.lon, popup: () => vfrPopup(v) });
@@ -1796,10 +1796,49 @@ function renderCwps() {
   L_cwp.clearLayers();
   if (typeof PL !== "undefined") pointsRedraw();
   $("saved-wp-count").textContent = state.cwps.length;
-  $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] text-cyan-300 font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
+  $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] ${c.est ? "text-amber-300" : "text-cyan-300"} font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
   populateSelectors();
 }
+// Police aviation units (Thai Police Aviation Division + the 21 provincial units listed by th.wikipedia "กองบินตำรวจ").
+// No public source gives the position of most units, so only [.., .., .., 0, source] are real positions; the others are
+// placed at a town centre (OpenStreetMap) with "?" in front of the name (w.est) until the user moves them to the real place.
+// [key, name, lat, lon, estimated, where]
+const POLICE_AIR = [
+  ["HQ", "กองบินตำรวจ", 13.8597, 100.6375, 0, "จุดรายงาน VFR TPAD ในแอป"],
+  ["PSL", "หน่วยบินตร.พิษณุโลก", 16.7764, 100.2237, 0, "OpenStreetMap (ผู้ใช้ทั่วไปเพิ่ม)"],
+  ["KAN", "หน่วยบินตร.กาญจนบุรี", 14.0227, 99.5323, 1, "ตัวเมืองกาญจนบุรี"],
+  ["CHB", "หน่วยบินตร.จันทบุรี", 12.6065, 102.0996, 1, "ตัวเมืองจันทบุรี"],
+  ["ARN", "หน่วยบินตร.อรัญประเทศ", 13.6909, 102.5038, 1, "ตัวเมืองอรัญประเทศ"],
+  ["HHN", "หน่วยบินตร.หัวหิน", 12.7976, 99.9717, 1, "ตัวเมืองชะอำ (หน่วยอยู่ใน อ.ชะอำ)"],
+  ["NMA", "หน่วยบินตร.นครราชสีมา", 14.9749, 102.0981, 1, "ตัวเมืองนครราชสีมา"],
+  ["KKN", "หน่วยบินตร.ขอนแก่น", 16.4304, 102.8355, 1, "ตัวเมืองขอนแก่น"],
+  ["UDN", "หน่วยบินตร.อุดรธานี", 17.4082, 102.7868, 1, "ตัวเมืองอุดรธานี"],
+  ["UBN", "หน่วยบินตร.อุบลราชธานี", 15.2274, 104.8589, 1, "ตัวเมืองอุบลราชธานี"],
+  ["NKP", "หน่วยบินตร.นครพนม", 17.4032, 104.7853, 1, "ตัวเมืองนครพนม"],
+  ["SRN", "หน่วยบินตร.สุรินทร์", 14.8832, 103.4906, 1, "ตัวเมืองสุรินทร์"],
+  ["NSN", "หน่วยบินตร.นครสวรรค์", 15.7058, 100.1330, 1, "ตัวเมืองนครสวรรค์"],
+  ["TAK", "หน่วยบินตร.ตาก", 16.8723, 99.1248, 1, "ตัวเมืองตาก"],
+  ["LPG", "หน่วยบินตร.ลำปาง", 18.2899, 99.4959, 1, "ตัวเมืองลำปาง"],
+  ["CMI", "หน่วยบินตร.เชียงใหม่", 18.9145, 98.9453, 1, "ตัวเมืองแม่ริม (หน่วยอยู่ ต.ริมใต้ อ.แม่ริม)"],
+  ["CRI", "หน่วยบินตร.เชียงราย", 19.9069, 99.8333, 1, "ตัวเมืองเชียงราย"],
+  ["SNI", "หน่วยบินตร.สุราษฎร์ธานี", 9.1404, 99.3241, 1, "ตัวเมืองสุราษฎร์ธานี"],
+  ["PKT", "หน่วยบินตร.ภูเก็ต", 7.8848, 98.3892, 1, "ตัวเมืองภูเก็ต"],
+  ["TSG", "หน่วยบินตร.ทุ่งสง", 8.1665, 99.6817, 1, "ตัวเมืองทุ่งสง"],
+  ["SKA", "หน่วยบินตร.สงขลา", 7.1865, 100.6081, 1, "สนามบินสงขลา (หน่วยอยู่ที่สนามบิน ไม่ทราบจุดแน่นอน)"],
+  ["YLA", "หน่วยบินตร.ยะลา", 6.5567, 101.2902, 1, "ตัวเมืองยะลา"]
+];
+$("btn-police-air").onclick = () => {
+  // already there (moved / renamed ones too: matched by key) are left alone
+  const has = new Set(state.cwps.map(c => c.pu)), names = new Set(state.cwps.map(c => c.id.toLowerCase()));
+  const add = POLICE_AIR.map(([pu, n, lat, lon, est, src]) => ({ id: (est ? "?" : "") + n, name: (est ? "?" : "") + n, lat, lon, elev: 0, pu, est, src, base: n })).filter(w => !has.has(w.pu) && !names.has(w.id.toLowerCase()) && !names.has(w.base.toLowerCase()));
+  if (!add.length) return toast("มีหน่วยบินตำรวจครบทุกจุดแล้ว");
+  const n = add.filter(w => w.est).length;
+  if (!confirm(`เพิ่มหน่วยบินตำรวจ ${add.length} จุด เป็น Waypoint?${n ? `\n\n${n} จุดที่ขึ้นต้นด้วย "?" ยังไม่ทราบพิกัดจริง วางไว้ที่ตัวเมืองหรือสนามบินเท่านั้น ห้ามใช้นำทางจนกว่าจะแก้เป็นตำแหน่งจริง (แตะจุด → แก้ไข)` : ""}`)) return;
+  const t = Date.now() + 1; add.forEach(({ base, ...w }) => state.cwps.push({ ...w, t })); saveList(K.wps);
+  if (!$("tg-cwp").checked) $("tg-cwp").click();
+  map.fitBounds(L.latLngBounds(add.map(w => [w.lat, w.lon])), { padding: [30, 30] }); if (!isLg()) setSheet("peek"); toast(`เพิ่มหน่วยบินตำรวจ ${add.length} จุดแล้ว`);
+};
 window.delCwp = i => { const [c] = state.cwps.splice(i, 1); if (c) forget(K.wps, c); saveList(K.wps); map.closePopup(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 // coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
@@ -1902,9 +1941,11 @@ window.editRouteWp = i => openWpEdit("route", i);
 function applyWpEdit(name, lat, lon) {
   const d = wpDlg;
   if (d.mode === "cwp") {
-    const c = state.cwps[d.idx], old = c.id;
+    const c = state.cwps[d.idx], old = c.id, real = c.est && (Math.abs(c.lat - lat) > 1e-7 || Math.abs(c.lon - lon) > 1e-7);
+    if (real) name = name.replace(/^\?\s*/, "") || name;   // an estimated point put at its real place: no longer marked "?"
     if (state.cwps.some((x, j) => j !== d.idx && x.id.toLowerCase() === name.toLowerCase())) { toast(`มี Waypoint ชื่อ ${name} อยู่แล้ว`); return false; }
     if (old.toLowerCase() !== name.toLowerCase()) forget(K.wps, { ...c });
+    if (real) Object.assign(c, { est: 0, src: "ผู้ใช้กำหนดตำแหน่งเอง" });
     Object.assign(c, { id: name, name, lat, lon, t: Date.now() + 1 }); saveList(K.wps);
     let n = 0; state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id: name, name, lat, lon }); n++; } });   // keep route points that use it in step
     if (n) afterRouteChange(); toast(`แก้ไข ${name} แล้ว${n ? ` (อัปเดตในเส้นทาง ${n} จุด)` : ""}`);

@@ -102,6 +102,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `thv_iso` (each grid point counts as an Open-Meteo call). Button `btn-tmd` → `#tmd-sheet` shows TMD's official surface
   analysis image (`tmdUrl`: www.tmd.go.th/media/forecast/airmap/topchart_<dd>_<month>_<yyyy>_<hh>.jpg, 00/06/12/18 UTC,
   online ~3.5 h later; falls back 6 h at a time).
+- Police aviation units (`POLICE_AIR`, `btn-police-air`): adds 22 saved waypoints; those without a public position sit at a town centre
+  with `est: 1` and "?" in the name until the user moves them (`applyWpEdit` clears the mark). Never drop the mark without a source.
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
