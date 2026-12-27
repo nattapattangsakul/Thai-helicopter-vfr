@@ -3150,7 +3150,7 @@ function estimateOffline() {
   const list = offlineTiles(key, +$("off-buf").value, +$("off-zoom").value, $("off-pad").value);
   $("off-est").innerHTML = `${state.route.length >= 2 ? `เส้นทาง ${esc(state.route[0].id)} → ${esc(state.route[state.route.length - 1].id)}` : "บริเวณกลางแผนที่ (ยังไม่มีเส้นทาง)"}${$("off-pad").value !== "0" ? ` + ละเอียด ${offlinePts().length} จุด` : ""} • <b class="${list.length > MAX_DL ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${Math.max(1, Math.round(list.length * 14 / 1024))} MB${list.length > MAX_DL ? ` — เกิน ${fmt(MAX_DL)} ลดซูม/ความกว้าง` : ""}`;
   $("btn-off-dl").disabled = !list.length || list.length > MAX_DL;
-  if ("caches" in window && list.length && list.length <= MAX_DL) { const tok = estimateOffline.tok = {}; dlStatus(list).then(n => { if (tok !== estimateOffline.tok || offlineAbort) return;
+  if ("caches" in window && list.length && list.length <= MAX_DL) { const tok = estimateOffline.tok = {}; dlStatus(list, "route").then(n => { if (tok !== estimateOffline.tok || offlineAbort) return;
     $("off-est").insertAdjacentHTML("beforeend", n === list.length ? ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>` : n ? ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>` : ` • ยังไม่ได้โหลด`); }); }
   return list;
 }
@@ -3160,18 +3160,21 @@ async function renderOffline() {
   if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
   estimateOffline(); estimateTh(); estimateArea();
   try {
-    if ("caches" in window) { const n = (await (await caches.open("thv-tiles-v1")).keys()).length + (await (await caches.open("thv-tiles-dl-v1")).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
+    if ("caches" in window) { let n = 0; for (const c of ["thv-tiles-v1", ...Object.values(DLC)]) n += (await (await caches.open(c)).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
   } catch (_) {}
 }
 ["off-base", "off-buf", "off-zoom", "off-pad"].forEach(id => $(id).addEventListener("change", estimateOffline));
 // download a tile list into the never-trimmed offline cache (skips tiles already there, so pressing again resumes)
-async function dlTiles(list, doneMsg) {
+// one cache per download kind, so each can be deleted on its own. "thv-tiles-dl-v1" holds downloads made before the
+// split (route, country and area mixed): deleting the country / route download also removes its tiles from there.
+const DLC = { route: "thv-tiles-route-v1", th: "thv-tiles-th-v1", area: "thv-tiles-area-v1", old: "thv-tiles-dl-v1" };
+async function dlTiles(list, doneMsg, kind = "route") {
   if (!("caches" in window)) return toast("เบราว์เซอร์นี้ไม่รองรับการเก็บแผนที่ออฟไลน์");
   if (!navigator.onLine) return toast("ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดาวน์โหลด");
   if (offlineAbort) return toast("กำลังดาวน์โหลดอยู่");
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const cache = await caches.open("thv-tiles-dl-v1"), bar = $("off-prog").firstElementChild;
+  const cache = await caches.open(DLC[kind]), bar = $("off-prog").firstElementChild;   // each kind keeps its own full copy, so deleting one never leaves holes in another
   offlineAbort = new AbortController(); const sig = offlineAbort.signal;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (_) {}   // keep the screen on: a sleeping phone stops the download
   $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = $("btn-off-area").disabled = true;
@@ -3204,8 +3207,8 @@ async function thSites() {
   let heli = []; try { heli = (await loadOsmData()).heli; } catch (_) {}
   return [...AIRPORTS.map(a => ({ lat: a.lat, lon: a.lon })), ...heli.map(h => ({ lat: h.lat, lon: h.lon }))].filter(p => isFinite(p.lat) && isFinite(p.lon));
 }
-async function thTiles(key, maxZ, pads) {
-  const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
+// the country area test: is tile x/y/z part of "ทั้งประเทศไทย"? (also used to delete that download)
+async function thGeo() {
   if (!TH.ring) TH.ring = (await (await fetch("./data/th-area.json")).json()).ring;
   const ring = TH.ring, sites = await thSites(), BUF = 10;
   const inPoly = (la, lo) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > la) !== (yj > la) && lo < (xj - xi) * (la - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -3214,7 +3217,13 @@ async function thTiles(key, maxZ, pads) {
       let t = ((px - ax) * dx + (la - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(px - ax - t * dx, la - ay - t * dy) * 60 < r) return true; }
     for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < r) return true; return false; };
   const want = (x, y, z) => { const la = y2lat(y + .5, z), lo = x2lon(x + .5, z), half = Math.hypot(x2lon(x + 1, z) - x2lon(x, z), y2lat(y, z) - y2lat(y + 1, z)) * 30; return inPoly(la, lo) || near(la, lo, BUF + half); };
-  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [], seen = new Set();
+  const nearSite = (x, y, z) => { const la = y2lat(y + .5, z), lo = x2lon(x + .5, z), half = Math.hypot(x2lon(x + 1, z) - x2lon(x, z), y2lat(y, z) - y2lat(y + 1, z)) * 30, k = Math.cos(toRad(la));
+    for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < 0.3 + half) return true; return false; };
+  return { want, nearSite, sites };
+}
+async function thTiles(key, maxZ, pads) {
+  const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
+  const { want, sites } = await thGeo();  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [], seen = new Set();
   const add = (layer, x, y, z) => { const u = tileUrl(layer, x, y, z); if (!seen.has(u)) { seen.add(u); out.push(u); } };
   let cur = []; for (let x = lon2x(96.5, 6); x <= lon2x(106.5, 6); x++) for (let y = lat2y(21.5, 6); y <= lat2y(4.5, 6); y++) cur.push([x, y]);
   const levels = [];
@@ -3234,9 +3243,10 @@ async function thTiles(key, maxZ, pads) {
   return (TH.cache[ck] = out);
 }
 // which tile URLs are already in the offline download cache (cached until the next download / clear)
+// (a kind counts its own cache plus the pre-split mixed cache)
 let dlHaveP = null;
-const dlHave = () => dlHaveP ??= caches.open("thv-tiles-dl-v1").then(c => c.keys()).then(k => new Set(k.map(r => r.url))).catch(() => new Set());
-async function dlStatus(list) { const have = await dlHave(); let n = 0; for (const u of list) if (have.has(u)) n++; return n; }
+const dlKeys = () => dlHaveP ??= Promise.all(Object.entries(DLC).map(([k, n]) => caches.open(n).then(c => c.keys()).then(r => [k, new Set(r.map(q => q.url))]))).then(Object.fromEntries).catch(() => ({}));
+async function dlStatus(list, kind) { const k = await dlKeys(), a = k[kind] || new Set(), o = k.old || new Set(); let n = 0; for (const u of list) if (a.has(u) || o.has(u)) n++; return n; }
 async function estimateTh() {
   const key = $("off-base").value, el = $("off-th-est"), btn = $("btn-off-th");
   if (!TH_OK[key]) { el.textContent = "ดาวน์โหลดทั้งประเทศได้เฉพาะแผนที่ Esri (ดาวเทียม / เงาภูเขา / Topo / เฉดความสูง / กลางคืน)"; btn.disabled = true; return null; }
@@ -3244,7 +3254,7 @@ async function estimateTh() {
   el.textContent = "กำลังคำนวณ…"; btn.disabled = true;
   try {
     const list = await thTiles(key, z, pads); if (tok !== estimateTh.tok) return null;
-    const n = "caches" in window ? await dlStatus(list) : 0; if (tok !== estimateTh.tok) return null;
+    const n = "caches" in window ? await dlStatus(list, "th") : 0; if (tok !== estimateTh.tok) return null;
     const left = list.length - n, full = left === 0, lbl = $("off-th-lbl");
     el.innerHTML = `ทั้งประเทศ <b class="text-white">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.round(list.length * 13 / 1024))} MB<br>`
       + (full ? `<b class="text-emerald-300">✓ โหลดครบแล้ว — ใช้ออฟไลน์ได้ทั้งประเทศ</b>`
@@ -3275,25 +3285,52 @@ async function estimateArea() {
   el.innerHTML = `บริเวณ ${wNM.toFixed(0)} × ${hNM.toFixed(0)} NM • <b class="${big ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.max(1, Math.round(list.length * 13 / 1024)))} MB`
     + (big ? ` — เกิน ${fmt(AREA_MAX)} ซูมแผนที่เข้าให้บริเวณเล็กลง หรือลดความละเอียด` : "");
   btn.disabled = big || !!offlineAbort; lbl.textContent = "ดาวน์โหลดบริเวณนี้";
-  if (!big && "caches" in window) { const tok = estimateArea.tok = {}, n = await dlStatus(list); if (tok !== estimateArea.tok) return list;
+  if (!big && "caches" in window) { const tok = estimateArea.tok = {}, n = await dlStatus(list, "area"); if (tok !== estimateArea.tok) return list;
     if (n === list.length) { el.insertAdjacentHTML("beforeend", ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>`); btn.disabled = true; lbl.textContent = "โหลดครบแล้ว ✓"; }
     else if (n) { el.insertAdjacentHTML("beforeend", ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>`); lbl.textContent = `ดาวน์โหลดต่อ (เหลือ ${fmt(list.length - n)} ไทล์)`; } }
   return big ? null : list;
 }
 ["off-base", "off-area-zoom"].forEach(id => $(id).addEventListener("change", estimateArea));
-$("btn-off-area").onclick = async () => { const list = await estimateArea(); if (list && list.length) dlTiles(list, "ดาวน์โหลดบริเวณนี้เสร็จ ✓"); };
+$("btn-off-area").onclick = async () => { const list = await estimateArea(); if (list && list.length) dlTiles(list, "ดาวน์โหลดบริเวณนี้เสร็จ ✓", "area"); };
 $("btn-off-th").onclick = async () => {
   const list = await estimateTh(); if (!list || !list.length) return;
   const mb = Math.round(list.length * 13 / 1024);
   try { const e = await navigator.storage?.estimate?.(); if (e && e.quota && e.quota - e.usage < mb * 1048576 * 1.2) return toast(`พื้นที่เก็บข้อมูลในเครื่องไม่พอ (ต้องการ ≈ ${fmt(mb)} MB)`); } catch (_) {}
   if (!confirm(`ดาวน์โหลดแผนที่ทั้งประเทศไทย ${fmt(list.length)} ไทล์ (≈ ${fmt(mb)} MB)?\nแนะนำใช้ Wi-Fi และเปิดหน้าจอไว้จนเสร็จ — ถ้าหยุดกลางทาง กดใหม่จะทำต่อจากเดิม`)) return;
-  dlTiles(list, "ดาวน์โหลดแผนที่ทั้งประเทศไทยเสร็จ ✓");
+  dlTiles(list, "ดาวน์โหลดแผนที่ทั้งประเทศไทยเสร็จ ✓", "th");
 };
 $("btn-off-stop").onclick = () => offlineAbort && offlineAbort.abort();
 $("btn-off-clear").onclick = async () => {
-  if (!confirm("ลบแผนที่ที่เก็บไว้ในเครื่องทั้งหมด?")) return;
-  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-dl-v1"); await caches.delete("thv-tiles-opaque-v1"); dlHaveP = null; toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
+  if (offlineAbort) return toast("หยุดดาวน์โหลดก่อน");
+  if (!confirm("ลบแผนที่ทั้งหมดในเครื่อง? (ทุกส่วนที่ดาวน์โหลด + แผนที่ที่เคยเปิดดู)")) return;
+  for (const c of ["thv-tiles-v1", "thv-tiles-opaque-v1", ...Object.values(DLC)]) await caches.delete(c);
+  dlHaveP = null; toast("ลบแผนที่ทั้งหมดแล้ว"); renderOffline();
 };
+// delete one kind of download. Old mixed downloads: the country removes old tiles inside the country area (zoom ≤ 14
+// and the close-ups around aerodromes / helipads); the route removes the old tiles that are not part of the country.
+async function dlDelete(kind) {
+  if (!("caches" in window)) return;
+  if (offlineAbort) return toast("หยุดดาวน์โหลดก่อน");
+  const name = { route: "แผนที่ตามเส้นทางบิน", th: "แผนที่ทั้งประเทศไทย", area: "แผนที่บริเวณที่ดาวน์โหลด" }[kind];
+  const own = await caches.open(DLC[kind]), ownKeys = await own.keys(), old = await caches.open(DLC.old), oldKeys = await old.keys();
+  let pick = [];
+  if (kind !== "area" && oldKeys.length) {
+    let g = null; try { g = await thGeo(); } catch (_) {}
+    const inTh = u => { const m = /arcgisonline\.com\/.*\/tile\/(\d+)\/(\d+)\/(\d+)/.exec(u); if (!m || !g) return false; const z = +m[1], y = +m[2], x = +m[3];
+      return z <= 14 ? g.want(x, y, z) : z <= 17 && g.nearSite(x, y, z); };
+    pick = oldKeys.filter(r => inTh(r.url) === (kind === "th"));
+  }
+  const n = ownKeys.length + pick.length;
+  if (!n) return toast(`ไม่มี${name}ในเครื่อง`);
+  if (!confirm(`ลบ${name} ${fmt(n)} ไทล์ (≈ ${fmt(Math.max(1, Math.round(n * 13 / 1024)))} MB)?\nส่วนอื่นที่ดาวน์โหลดไว้ไม่ถูกลบ`)) return;
+  $("off-est").textContent = "กำลังลบ…";
+  await caches.delete(DLC[kind]);
+  for (let i = 0; i < pick.length; i++) { await old.delete(pick[i]); if (i % 500 === 499) $("off-est").textContent = `กำลังลบ… ${fmt(i + 1)} / ${fmt(pick.length)}`; }
+  dlHaveP = null; toast(`ลบ${name}แล้ว`); renderOffline();
+}
+$("btn-off-del-route").onclick = () => dlDelete("route");
+$("btn-off-del-th").onclick = () => dlDelete("th");
+$("btn-off-del-area").onclick = () => dlDelete("area");
 
 // ---- backup / restore ----
 function download(name, text, type) {

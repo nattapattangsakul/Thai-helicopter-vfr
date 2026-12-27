@@ -1,8 +1,10 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "1d2f2e11f4";
+const VERSION = "92b8dcf3ee";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
-const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
+// tiles from the offline downloads (route / all of Thailand / area on screen; dl-v1 = before the split) — never trimmed,
+// deleted only by the user, per kind
+const DLS = ["thv-tiles-th-v1", "thv-tiles-route-v1", "thv-tiles-area-v1", "thv-tiles-dl-v1"];
 const LIB = "thv-lib-v1";         // on-demand libraries (pdf.js for NOTAM import)
 const DATA = "thv-data-v1";        // last good API responses (METAR, forecast, elevation...)
 const MAX_TILES = 8000;           // CORS tiles (Esri, CARTO, OSM, OpenTopoMap, GIBS)
@@ -14,7 +16,7 @@ const PRECACHE = [
   "./css/fonts.css",
   "./data/th-border.json",
   "./assets/app.941c625349.css",
-  "./assets/app.69ea636625.js",
+  "./assets/app.d6b253bf6a.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",
@@ -76,7 +78,8 @@ async function trim(name, max) {
 }
 
 async function tileStrategy(req) {
-  const hit = await caches.match(req, { ignoreVary: true, cacheName: DL }) || await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
+  let hit = null; for (const n of DLS) if ((hit = await caches.match(req, { ignoreVary: true, cacheName: n }))) return hit;
+  hit = await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
   if (hit) return hit;
   try {
     // Upgrade <img> (no-cors) tile requests to CORS where the host allows it: CORS responses are
