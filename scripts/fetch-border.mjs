@@ -50,5 +50,8 @@ while (left.size) {
 return lines;
 }
 const lines = join(segs), seaLines = join(sea);
-fs.writeFileSync(OUT, JSON.stringify({ source: "© OpenStreetMap contributors (ODbL, openstreetmap.org/copyright) — Thailand land borders with Myanmar, Laos, Cambodia and Malaysia (lines) and maritime limits (sea), simplified to ~12 m, [lat, lon]. Not an official boundary.", fetched: new Date().toISOString().slice(0, 10), lines, sea: seaLines }) + "\n");
+// coarser copies for overview zooms: drawing all the points at every zoom freezes phones
+const coarse = m => lines.map(l => simplify(l, m)), mid = coarse(80), low = coarse(500);
+fs.writeFileSync(OUT, JSON.stringify({ source: "© OpenStreetMap contributors (ODbL, openstreetmap.org/copyright) — Thailand land borders with Myanmar, Laos, Cambodia and Malaysia (lines) and maritime limits (sea), simplified to ~12 m, [lat, lon]. Not an official boundary.", fetched: new Date().toISOString().slice(0, 10), lines, mid, low, sea: seaLines }) + "\n");
+console.log("mid", mid.flat().length, "low", low.flat().length);
 console.log(lines.length, "lines", seaLines.length, "sea", [...lines, ...seaLines].map(l => l.length).join(" "), "points,", Math.round(fs.statSync(OUT).size / 1024), "KB");
