@@ -4062,12 +4062,20 @@ async function syncPush() {
   } catch (e) { SY.m.err = navigator.onLine ? `ซิงก์ไม่สำเร็จ: ${e.message}` : "ออฟไลน์ — จะซิงก์เมื่อมีอินเทอร์เน็ต"; clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 30e3); }
   finally { SY.busy = false; syncSave(); renderSync(); }
 }
+// Compare the whole route / waypoint lists with the account (at start, then every 10 min, and on "ซิงก์"): SY.m.rev only
+// brings changes, so a list lost on this device — or never sent — would otherwise stay different for good. The server
+// merges and returns what this device lacks. Stamp 1 = not an edit: on a tie the account's copy wins.
+let listsAt = 0;
+function syncLists() {
+  if (Date.now() - listsAt < 10 * 60e3) return; listsAt = Date.now();
+  for (const [k, L] of Object.entries(ListMerge.LISTS)) { SY.m.dirty[k] ??= 1; if (localStorage.getItem(L.del) != null) SY.m.dirty[L.del] ??= 1; }
+}
 async function syncPull(full) {
   if (!SY.m.token || !navigator.onLine) return;
   try {
     const r = await api(`/sync?since=${full ? 0 : SY.m.rev || 0}`);
     (r.items || []).forEach(it => { if (MLIST[it.k] || ListMerge.isDead(it.k)) return applyItem(it); const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
-    SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncSave();
+    SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncLists(); syncSave();
     if (Object.keys(SY.m.dirty).length) await syncPush();
   } catch (e) { if (SY.m.token) { SY.m.err = `ดึงข้อมูลไม่สำเร็จ: ${e.message}`; syncSave(); } }
   renderSync();
@@ -4124,7 +4132,7 @@ function showRecovery(code) {
   ac("acct-rcopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("คัดลอกรหัสกู้คืนแล้ว"); } catch (_) { toast("คัดลอกไม่ได้ — จดรหัสไว้"); } };
   ac("acct-rdone").onclick = () => ac("acct-recbox").classList.add("hidden");
 }
-ac("acct-sync").onclick = async () => { await syncPull(); await syncPush(); toast(SY.m.err || "ซิงก์แล้ว"); };
+ac("acct-sync").onclick = async () => { listsAt = 0; await syncPull(); await syncPush(); toast(SY.m.err || "ซิงก์แล้ว"); };
 ac("acct-logout").onclick = async () => {
   if (Object.keys(SY.m.dirty).length && !confirm("ยังมีข้อมูลที่ยังไม่ได้ซิงก์ — ออกจากระบบเลยหรือไม่? (ข้อมูลยังอยู่ในเครื่องนี้)")) return;
   try { await api("/auth/logout", {}); } catch (_) {}
@@ -4156,7 +4164,7 @@ function renderLost() {
 }
 ac("acct-lost").onclick = async () => {
   const b = ac("acct-lost"); b.disabled = true;
-  try { await syncPull(); await syncPush(); const r = await api("/backups/lost"); lostItems = (r.items || []).filter(x => { const L = ListMerge.LISTS[x.k]; return L && !MLIST[x.k].get().some(y => L.id(y) === L.id(x.item)); }); renderLost(); }
+  try { listsAt = 0; await syncPull(); await syncPush(); const r = await api("/backups/lost"); lostItems = (r.items || []).filter(x => { const L = ListMerge.LISTS[x.k]; return L && !MLIST[x.k].get().some(y => L.id(y) === L.id(x.item)); }); renderLost(); }
   catch (e) { toast(navigator.onLine ? `ค้นหาไม่สำเร็จ: ${e.message}` : "ต้องมีอินเทอร์เน็ต"); } finally { b.disabled = false; }
 };
 ac("acct-lostbox").addEventListener("click", e => {
