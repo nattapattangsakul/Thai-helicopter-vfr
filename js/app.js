@@ -551,8 +551,21 @@ const OFFLINE_OK = { esri: true, esrihs: true, topo: true, dark: true, otm: true
 // choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
 const BASE = { shown: null, auto: false };
 let activeBase = null;
+// Thailand land borders (Natural Earth 1:10m, data/th-border.json — approximate, not an official boundary), drawn as a
+// vector over "ดาวเทียม+เงาภูเขา": sharp at every zoom and needs no tiles offline
+const BORDER = { layer: null, p: null };
+function showBorder(on) {
+  if (!on) { if (BORDER.layer) map.removeLayer(BORDER.layer); return; }
+  if (BORDER.layer) { BORDER.layer.addTo(map); return; }
+  BORDER.p ??= fetch("./data/th-border.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    if (!map.getPane("borderPane")) { map.createPane("borderPane").style.zIndex = 360; map.getPane("borderPane").style.pointerEvents = "none"; }
+    const rd = L.svg({ pane: "borderPane", padding: .5 }), o = { pane: "borderPane", renderer: rd, interactive: false, smoothFactor: 1 };
+    BORDER.layer = L.layerGroup([L.polyline(d.lines, { ...o, color: "#0b0f19", weight: 5, opacity: .55 }), L.polyline(d.lines, { ...o, color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" })]);
+    if (BASE.shown === "esrihs") BORDER.layer.addTo(map);
+  }).catch(() => { BORDER.p = null; });
+}
 function showBase(k) {
-  if (BASE.shown === k) return; if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
+  if (BASE.shown === k) return; showBorder(k === "esrihs"); if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
   BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
 function baseForNet(announce) {

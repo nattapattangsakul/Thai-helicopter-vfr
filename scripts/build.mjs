@@ -111,7 +111,7 @@ log("assets:", Object.values(hashed).join(", "));
 // ---------- 6. service worker precache list + version ----------
 const walk = d => fs.readdirSync(r(d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const PRECACHE = [
-  "index.html", "manifest.webmanifest", "css/fonts.css", hashed["css/app.css"], hashed["js/app.js"],
+  "index.html", "manifest.webmanifest", "css/fonts.css", "data/th-border.json", hashed["css/app.css"], hashed["js/app.js"],
   ...walk("vendor").filter(f => !/pdfjs|pdfgen/.test(f)), ...walk("fonts"), ...walk("icons").filter(f => /\.(png|svg)$/.test(f) && !f.includes("screenshot"))
 ].map(f => f.split(path.sep).join("/")).filter(f => !f.endsWith(".map"));
 const hash = createHash("sha256");

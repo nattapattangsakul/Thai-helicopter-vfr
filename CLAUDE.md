@@ -66,6 +66,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, multiply, native z13) instead
   (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online. Basemap tiles use `FbTile`: a failed tile
   shows the nearest lower-zoom tile scaled up (offline past the downloaded zoom is never blank).
+  `esrihs` also draws Thailand's land borders as a vector (`showBorder`, `data/th-border.json` = Natural Earth 1:10m boundary
+  lines, approximate; precached, so it works offline at any zoom).
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
   (`off-pad`); stored in cache `thv-tiles-dl-v1`, which the service worker never trims (browsing cache `thv-tiles-v1` is).
   "ดาวน์โหลดทั้งประเทศไทย" (`thTiles`, `dlTiles`): tiles within 10 NM of the mainland outline `data/th-area.json` (written by
