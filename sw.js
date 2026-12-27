@@ -1,5 +1,5 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "cab731c8b0";
+const VERSION = "45af893ef1";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
 const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
@@ -12,8 +12,9 @@ const PRECACHE = [
   "./index.html",
   "./manifest.webmanifest",
   "./css/fonts.css",
+  "./data/th-border.json",
   "./assets/app.941c625349.css",
-  "./assets/app.a2b10e260a.js",
+  "./assets/app.53ee9608f4.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",
@@ -98,7 +99,7 @@ async function dataStrategy(req) {
     if (res.ok) c.put(req, res.clone());
     return res;
   } catch (err) {
-    const hit = await c.match(req);
+    const hit = await c.match(req) || await caches.match(req, { ignoreSearch: true });   // precached data files (e.g. th-border.json)
     if (hit) { const h = new Headers(hit.headers); h.set("X-THV-Offline", "1"); return new Response(hit.body, { status: hit.status, headers: h }); }
     throw err;
   }

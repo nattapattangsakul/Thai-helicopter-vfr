@@ -63,7 +63,7 @@ async function dataStrategy(req) {
     if (res.ok) c.put(req, res.clone());
     return res;
   } catch (err) {
-    const hit = await c.match(req);
+    const hit = await c.match(req) || await caches.match(req, { ignoreSearch: true });   // precached data files (e.g. th-border.json)
     if (hit) { const h = new Headers(hit.headers); h.set("X-THV-Offline", "1"); return new Response(hit.body, { status: hit.status, headers: h }); }
     throw err;
   }
