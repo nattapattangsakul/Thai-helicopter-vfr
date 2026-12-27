@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="45af893ef1">
+<html lang="th" data-build="1d2f2e11f4">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -904,11 +904,17 @@
         <div class="off-th">
           <div class="text-[12.5px] font-semibold text-slate-200">ทั้งประเทศไทย <span class="font-normal text-slate-400">— โหลดครั้งเดียว ไม่ต้องโหลดตามเส้นทางทุกครั้ง</span></div>
           <div class="grid grid-cols-2 gap-2 items-end">
-            <div><label class="lbl">ความละเอียด</label><select id="off-th-zoom" class="sel !text-[13px]"><option value="12" selected>ซูม 12 (≈170 MB)</option><option value="13">ซูม 13 (≈550 MB)</option></select></div>
+            <div><label class="lbl">ความละเอียด</label><select id="off-th-zoom" class="sel !text-[13px]"><option value="12" selected>ซูม 12 (≈170 MB)</option><option value="13">ซูม 13 (≈550 MB)</option><option value="14">ซูม 14 (≈2.5 GB, ละเอียดขึ้น 2 เท่า)</option></select></div>
             <label class="flex items-center gap-2 text-[12px] text-slate-300 pb-2"><input type="checkbox" id="off-th-pads" class="w-4 h-4 accent-sky-400"/>ภาพละเอียดรอบสนามบิน + ลานจอด ฮ. ทุกแห่ง (ซูม 17, +≈120 MB)</label>
           </div>
           <div id="off-th-est" class="text-[12px] text-slate-400 mono">—</div>
           <button id="btn-off-th" class="btn btn-sm w-full text-sky-300"><i data-lucide="globe" class="w-3.5 h-3.5"></i><span id="off-th-lbl">ดาวน์โหลดทั้งประเทศไทย</span></button>
+        </div>
+        <div class="off-th">
+          <div class="text-[12.5px] font-semibold text-slate-200">บริเวณที่เห็นบนแผนที่ <span class="font-normal text-slate-400">— ละเอียดมากเฉพาะพื้นที่ปฏิบัติงาน (ปิดหน้านี้ ซูม/เลื่อนแผนที่ให้ครอบบริเวณที่ต้องการ แล้วกลับมากด)</span></div>
+          <div><label class="lbl">ความละเอียด</label><select id="off-area-zoom" class="sel !text-[13px]"><option value="15">ซูม 15 (เห็นถนน หมู่บ้าน)</option><option value="16" selected>ซูม 16 (เห็นบ้าน ลานจอด)</option><option value="17">ซูม 17 (ชัดสุด)</option></select></div>
+          <div id="off-area-est" class="text-[12px] text-slate-400 mono">—</div>
+          <button id="btn-off-area" class="btn btn-sm w-full text-sky-300"><i data-lucide="scan" class="w-3.5 h-3.5"></i><span id="off-area-lbl">ดาวน์โหลดบริเวณนี้</span></button>
         </div>
         <div class="flex items-center justify-between text-[11.5px] text-slate-400"><span>พื้นที่เก็บข้อมูลที่ใช้</span><span id="storage-use" class="mono">—</span></div>
       </div>
@@ -953,6 +959,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.53ee9608f4.js"></script>
+<script src="./assets/app.69ea636625.js"></script>
 </body>
 </html>

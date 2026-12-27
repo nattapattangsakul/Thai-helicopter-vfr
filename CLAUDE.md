@@ -71,10 +71,12 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
   (`off-pad`); stored in cache `thv-tiles-dl-v1`, which the service worker never trims (browsing cache `thv-tiles-v1` is).
   "ดาวน์โหลดทั้งประเทศไทย" (`thTiles`, `dlTiles`): tiles within 10 NM of the mainland outline `data/th-area.json` (written by
-  the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12 or z13 (+ optional z17 close-ups
+  the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12, z13 or z14 (+ optional z17 close-ups
   0.3 NM around every aerodrome and helipad). Esri basemaps only (`TH_OK`: OSM/OpenTopoMap forbid bulk downloads);
   hillshade only to z11. Pressing again resumes (cached tiles skipped); screen wake lock while downloading. Status
   ("โหลดครบแล้ว" / "โหลดแล้ว n%") compares the tile list with the cache keys (`dlStatus`, `dlHave`).
+  Country zoom 14 (~2.5 GB) takes hillshade to z13 (z13 choice: z12). "บริเวณที่เห็นบนแผนที่" (`areaTiles`, `estimateArea`):
+  the current map bounds up to z15/16/17, capped at `AREA_MAX` (40,000) tiles.
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.

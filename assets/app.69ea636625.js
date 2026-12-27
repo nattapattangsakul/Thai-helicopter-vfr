@@ -3249,7 +3249,7 @@ async function renderOffline() {
   const sel = $("off-base");
   if (!sel.options.length) sel.innerHTML = Object.entries(BASEMAPS).filter(([k]) => OFFLINE_OK[k]).map(([k, b]) => `<option value="${k}">${b.n}</option>`).join("");
   if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
-  estimateOffline(); estimateTh();
+  estimateOffline(); estimateTh(); estimateArea();
   try {
     if ("caches" in window) { const n = (await (await caches.open("thv-tiles-v1")).keys()).length + (await (await caches.open("thv-tiles-dl-v1")).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
@@ -3265,7 +3265,7 @@ async function dlTiles(list, doneMsg) {
   const cache = await caches.open("thv-tiles-dl-v1"), bar = $("off-prog").firstElementChild;
   offlineAbort = new AbortController(); const sig = offlineAbort.signal;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (_) {}   // keep the screen on: a sleeping phone stops the download
-  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = true;
+  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = $("btn-off-area").disabled = true;
   let done = 0, fail = 0, got = 0, bytes = 0, i = 0;
   const show = () => { bar.style.width = (done / list.length * 100).toFixed(1) + "%"; $("off-est").textContent = `ดาวน์โหลด ${fmt(done)} / ${fmt(list.length)}${got ? ` • ใหม่ ${(bytes / 1048576).toFixed(0)} MB` : ""}${fail ? ` • ล้มเหลว ${fmt(fail)}` : ""}`; };
   const worker = async () => {
@@ -3278,7 +3278,7 @@ async function dlTiles(list, doneMsg) {
   await Promise.all(Array.from({ length: 6 }, worker));
   try { lock && lock.release(); } catch (_) {}
   dlHaveP = null;
-  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = false;
+  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = $("btn-off-area").disabled = false;
   toast(sig.aborted ? "หยุดดาวน์โหลดแล้ว — กดดาวน์โหลดอีกครั้งเพื่อทำต่อจากเดิม" : fail ? `ดาวน์โหลดเสร็จ (ล้มเหลว ${fmt(fail)} ไทล์ — กดอีกครั้งเพื่อลองใหม่)` : doneMsg);
   offlineAbort = null; setTimeout(() => $("off-prog").classList.add("hidden"), 1500); renderOffline();
 }
@@ -3315,7 +3315,7 @@ async function thTiles(key, maxZ, pads) {
     cur = keep; levels.push([z, cur]);
   }
   for (const layer of layers) {
-    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.className === "bm-hs" ? 11 : top;
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.className === "bm-hs" ? Math.min(top, maxZ >= 14 ? 13 : maxZ >= 13 ? 12 : 11) : top;
     for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) add(layer, x, y, z);
     if (pads && top >= 14) for (const p of sites) for (let z = maxZ + 1; z <= Math.min(17, top); z++) {
       const r = 0.3, dLa = r / 60, dLo = r / (60 * Math.cos(toRad(p.lat)));
@@ -3346,6 +3346,33 @@ async function estimateTh() {
   } catch (_) { el.textContent = "คำนวณไม่ได้ (ต้องต่ออินเทอร์เน็ตครั้งแรก)"; return null; }
 }
 ["off-base", "off-th-zoom", "off-th-pads"].forEach(id => $(id).addEventListener("change", estimateTh));
+
+// ---- the area on screen, up to zoom 15–17 (very detailed imagery for one region: a province, an operating area)
+const AREA_MAX = 40000;
+function areaTiles(key, maxZ) {
+  const b = map.getBounds(), base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [];
+  const s = Math.max(-85, b.getSouth()), n = Math.min(85, b.getNorth()), w = b.getWest(), e = b.getEast();
+  for (const layer of layers) {
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = Math.min(top, maxZ);
+    for (let z = 6; z <= lim; z++) for (let x = lon2x(w, z); x <= lon2x(e, z); x++) for (let y = lat2y(n, z); y <= lat2y(s, z); y++) out.push(tileUrl(layer, x, y, z));
+  }
+  return out;
+}
+async function estimateArea() {
+  const key = $("off-base").value, el = $("off-area-est"), btn = $("btn-off-area"), lbl = $("off-area-lbl");
+  if (!TH_OK[key]) { el.textContent = "ใช้ได้เฉพาะแผนที่ Esri"; btn.disabled = true; return null; }
+  const list = areaTiles(key, +$("off-area-zoom").value), b = map.getBounds(), c = b.getCenter();
+  const wNM = distNM(c.lat, b.getWest(), c.lat, b.getEast()), hNM = distNM(b.getSouth(), c.lng, b.getNorth(), c.lng), big = list.length > AREA_MAX;
+  el.innerHTML = `บริเวณ ${wNM.toFixed(0)} × ${hNM.toFixed(0)} NM • <b class="${big ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.max(1, Math.round(list.length * 13 / 1024)))} MB`
+    + (big ? ` — เกิน ${fmt(AREA_MAX)} ซูมแผนที่เข้าให้บริเวณเล็กลง หรือลดความละเอียด` : "");
+  btn.disabled = big || !!offlineAbort; lbl.textContent = "ดาวน์โหลดบริเวณนี้";
+  if (!big && "caches" in window) { const tok = estimateArea.tok = {}, n = await dlStatus(list); if (tok !== estimateArea.tok) return list;
+    if (n === list.length) { el.insertAdjacentHTML("beforeend", ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>`); btn.disabled = true; lbl.textContent = "โหลดครบแล้ว ✓"; }
+    else if (n) { el.insertAdjacentHTML("beforeend", ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>`); lbl.textContent = `ดาวน์โหลดต่อ (เหลือ ${fmt(list.length - n)} ไทล์)`; } }
+  return big ? null : list;
+}
+["off-base", "off-area-zoom"].forEach(id => $(id).addEventListener("change", estimateArea));
+$("btn-off-area").onclick = async () => { const list = await estimateArea(); if (list && list.length) dlTiles(list, "ดาวน์โหลดบริเวณนี้เสร็จ ✓"); };
 $("btn-off-th").onclick = async () => {
   const list = await estimateTh(); if (!list || !list.length) return;
   const mb = Math.round(list.length * 13 / 1024);
