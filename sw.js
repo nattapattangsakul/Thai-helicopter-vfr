@@ -1,5 +1,5 @@
 /* THAI HELI-VFR EFB — service worker (generated from scripts/sw.template.js by `npm run build`) */
-const VERSION = "ca7c30e3ce";
+const VERSION = "c03f3e75d8";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
 // tiles from the offline downloads (route / all of Thailand / area on screen; dl-v1 = before the split) — never trimmed,
@@ -15,8 +15,8 @@ const PRECACHE = [
   "./manifest.webmanifest",
   "./css/fonts.css",
   "./data/th-border.json",
-  "./assets/app.c7900322f3.css",
-  "./assets/app.cc25b930ce.js",
+  "./assets/app.4937d923cf.css",
+  "./assets/app.2d851a6cca.js",
   "./vendor/leaflet/images/layers-2x.png",
   "./vendor/leaflet/images/layers.png",
   "./vendor/leaflet/images/marker-icon-2x.png",
