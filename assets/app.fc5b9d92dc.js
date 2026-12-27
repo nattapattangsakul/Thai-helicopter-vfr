@@ -89,6 +89,34 @@
   root.parseNotamText = parseNotamText;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
+/* Merging of the saved-route and saved-waypoint lists, item by item — shared by the app (bundled in front of
+   js/app.js by the build) and the sync Worker (sync.js), so an older copy of a list can never wipe out items
+   added on another device. Deletions are remembered as { id: time }; the newest edit of an item wins. */
+(function (root) {
+  const LISTS = {
+    thai_heli_vfr_saved_routes_v1: { del: "thv9_routes_del", id: r => String(r.id), at: r => +r.updatedAt || 0, stamp: (r, t) => ({ ...r, updatedAt: t }) },
+    thai_heli_vfr_saved_waypoints_v1: { del: "thv9_wps_del", id: w => String(w.id).toLowerCase(), at: w => +w.t || 0, stamp: (w, t) => ({ ...w, t }) }
+  };
+  const arr = x => Array.isArray(x) ? x : [], ok = r => r && r.id != null;
+  // incoming order first, then what only the stored list has; same time = incoming wins
+  function merge(key, stored, incoming, dead) {
+    const L = LISTS[key], m = new Map(), D = dead || {};
+    for (const r of [...arr(incoming), ...arr(stored)]) {
+      if (!ok(r)) continue; const id = L.id(r), old = m.get(id);
+      if (Object.hasOwn(D, id) && D[id] >= L.at(r)) continue;
+      if (!old || L.at(r) > L.at(old)) m.set(id, r);
+    }
+    return [...m.values()];
+  }
+  function mergeDead(a, b) {
+    const o = {}; for (const d of [a, b]) if (d && typeof d === "object" && !Array.isArray(d)) for (const [k, t] of Object.entries(d)) if (+t > (Object.hasOwn(o, k) ? o[k] : 0)) o[k] = +t;
+    return Object.fromEntries(Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 500));
+  }
+  const same = (key, a, b) => { const f = l => JSON.stringify(arr(l).filter(ok).map(r => [LISTS[key].id(r), LISTS[key].at(r)]).sort()); return f(a) === f(b); };
+  const isDead = k => Object.values(LISTS).some(l => l.del === k);
+  root.ListMerge = { LISTS, merge, mergeDead, same, isDead };
+})(globalThis);
+
 // =========================================================================
 // 1. THAILAND AVIATION DATASET (CAAT eAIP / AEROTHAI) — carried over from v1/v2
 // =========================================================================
@@ -468,8 +496,22 @@ const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
 const isLg = () => window.innerWidth >= 1024;
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} idbSet(k, v); if (typeof syncMark === "function") syncMark(k); }
+  set(k, v) {
+    const t = JSON.stringify(v), put = () => { try { localStorage.setItem(k, t); return true; } catch (_) { return false; } };
+    // storage full: a silent failure would bring the old value back at the next start — drop re-downloadable data and retry
+    if (!put()) {
+      let ok = false; for (const c of ["thv_iso", "thv11_notam_live"]) { if (c === k) continue; try { localStorage.removeItem(c); } catch (_) {} if ((ok = put())) break; }
+      saveFailed(k, ok);
+    }
+    idbSet(k, v); if (typeof syncMark === "function") syncMark(k);
+  }
 };
+// a save that did not fit: remembered (IndexedDB "thv_diag", shown in the account panel) and, when data was really not saved, told to the user
+let failTold = false;
+function saveFailed(k, recovered) {
+  if (!recovered && !failTold) { failTold = true; setTimeout(() => toast("พื้นที่เก็บข้อมูลของแอปเต็ม — บันทึกลงเครื่องไม่ได้ กรุณาสำรองข้อมูล (.json) แล้วลบแผนที่ออฟไลน์ที่ไม่ใช้"), 0); }
+  idbSet("thv_diag", { at: Date.now(), k, recovered });
+}
 function idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) return rej(); const r = indexedDB.open("ThaiHeliVfrDB", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv"); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v) { try { const db = await idbOpen(); db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch (_) {} }
 async function idbGet(k) { try { const db = await idbOpen(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (_) { return null; } }
@@ -617,15 +659,87 @@ const FbTile = L.TileLayer.extend({
 const T = (url, o) => new FbTile(url, o);
 const ESRI_IMG = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_HS = "https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}";
+// Imagery with the hillshade multiplied into it once, as one ordinary picture per tile. (Two stacked layers with CSS
+// mix-blend-mode + filter had to be blended again on every frame of a zoom: flicker and stutter on phones.)
+const HS_MAX = 13;
+// Draws one tile. Self-contained: its source text also runs in a Web Worker, so zooming never waits for it.
+function hsCompose() {
+  const shades = new Map(), off = typeof OffscreenCanvas !== "undefined";
+  const mk = () => { if (off) return new OffscreenCanvas(256, 256); const c = document.createElement("canvas"); c.width = c.height = 256; return c; };
+  const put = (g, src, x, y, d) => { const k = 2 ** d; g.drawImage(src, -(x - (x >> d) * k) * 256, -(y - (y >> d) * k) * 256, 256 * k, 256 * k); };
+  return async ({ x, y, base, hs, up }) => {   // base / hs = { blob, d }: d = zoom levels above the tile wanted
+    const cv = mk(), g = cv.getContext("2d"), b = await createImageBitmap(base.blob); put(g, b, x, y, base.d); b.close();
+    if (hs) {
+      let s = shades.get(hs.key);
+      if (!s) {
+        const h = await createImageBitmap(hs.blob); s = mk(); const q = s.getContext("2d"); put(q, h, x >> up, y >> up, hs.d); h.close();
+        // more contrast: colour-burn then colour-dodge with flat greys = contrast(1.6) brightness(1.08) (older Safari has no canvas filter)
+        for (const [op, v] of [["color-burn", 207], ["color-dodge", 73]]) { q.globalCompositeOperation = op; q.fillStyle = `rgb(${v},${v},${v})`; q.fillRect(0, 0, 256, 256); }
+        shades.set(hs.key, s); if (shades.size > 40) shades.delete(shades.keys().next().value);
+      }
+      g.globalCompositeOperation = "multiply"; g.globalAlpha = .8; put(g, s, x, y, up);
+    }
+    return off ? cv.convertToBlob({ type: "image/jpeg", quality: .9 }) : new Promise(ok => cv.toBlob(ok, "image/jpeg", .9));
+  };
+}
+const hsDraw = (() => {
+  let run = null, w = null, n = 0; const wait = new Map(), local = m => (run ??= hsCompose())(m);
+  try {
+    if (typeof OffscreenCanvas !== "undefined" && new OffscreenCanvas(1, 1).getContext("2d")) {
+      w = new Worker(URL.createObjectURL(new Blob([`const run=(${hsCompose})();onmessage=async e=>{let o=null;try{o=await run(e.data)}catch(_){}postMessage({id:e.data.id,o})}`], { type: "text/javascript" })));
+      w.onmessage = e => { const r = wait.get(e.data.id); wait.delete(e.data.id); if (r) e.data.o ? r.ok(e.data.o) : local(r.m).then(r.ok, r.no); };
+      w.onerror = () => { w = null; for (const r of wait.values()) local(r.m).then(r.ok, r.no); wait.clear(); };
+    }
+  } catch (_) { w = null; }
+  return m => w ? new Promise((ok, no) => { m = { ...m, id: ++n }; wait.set(n, { m, ok, no }); w.postMessage(m); }) : local(m);
+})();
+const HsTile = L.TileLayer.extend({
+  initialize(url, hsUrl, o) { L.TileLayer.prototype.initialize.call(this, url, o); this._hsUrl = hsUrl; this._hs = new Map(); this.on("tileunload tileabort", e => e.tile.ac?.abort()); },
+  // tile x,y,z or its nearest available parent → { blob, d } (d = levels up), null when there is none
+  async _get(url, x, y, z, signal) {
+    for (let d = 0; d <= 8 && z - d >= 0; d++) {
+      try { const r = await fetch(L.Util.template(url, { x: x >> d, y: y >> d, z: z - d }), { signal, credentials: "omit" }); if (r.ok) return { blob: await r.blob(), d }; } catch (_) { if (signal?.aborted) return null; }
+    }
+    return null;
+  },
+  _shade(x, y, z) {   // shared by all the imagery tiles over it
+    const key = `${z}/${x}/${y}`; let p = this._hs.get(key);
+    if (!p) {
+      p = this._get(this._hsUrl, x, y, z).then(r => { if (!r || r.d) this._hs.delete(key); return r && { ...r, key: key + "/" + r.d }; });   // a stand-in is asked for again next time
+      this._hs.set(key, p); if (this._hs.size > 60) this._hs.delete(this._hs.keys().next().value);
+    }
+    return p;
+  },
+  createTile(c, done) {
+    const tile = document.createElement("div"), z = this._getZoomForUrl(), up = Math.max(0, z - HS_MAX), ac = tile.ac = new AbortController(); let ready = false, last = 0;
+    tile.complete = false;
+    const finish = () => { if (!ready) { ready = true; tile.complete = true; done(null, tile); } };
+    const draw = async (b, h) => {
+      const n = ++last;
+      try {
+        const o = await hsDraw({ x: c.x, y: c.y, base: b, hs: h, up }); if (ac.signal.aborted || n !== last) return;
+        const img = new Image(), u = URL.createObjectURL(o); img.alt = ""; img.draggable = false; img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none";
+        img.onload = img.onerror = () => { URL.revokeObjectURL(u); tile.replaceChildren(img); finish(); }; img.src = u;
+      } catch (_) { finish(); }
+    };
+    // both together, so a tile does not change shade after it appears — unless the hillshade is slow
+    const hs = this._shade(c.x >> up, c.y >> up, z - up);
+    this._get(this._url, c.x, c.y, z, ac.signal).then(b => { if (ac.signal.aborted) return; if (!b) return finish(); const t = setTimeout(() => draw(b, null), 1500); hs.then(h => { clearTimeout(t); draw(b, h); }); });
+    return tile;
+  }
+});
 const BASEMAPS = {
   sat:    { n:"ดาวเทียม+ถนน", sw:"linear-gradient(135deg,#2f4a2b,#1e3a5f 60%,#e5c07b)", l:T("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
   gearth: { n:"ดาวเทียมล้วน", sw:"linear-gradient(135deg,#1f3b24,#3d5a3a 50%,#264d73)", l:T("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { attribution: "Imagery © Google", maxZoom: 20 }) },
   esri:   { n:"Esri Imagery", sw:"linear-gradient(135deg,#384d2d,#1d3557 70%)", l:T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }) },
   // imagery with Esri hillshade multiplied over it: ridges and valleys stand out; the hillshade is smooth, so it is only
-  // fetched up to zoom 13 and scaled above that (adds ~nothing to an offline download)
-  esrihs: { n:"ดาวเทียม+เงาภูเขา", sw:"linear-gradient(135deg,#2b3a24,#55604a 45%,#1d3557)", l:L.layerGroup([
-            T(ESRI_IMG, { attribution: "Esri, Maxar, Earthstar", maxZoom: 19 }),
-            T(ESRI_HS, { attribution: "Hillshade: Esri", maxZoom: 19, maxNativeZoom: 13, className: "bm-hs", opacity: .8 })]) },
+  // fetched up to zoom 13 and scaled above that (adds ~nothing to an offline download). dl = the two tile sets to download
+  esrihs: { n:"ดาวเทียม+เงาภูเขา", sw:"linear-gradient(135deg,#2b3a24,#55604a 45%,#1d3557)",
+            // first layer: overview that stays put at every zoom, so zooming out never uncovers the dark background
+            // (which is why the second one can skip the zoom levels passed through during a pinch)
+            l:L.layerGroup([new HsTile(ESRI_IMG, ESRI_HS, { maxZoom: 19, maxNativeZoom: 8, keepBuffer: 1 }),
+              new HsTile(ESRI_IMG, ESRI_HS, { attribution: "Esri, Maxar, Earthstar, Hillshade: Esri", maxZoom: 19, updateWhenZooming: false })]),
+            dl:[T(ESRI_IMG, { maxZoom: 19 }), T(ESRI_HS, { maxZoom: 19, maxNativeZoom: HS_MAX, hillshade: true })] },
   dark:   { n:"กลางคืน", sw:"linear-gradient(135deg,#0b0f19,#1f2937 60%,#374151)", l:L.layerGroup([
             T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, HERE, Garmin, © OpenStreetMap", maxZoom: 16 }),
             T("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 })]) },
@@ -634,6 +748,7 @@ const BASEMAPS = {
   osm:    { n:"OSM ถนน", sw:"linear-gradient(135deg,#f2efe9,#e6d9b8 50%,#aad3df)", l:T("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors", maxZoom: 19 }) },
   relief: { n:"เฉดความสูง", sw:"linear-gradient(135deg,#d6d0c4,#9e968a 50%,#5f5a52)", l:T("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 13 }) }
 };
+const baseLayers = k => { const b = BASEMAPS[k]; return b.dl || (b.l.getLayers ? b.l.getLayers() : [b.l]); };   // tile sets of a basemap, for the offline download
 const refLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, opacity: .75 });
 if (!BASEMAPS[S.basemap]) S.basemap = "sat";
 // basemaps whose tiles can be downloaded for offline use (Google tiles are opaque / not CORS — only cached when seen)
@@ -642,9 +757,37 @@ const OFFLINE_OK = { esri: true, esrihs: true, topo: true, dark: true, otm: true
 // choice (S.basemap); the chosen map comes back when the connection returns. A basemap picked while offline is honoured.
 const BASE = { shown: null, auto: false };
 let activeBase = null;
+// Thailand land borders (white) and maritime limits (light blue: outer limit of the territorial sea + sea borders)
+// from OpenStreetMap (data/th-border.json, ~12 m detail — not an official boundary), drawn as a
+// vector over "ดาวเทียม+เงาภูเขา": sharp at every zoom and needs no tiles offline
+const BORDER = { layer: null, p: null };
+// level of detail by zoom + only the pieces near the view (all ~27,000 points at every zoom froze phones)
+function drawBorder() {
+  if (BASE.shown !== "esrihs" || !BORDER.lod) return;
+  const z = map.getZoom(), lv = z <= 8 ? 0 : z <= 11 ? 1 : 2, v = map.getBounds().pad(.6);
+  const pick = cs => { const out = []; let last = -2; cs.forEach((c, i) => { if (!v.intersects(c.b)) return; if (c.next && last === i - 1) { for (let k = 1; k < c.pts.length; k++) out.at(-1).push(c.pts[k]); } else out.push(c.pts.slice()); last = i; }); return { out, key: out.map(p => p[0].lat + "," + p.length).join() }; };
+  const land = pick(BORDER.lod[lv]), sea = pick(BORDER.sea), key = lv + "|" + land.key + "|" + sea.key; if (key === BORDER.key) return; BORDER.key = key;
+  const [bg, a, b] = BORDER.parts; bg.setLatLngs([...land.out, ...sea.out]); a.setLatLngs(land.out); b.setLatLngs(sea.out);
+}
+function showBorder(on) {
+  if (!on) { if (BORDER.layer) map.removeLayer(BORDER.layer); return; }
+  if (BORDER.layer) { drawBorder(); BORDER.layer.addTo(map); return; }
+  BORDER.p ??= fetch("./data/th-border.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    if (!map.getPane("borderPane")) { map.createPane("borderPane").style.zIndex = 360; map.getPane("borderPane").style.pointerEvents = "none"; }
+    // SVG: one more full-screen canvas slowed every frame of a zoom (measured)
+    const rd = L.svg({ pane: "borderPane", padding: .3 }), o = { pane: "borderPane", renderer: rd, interactive: false, smoothFactor: 1.5, attribution: "เขตแดน © OpenStreetMap contributors" }, sea = d.sea || [];
+    const line = x => L.polyline([], { ...o, ...x });
+    BORDER.parts = [line({ color: "#0b0f19", weight: 5, opacity: .55 }), line({ color: "#f8fafc", weight: 2.2, opacity: .95, dashArray: "12 5 2 5" }), line({ color: "#7dd3fc", weight: 2, opacity: .95, dashArray: "8 7" })];
+    // cut into pieces of ≤100 points with their bounds, so only those near the view are drawn
+    const cut = ls => ls.flatMap(l => { const r = []; for (let i = 0; i < l.length - 1; i += 100) { const pts = l.slice(i, i + 101).map(p => L.latLng(p)); r.push({ pts, b: L.latLngBounds(pts), next: i > 0 }); } return r; });
+    BORDER.lod = [d.low || d.lines, d.mid || d.lines, d.lines].map(cut); BORDER.sea = cut(sea);
+    BORDER.layer = L.layerGroup(BORDER.parts); drawBorder(); map.on("zoomend moveend", drawBorder);
+    if (BASE.shown === "esrihs") BORDER.layer.addTo(map);
+  }).catch(() => { BORDER.p = null; });
+}
 function showBase(k) {
   if (BASE.shown === k) return; if (activeBase) map.removeLayer(activeBase); if (map.hasLayer(refLabels)) map.removeLayer(refLabels);
-  BASE.shown = k; activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
+  BASE.shown = k; showBorder(k === "esrihs"); activeBase = BASEMAPS[k].l.addTo(map); (activeBase.getLayers ? activeBase.getLayers().slice().reverse() : [activeBase]).forEach(l => l.bringToBack()); if (k === "relief") refLabels.addTo(map);
 }
 function baseForNet(announce) {
   const off = !navigator.onLine, k = off && !OFFLINE_OK[S.basemap] ? "esrihs" : S.basemap, was = BASE.auto;
@@ -674,7 +817,7 @@ let radarLayer = null;
 // hit-tested on the canvas and open the same popups as before.
 const vorPopup = v => `<div class="text-xs space-y-1"><b class="text-sky-400">${v.id} ${v.name} — ${v.type}</b><div class="mono">${v.freq} (${v.ch}) • ${v.hours}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(v.lat, v.lon)}</div>${elevDiv(v.lat, v.lon)}<div class="flex gap-1.5"><button onclick="addKey('VOR:${v.id}')" class="btn btn-sm flex-1">+ เส้นทาง</button><button onclick="dtoKey('VOR:${v.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
 const vfrPopup = p => `<div class="text-xs space-y-1"><b class="text-amber-400">▲ ${esc(p.name)}</b><div class="mono text-[10px] text-sky-300">${esc(p.airport)}${p.alt ? " • ALT " + p.alt + " ft" : ""}</div><div class="mono text-[11px] text-cyan-300">${fmtLL(p.lat, p.lon)}</div>${elevDiv(p.lat, p.lon)}<div class="text-[11px] text-slate-300">${esc(p.note)}</div><div class="flex gap-1.5"><button onclick="addKey('VFR:${p.id}')" class="btn btn-sm btn-amber flex-1">+ เส้นทาง</button><button onclick="dtoKey('VFR:${p.id}')" class="btn btn-sm dto-btn">D→</button></div></div>`;
-const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div>${elevDiv(c.lat, c.lon)}<div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
+const cwpPopup = (c, i) => `<div class="text-xs space-y-1.5"><b class="text-cyan-300">◆ ${esc(c.id)}</b><div class="mono text-[11px]">${fmtLL(c.lat, c.lon)}</div>${c.est ? `<div class="text-[11.5px] text-amber-300 max-w-[210px]">⚠ ตำแหน่งโดยประมาณ: ${esc(c.src || "")}<br>ยังไม่ใช่ที่ตั้งจริง — กด แก้ไข เพื่อลากหรือใส่พิกัดจริง</div>` : c.src ? `<div class="text-[11px] text-slate-400 max-w-[210px]">ที่มา: ${esc(c.src)}</div>` : ""}${elevDiv(c.lat, c.lon)}<div class="flex gap-1"><button onclick="addKey('CW:${i}')" class="btn btn-sm btn-go flex-1">+ เส้นทาง</button><button onclick="dtoKey('CW:${i}')" class="btn btn-sm dto-btn">D→</button><button onclick="editCwp(${i})" class="btn btn-sm text-amber-300">แก้ไข</button><button onclick="delCwp(${i})" class="btn btn-sm btn-red">ลบ</button></div></div>`;
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const PointLayer = L.Layer.extend({
@@ -717,9 +860,9 @@ const PointLayer = L.Layer.extend({
       else { const r = { x0: p.x - 14, x1: p.x + 14, y0: p.y - 9, y1: p.y + 9 }; rr(g, r.x0, r.y0, 28, 18, 5); g.fillStyle = "rgba(6,10,19,.92)"; g.fill(); g.lineWidth = 1.5; g.strokeStyle = "#38bdf8"; g.stroke(); g.fillStyle = "#7dd3fc"; g.font = `700 9px ${MONO}`; g.textAlign = "center"; g.fillText(v.id, p.x, p.y + .5); reg(r, { pri: 2, lat: v.lat, lon: v.lon, popup: () => vorPopup(v) }); }
     });
     if (!this.options.fly && on("tg-cwp")) state.cwps.forEach((w, i) => { if (!b.contains([w.lat, w.lon])) return; const p = P(w.lat, w.lon);
-      g.save(); g.translate(p.x, p.y); g.rotate(Math.PI / 4); g.fillStyle = "#22d3ee"; g.fillRect(-5, -5, 10, 10); g.lineWidth = 2; g.strokeStyle = "#083344"; g.strokeRect(-5, -5, 10, 10); g.restore();
+      g.save(); g.translate(p.x, p.y); g.rotate(Math.PI / 4); g.fillStyle = w.est ? "#0b1220" : "#22d3ee"; g.fillRect(-5, -5, 10, 10); g.lineWidth = 2; g.strokeStyle = w.est ? "#f59e0b" : "#083344"; g.strokeRect(-5, -5, 10, 10); g.restore();
       reg({ x0: p.x - 8, x1: p.x + 8, y0: p.y - 8, y1: p.y + 8 }, { pri: 2, lat: w.lat, lon: w.lon, popup: () => cwpPopup(w, i) });
-      if (z >= 9) labels.push({ x: p.x + 10, y: p.y, cx: p.x, pri: 3, text: w.id, fg: "#cffafe", bg: "#083344", bd: "#22d3ee" }); });
+      if (z >= 9) labels.push({ x: p.x + 10, y: p.y, cx: p.x, pri: 3, text: w.id, fg: w.est ? "#fcd34d" : "#cffafe", bg: "#083344", bd: w.est ? "#f59e0b" : "#22d3ee" }); });
     if (!this.options.fly && on("tg-vfr")) VFR_REPORTING_POINTS.forEach(v => { if (!b.contains([v.lat, v.lon])) return; const p = P(v.lat, v.lon), s = z < 8 ? 4 : 6;
       g.beginPath(); g.moveTo(p.x, p.y - s); g.lineTo(p.x + s, p.y + s * .85); g.lineTo(p.x - s, p.y + s * .85); g.closePath(); g.fillStyle = v.heli ? "#f97316" : "#eab308"; g.fill(); g.lineWidth = 1.2; g.strokeStyle = "#fff"; g.stroke();
       reg({ x0: p.x - s - 1, x1: p.x + s + 1, y0: p.y - s - 1, y1: p.y + s + 1 }, { pri: 1, lat: v.lat, lon: v.lon, popup: () => vfrPopup(v) });
@@ -1519,7 +1662,7 @@ function showAirportDetail(icao) {
 function renderAirportsList() {
   const q = $("airport-search").value.trim().toLowerCase();
   const list = AIRPORTS.filter(a => !q || [a.icao, a.iata, a.name, a.nameTh, ...a.navaids.map(n => n.id), ...a.ils.map(l => l.id || "")].some(s => s.toLowerCase().includes(q)));
-  $("airports-list").innerHTML = list.map(a => { const fc = flightCat(a.icao); return `<div data-ap="${a.icao}" class="bg-[#0c1322] border border-[#1c2638] hover:border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer transition">
+  $("airports-list").innerHTML = list.map(a => { const fc = flightCat(a.icao); return `<div data-ap="${a.icao}" class="lazy-card bg-[#0c1322] border border-[#1c2638] hover:border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer transition">
       <div class="min-w-0"><div class="flex items-center gap-1.5"><b class="mono text-[13px] text-emerald-300">${a.icao}</b><span class="pill ${fc.cls}">${fc.label}</span>${fc.src === "METAR" ? `<span class="text-[9.5px] text-slate-500">METAR</span>` : ""}<span class="text-[13px] truncate">${esc(a.nameTh)}</span></div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(a.lat, a.lon)} • ${a.elev} ft${a.navaids.length ? " • " + a.navaids.filter(n => /VOR/.test(n.type)).map(n => n.id).join("/") : ""}${a.ils.length ? ` • <span class="text-fuchsia-300">ILS ${a.ils.map(l => l.rwy).join("/")}</span>` : ""}</div></div>
       <button data-add="${a.icao}" class="btn btn-sm btn-go shrink-0">+</button></div>`; }).join("");
 }
@@ -1532,7 +1675,7 @@ function renderNotams() {
   $("notam-expired-note").textContent = [S.ntmFuture ? "" : up ? `ซ่อน ${up} รายการที่ยังไม่เริ่มมีผล` : "", state.notamsExpired ? `ซ่อน ${state.notamsExpired} รายการที่หมดอายุแล้ว` : ""].filter(Boolean).join(" • ");
   const now = new Date();
   $("notams-list").innerHTML = list.length ? list.map(n => { const v = notamValidity(n), exp = v && v.to < now, sty = { critical: "border-rose-500/40 bg-rose-950/15", caution: "border-amber-500/40 bg-amber-950/15", info: "border-[#1c2638] bg-[#0c1322]" }[n.severity] || "";
-    return `<div class="border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
+    return `<div class="lazy-card border rounded-xl p-2.5 space-y-1 ${sty} ${exp ? "opacity-50" : ""}"><div class="flex justify-between gap-2"><span class="mono text-[12px]"><b class="text-white">${esc(n.icao)}</b> ${esc(n.id)}${n.series === "LOCAL" ? ` <span class="pill pill-info">เพิ่มเอง</span>` : ""}</span><span class="flex gap-1">${exp ? `<span class="pill pill-info">หมดอายุ</span>` : ""}<span class="pill ${n.severity === "critical" ? "pill-stop" : n.severity === "caution" ? "pill-warn" : "pill-info"}">${esc(n.category)}</span></span></div>
       <div class="text-[13px] font-semibold">${esc(n.title)}</div><div class="space-y-1">${notamBodyHtml(n, true)}</div>
       <div class="flex justify-between items-center"><span class="text-[11px] text-slate-400"><span class="text-sky-200">${notamValidTh(n)}</span><br><span class="mono">VALID ${esc(n.valid)} UTC</span></span><span class="flex gap-1"><button data-nfly="${esc(n.id)}" class="btn btn-sm">แผนที่</button>${n.series === "LOCAL" ? `<button data-ndel="${esc(n.id)}" class="btn btn-sm btn-red">ลบ</button>` : ""}</span></div></div>`; }).join("")
     : `<div class="text-center text-[13px] text-slate-500 py-6">ไม่พบ NOTAM ตามตัวกรอง</div>`;
@@ -1758,16 +1901,76 @@ $("btn-refresh-weather").onclick = () => { loadRadar(); loadWeather(); loadMetar
 // =========================================================================
 // 9. SAVED WAYPOINTS & ROUTES
 // =========================================================================
-function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) { ex.lat = lat; ex.lon = lon; } else state.cwps.push({ id: name, name, lat, lon, elev: 0 }); LS.set(K.wps, state.cwps); renderCwps(); }
+// Saved routes / waypoints are merged item by item (ListMerge): with what another tab stored, and by the sync with other
+// devices. Always save with saveList and delete with forget, never by writing the whole list.
+const MLIST = {
+  [K.routes]: { get: () => state.savedRoutes, put: v => { state.savedRoutes = v; renderSavedRoutes(); } },
+  [K.wps]: { get: () => state.cwps, put: v => { state.cwps = v; renderCwps(); } }
+};
+function saveList(k) { const v = ListMerge.merge(k, LS.get(k, []), MLIST[k].get(), LS.get(ListMerge.LISTS[k].del, {})); LS.set(k, v); MLIST[k].put(v); }
+function forget(k, item) { const L = ListMerge.LISTS[k]; LS.set(L.del, ListMerge.mergeDead(LS.get(L.del, {}), { [L.id(item)]: Math.max(Date.now(), L.at(item)) })); }
+window.addEventListener("storage", e => { if (MLIST[e.key]) MLIST[e.key].put(ListMerge.merge(e.key, MLIST[e.key].get(), LS.get(e.key, []), LS.get(ListMerge.LISTS[e.key].del, {}))); });
+function upsertCwp(name, lat, lon) { const ex = state.cwps.find(c => c.id.toLowerCase() === name.toLowerCase()); if (ex) Object.assign(ex, { lat, lon, t: Date.now() }); else state.cwps.push({ id: name, name, lat, lon, elev: 0, t: Date.now() + 1 }); saveList(K.wps); }
 function renderCwps() {
   L_cwp.clearLayers();
   if (typeof PL !== "undefined") pointsRedraw();
   $("saved-wp-count").textContent = state.cwps.length;
-  $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] text-cyan-300 font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
+  $("saved-wp-list").innerHTML = state.cwps.length ? state.cwps.map((c, i) => `<div class="flex items-center gap-2 bg-[#070b14] border border-[#1c2638] rounded-xl px-2 py-1.5"><div class="min-w-0 flex-1"><div class="text-[13px] ${c.est ? "text-amber-300" : "text-cyan-300"} font-semibold truncate">◆ ${esc(c.id)}</div><div class="mono text-[11px] text-slate-400 truncate">${fmtLL(c.lat, c.lon)}</div></div><button data-cwa="${i}" class="btn btn-sm btn-go">+</button><button data-cwf="${i}" class="btn btn-sm">ดู</button><button data-cwd="${i}" class="btn btn-sm btn-red">ลบ</button></div>`).join("")
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
   populateSelectors();
 }
-window.delCwp = i => { state.cwps.splice(i, 1); LS.set(K.wps, state.cwps); map.closePopup(); renderCwps(); };
+// Police aviation units (Thai Police Aviation Division + the 21 provincial units listed by th.wikipedia "กองบินตำรวจ").
+// + pins found on Google Maps. Positions were looked up one by one on Google Maps (Dec 2026), not surveyed. Lampang and
+// Songkhla have no pin: they sit at the town / airfield with "?" in front of the name (w.est) until the user moves them.
+// [key, name, lat, lon, estimated, where]
+const POLICE_AIR = [
+  ["HQ", "กองบินตำรวจ", 13.8597, 100.6375, 0, "จุดรายงาน VFR TPAD ในแอป"],
+  ["PSL", "หน่วยบินตร.พิษณุโลก", 16.7769, 100.2236, 0, "หมุด Google Maps ธ.ค. 2026 — ตรงกับ OpenStreetMap"],
+  ["KAN", "หน่วยบินตร.กาญจนบุรี", 14.0355, 99.5196, 0, "หมุด Google Maps ธ.ค. 2026 — มีหมุดแห่งใหม่อีกจุด ตรวจว่าใช้แห่งไหน"],
+  ["KN2", "หน่วยบินตร.กาญจน์ใหม่", 14.1139, 99.6630, 0, "หมุด Google Maps ธ.ค. 2026 — หน่วยบินตำรวจกาญจนบุรีแห่งใหม่ ตรวจว่าย้ายมาแล้วหรือยัง"],
+  ["CHB", "หน่วยบินตร.จันทบุรี", 12.6912, 102.2017, 0, "หมุด Google Maps ธ.ค. 2026 — ค่าย ตชด.11 อ.มะขาม"],
+  ["ARN", "หน่วยบินตร.อรัญประเทศ", 13.7294, 102.5157, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["HHN", "หน่วยบินตร.หัวหิน", 12.6815, 99.9582, 0, "หมุด Google Maps ธ.ค. 2026 — อ.ชะอำ"],
+  ["NMA", "หน่วยบินตร.นครราชสีมา", 15.0355, 102.1401, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["NSR", "หน่วยบินตร.หนองสาหร่าย", 14.6960, 101.4908, 0, "หมุด Google Maps ธ.ค. 2026 — ไม่อยู่ในรายชื่อของวิกิพีเดีย"],
+  ["KKN", "หน่วยบินตร.ขอนแก่น", 16.4475, 102.8340, 0, "หมุด Google Maps ธ.ค. 2026 (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
+  ["UDN", "หน่วยบินตร.อุดรธานี", 17.3826, 102.8396, 0, "หมุด Google Maps ธ.ค. 2026 — ต.หนองบัว"],
+  ["UBN", "หน่วยบินตร.อุบลราชธานี", 15.2570, 104.8442, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["NKP", "หน่วยบินตร.นครพนม", 17.4110, 104.7773, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["SRN", "หน่วยบินตร.สุรินทร์", 14.8464, 103.4644, 0, "หมุด Google Maps ธ.ค. 2026 — ชื่อหมุด: หน่วยบินเฉพาะกิจ (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
+  ["NSN", "หน่วยบินตร.นครสวรรค์", 15.6718, 100.1378, 0, "หมุด Google Maps ธ.ค. 2026 — สนามบินนครสวรรค์"],
+  ["TAK", "หน่วยบินตร.ตาก", 16.8029, 99.0581, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["LPG", "หน่วยบินตร.ลำปาง", 18.2899, 99.4959, 1, "ตัวเมืองลำปาง"],
+  ["CMI", "หน่วยบินตร.เชียงใหม่", 19.1690, 98.9589, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่แตง (ที่เดิม อ.แม่ริม ขึ้นว่าปิดถาวร)"],
+  ["CRI", "หน่วยบินตร.เชียงราย", 20.1154, 99.8721, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่จัน"],
+  ["SNI", "หน่วยบินตร.สุราษฎร์ธานี", 9.1135, 99.2299, 0, "หมุด Google Maps ธ.ค. 2026 — อ.พุนพิน (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
+  ["PKT", "หน่วยบินตร.ภูเก็ต", 8.1812, 98.2963, 0, "หมุด Google Maps ธ.ค. 2026 — ต.ไม้ขาว"],
+  ["TSG", "หน่วยบินตร.ทุ่งสง", 8.1682, 99.7121, 0, "หมุด Google Maps ธ.ค. 2026"],
+  ["SKA", "หน่วยบินตร.สงขลา", 7.1865, 100.6081, 1, "สนามบินสงขลา (หน่วยอยู่ที่สนามบิน ไม่ทราบจุดแน่นอน)"],
+  ["YLA", "หน่วยบินตร.ยะลา", 6.5290, 101.2827, 0, "หมุด Google Maps ธ.ค. 2026"]
+];
+$("btn-police-air").onclick = () => {
+  // already there (moved / renamed ones too: matched by key) are left alone
+  const has = new Set(state.cwps.map(c => c.pu)), names = new Set(state.cwps.map(c => c.id.toLowerCase()));
+  const add = POLICE_AIR.map(([pu, n, lat, lon, est, src]) => ({ id: (est ? "?" : "") + n, name: (est ? "?" : "") + n, lat, lon, elev: 0, pu, est, src, base: n })).filter(w => !has.has(w.pu) && !names.has(w.id.toLowerCase()) && !names.has(w.base.toLowerCase()));
+  // estimated points the user has not moved yet, whose position is known now
+  const known = new Map(POLICE_AIR.filter(u => !u[4]).map(u => [u[0], u])), fix = state.cwps.filter(c => c.est && known.has(c.pu));
+  if (!add.length && !fix.length) return toast("มีหน่วยบินตำรวจครบทุกจุดแล้ว");
+  const n = add.filter(w => w.est).length;
+  const what = [add.length && `เพิ่มหน่วยบินตำรวจ ${add.length} จุด`, fix.length && `ย้ายจุด "?" เดิม ${fix.length} จุดไปตำแหน่งที่พบ`].filter(Boolean).join(" และ ");
+  if (!confirm(`${what}?\n\nตำแหน่งมาจากหมุด Google Maps ยังไม่ได้ตรวจจากหน้างาน ตรวจกับภาพดาวเทียมก่อนใช้นำทาง${n ? `\n${n} จุดที่ขึ้นต้นด้วย "?" ยังไม่ทราบตำแหน่งจริง ห้ามใช้นำทาง` : ""}`)) return;
+  const t = Date.now() + 1; let inRoute = 0;
+  for (const c of fix) {
+    const [, , lat, lon, , src] = known.get(c.pu), old = c.id, plain = old.replace(/^\?\s*/, ""), id = plain && !names.has(plain.toLowerCase()) ? plain : old;
+    if (id !== old) forget(K.wps, { ...c });
+    Object.assign(c, { id, name: id, lat, lon, est: 0, src, t });
+    state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id, name: id, lat, lon }); inRoute++; } });
+  }
+  add.forEach(({ base, ...w }) => state.cwps.push({ ...w, t })); saveList(K.wps); if (inRoute) afterRouteChange();
+  if (!$("tg-cwp").checked) $("tg-cwp").click();
+  map.fitBounds(L.latLngBounds([...add, ...fix].map(w => [w.lat, w.lon])), { padding: [30, 30] }); if (!isLg()) setSheet("peek"); toast(`${what} แล้ว`);
+};
+window.delCwp = i => { const [c] = state.cwps.splice(i, 1); if (c) forget(K.wps, c); saveList(K.wps); map.closePopup(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 // coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
 // E/W toggles, a paste box that accepts any format parseUserCoords reads, a live preview / range check, optional
@@ -1869,9 +2072,12 @@ window.editRouteWp = i => openWpEdit("route", i);
 function applyWpEdit(name, lat, lon) {
   const d = wpDlg;
   if (d.mode === "cwp") {
-    const c = state.cwps[d.idx], old = c.id;
+    const c = state.cwps[d.idx], old = c.id, real = c.est && (Math.abs(c.lat - lat) > 1e-7 || Math.abs(c.lon - lon) > 1e-7);
+    if (real) name = name.replace(/^\?\s*/, "") || name;   // an estimated point put at its real place: no longer marked "?"
     if (state.cwps.some((x, j) => j !== d.idx && x.id.toLowerCase() === name.toLowerCase())) { toast(`มี Waypoint ชื่อ ${name} อยู่แล้ว`); return false; }
-    Object.assign(c, { id: name, name, lat, lon }); LS.set(K.wps, state.cwps); renderCwps();
+    if (old.toLowerCase() !== name.toLowerCase()) forget(K.wps, { ...c });
+    if (real) Object.assign(c, { est: 0, src: "ผู้ใช้กำหนดตำแหน่งเอง" });
+    Object.assign(c, { id: name, name, lat, lon, t: Date.now() + 1 }); saveList(K.wps);
     let n = 0; state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id: name, name, lat, lon }); n++; } });   // keep route points that use it in step
     if (n) afterRouteChange(); toast(`แก้ไข ${name} แล้ว${n ? ` (อัปเดตในเส้นทาง ${n} จุด)` : ""}`);
   } else {
@@ -1914,7 +2120,7 @@ $("saved-routes-list").addEventListener("click", e => {
   const find = id => state.savedRoutes.find(s => s.id === id);
   if (l) { if (RE.id) routeEditDone(false, true); const s = find(l.dataset.srl); state.route = s.route.map(w => ({ ...w })); afterRouteChange(); if (!isLg() && sheetState === "full") { setSheet("half"); setTimeout(fitRoute, 350); } else fitRoute(); toast(`โหลด "${s.name}"`); }
   if (ed) routeEditStart(find(ed.dataset.sre));
-  if (d) { state.savedRoutes = state.savedRoutes.filter(s => s.id !== d.dataset.srd); LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); }
+  if (d) { const s = find(d.dataset.srd); if (s) forget(K.routes, s); state.savedRoutes = state.savedRoutes.filter(x => x !== s); saveList(K.routes); }
 });
 // ---- edit a saved route on the map: it is shown with dragging unlocked and a bar with "บันทึก" (save back) / "ยกเลิก" ----
 const RE = { id: null, prev: null, lock: null };
@@ -1935,7 +2141,7 @@ function routeEditDone(save, quiet) {
     const name = $("re-name").value.trim() || (s && s.name) || state.route.map(w => w.id).join(" - ");
     if (s) Object.assign(s, { name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
     else state.savedRoutes.unshift({ id: RE.id || `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
-    LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); toast(`บันทึก "${name}" แล้ว`);
+    saveList(K.routes); toast(`บันทึก "${name}" แล้ว`);
   } else if (!quiet) { state.route = RE.prev || []; afterRouteChange(); toast("ยกเลิกการแก้ไข — กลับไปเส้นทางเดิม"); }
   if (RE.lock !== false && S.routeLock === false) { S.routeLock = RE.lock ?? true; saveS(); renderRouteLock(); renderRoute(); }
   Object.assign(RE, { id: null, prev: null, lock: null }); $("route-edit-bar").classList.add("hidden");
@@ -1949,7 +2155,7 @@ $("save-route-form").addEventListener("submit", e => {
   e.preventDefault(); const name = $("save-route-name").value.trim(), id = $("edit-route-id").value; if (!name) return;
   if (id) { const s = state.savedRoutes.find(x => x.id === id); if (s) { s.name = name; if (state.route.length >= 2) s.route = state.route.map(w => ({ ...w })); s.updatedAt = Date.now(); } }
   else state.savedRoutes.unshift({ id: `SR-${Date.now()}`, name, route: state.route.map(w => ({ ...w })), updatedAt: Date.now() });
-  LS.set(K.routes, state.savedRoutes); renderSavedRoutes(); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
+  saveList(K.routes); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
 $("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
 $("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
@@ -3203,7 +3409,7 @@ function tileUrl(layer, x, y, z) {
 // point (landing sites / helipads), so the map can be zoomed right in where it matters without storing the whole corridor
 function offlinePts() { return state.route.length ? state.route : [{ lat: map.getCenter().lat, lon: map.getCenter().lng }]; }
 function offlineTiles(key, bufNM, maxZ, pad) {
-  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], set = new Set(), out = [], pts = offlinePts();
+  const layers = baseLayers(key), set = new Set(), out = [], pts = offlinePts();
   const [padR, padZ] = String(pad || "0").split(":").map(Number);
   const box = (layer, z, la, lo, r) => {
     const dLa = r / 60, dLo = r / (60 * Math.cos(toRad(la)));
@@ -3228,7 +3434,7 @@ function estimateOffline() {
   const list = offlineTiles(key, +$("off-buf").value, +$("off-zoom").value, $("off-pad").value);
   $("off-est").innerHTML = `${state.route.length >= 2 ? `เส้นทาง ${esc(state.route[0].id)} → ${esc(state.route[state.route.length - 1].id)}` : "บริเวณกลางแผนที่ (ยังไม่มีเส้นทาง)"}${$("off-pad").value !== "0" ? ` + ละเอียด ${offlinePts().length} จุด` : ""} • <b class="${list.length > MAX_DL ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${Math.max(1, Math.round(list.length * 14 / 1024))} MB${list.length > MAX_DL ? ` — เกิน ${fmt(MAX_DL)} ลดซูม/ความกว้าง` : ""}`;
   $("btn-off-dl").disabled = !list.length || list.length > MAX_DL;
-  if ("caches" in window && list.length && list.length <= MAX_DL) { const tok = estimateOffline.tok = {}; dlStatus(list).then(n => { if (tok !== estimateOffline.tok || offlineAbort) return;
+  if ("caches" in window && list.length && list.length <= MAX_DL) { const tok = estimateOffline.tok = {}; dlStatus(list, "route").then(n => { if (tok !== estimateOffline.tok || offlineAbort) return;
     $("off-est").insertAdjacentHTML("beforeend", n === list.length ? ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>` : n ? ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>` : ` • ยังไม่ได้โหลด`); }); }
   return list;
 }
@@ -3236,23 +3442,26 @@ async function renderOffline() {
   const sel = $("off-base");
   if (!sel.options.length) sel.innerHTML = Object.entries(BASEMAPS).filter(([k]) => OFFLINE_OK[k]).map(([k, b]) => `<option value="${k}">${b.n}</option>`).join("");
   if (!renderOffline.picked) { sel.value = OFFLINE_OK[S.basemap] ? S.basemap : "esrihs"; renderOffline.picked = true; }
-  estimateOffline(); estimateTh();
+  estimateOffline(); estimateTh(); estimateArea();
   try {
-    if ("caches" in window) { const n = (await (await caches.open("thv-tiles-v1")).keys()).length + (await (await caches.open("thv-tiles-dl-v1")).keys()).length; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
+    if ("caches" in window) { let n = (await (await caches.open("thv-tiles-v1")).keys()).length; for (const s of Object.values(await dlKeys())) n += s.size; const o = await (await caches.open("thv-tiles-opaque-v1")).keys(); $("tiles-count").textContent = `${fmt(n + o.length)} ไทล์ในเครื่อง`; }
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); $("storage-use").textContent = `${(e.usage / 1048576).toFixed(1)} MB / ${(e.quota / 1073741824).toFixed(1)} GB`; }
   } catch (_) {}
 }
 ["off-base", "off-buf", "off-zoom", "off-pad"].forEach(id => $(id).addEventListener("change", estimateOffline));
 // download a tile list into the never-trimmed offline cache (skips tiles already there, so pressing again resumes)
-async function dlTiles(list, doneMsg) {
+// one cache per download kind, so each can be deleted on its own. "thv-tiles-dl-v1" holds downloads made before the
+// split (route, country and area mixed): deleting the country / route download also removes its tiles from there.
+const DLC = { route: "thv-tiles-route-v1", th: "thv-tiles-th-v1", area: "thv-tiles-area-v1", old: "thv-tiles-dl-v1" };
+async function dlTiles(list, doneMsg, kind = "route") {
   if (!("caches" in window)) return toast("เบราว์เซอร์นี้ไม่รองรับการเก็บแผนที่ออฟไลน์");
   if (!navigator.onLine) return toast("ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดาวน์โหลด");
   if (offlineAbort) return toast("กำลังดาวน์โหลดอยู่");
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const cache = await caches.open("thv-tiles-dl-v1"), bar = $("off-prog").firstElementChild;
+  const cache = await caches.open(DLC[kind]), bar = $("off-prog").firstElementChild;   // each kind keeps its own full copy, so deleting one never leaves holes in another
   offlineAbort = new AbortController(); const sig = offlineAbort.signal;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (_) {}   // keep the screen on: a sleeping phone stops the download
-  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = true;
+  $("off-prog").classList.remove("hidden"); $("btn-off-stop").classList.remove("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = $("btn-off-area").disabled = true;
   let done = 0, fail = 0, got = 0, bytes = 0, i = 0;
   const show = () => { bar.style.width = (done / list.length * 100).toFixed(1) + "%"; $("off-est").textContent = `ดาวน์โหลด ${fmt(done)} / ${fmt(list.length)}${got ? ` • ใหม่ ${(bytes / 1048576).toFixed(0)} MB` : ""}${fail ? ` • ล้มเหลว ${fmt(fail)}` : ""}`; };
   const worker = async () => {
@@ -3265,7 +3474,7 @@ async function dlTiles(list, doneMsg) {
   await Promise.all(Array.from({ length: 6 }, worker));
   try { lock && lock.release(); } catch (_) {}
   dlHaveP = null;
-  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = false;
+  $("btn-off-stop").classList.add("hidden"); $("btn-off-dl").disabled = $("btn-off-th").disabled = $("btn-off-area").disabled = false;
   toast(sig.aborted ? "หยุดดาวน์โหลดแล้ว — กดดาวน์โหลดอีกครั้งเพื่อทำต่อจากเดิม" : fail ? `ดาวน์โหลดเสร็จ (ล้มเหลว ${fmt(fail)} ไทล์ — กดอีกครั้งเพื่อลองใหม่)` : doneMsg);
   offlineAbort = null; setTimeout(() => $("off-prog").classList.add("hidden"), 1500); renderOffline();
 }
@@ -3282,8 +3491,8 @@ async function thSites() {
   let heli = []; try { heli = (await loadOsmData()).heli; } catch (_) {}
   return [...AIRPORTS.map(a => ({ lat: a.lat, lon: a.lon })), ...heli.map(h => ({ lat: h.lat, lon: h.lon }))].filter(p => isFinite(p.lat) && isFinite(p.lon));
 }
-async function thTiles(key, maxZ, pads) {
-  const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
+// the country area test: is tile x/y/z part of "ทั้งประเทศไทย"? (also used to delete that download)
+async function thGeo() {
   if (!TH.ring) TH.ring = (await (await fetch("./data/th-area.json")).json()).ring;
   const ring = TH.ring, sites = await thSites(), BUF = 10;
   const inPoly = (la, lo) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > la) !== (yj > la) && lo < (xj - xi) * (la - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -3292,29 +3501,39 @@ async function thTiles(key, maxZ, pads) {
       let t = ((px - ax) * dx + (la - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(px - ax - t * dx, la - ay - t * dy) * 60 < r) return true; }
     for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < r) return true; return false; };
   const want = (x, y, z) => { const la = y2lat(y + .5, z), lo = x2lon(x + .5, z), half = Math.hypot(x2lon(x + 1, z) - x2lon(x, z), y2lat(y, z) - y2lat(y + 1, z)) * 30; return inPoly(la, lo) || near(la, lo, BUF + half); };
-  const base = BASEMAPS[key].l, layers = base.getLayers ? base.getLayers() : [base], out = [], seen = new Set();
+  const nearSite = (x, y, z) => { const la = y2lat(y + .5, z), lo = x2lon(x + .5, z), half = Math.hypot(x2lon(x + 1, z) - x2lon(x, z), y2lat(y, z) - y2lat(y + 1, z)) * 30, k = Math.cos(toRad(la));
+    for (const p of sites) if (Math.hypot(p.lat - la, (p.lon - lo) * k) * 60 < 0.3 + half) return true; return false; };
+  return { want, nearSite, sites };
+}
+// long loops give the screen a turn every ~8 ms, so taps keep working meanwhile
+const slicer = () => { let t = performance.now(); return { due: () => performance.now() - t > 8, rest: () => new Promise(r => setTimeout(r)).then(() => { t = performance.now(); }) }; };
+async function thTiles(key, maxZ, pads) {
+  const ck = `${key}|${maxZ}|${pads}`; if (TH.cache[ck]) return TH.cache[ck];
+  const { want, sites } = await thGeo();  const layers = baseLayers(key), out = [], seen = new Set(), sl = slicer();
   const add = (layer, x, y, z) => { const u = tileUrl(layer, x, y, z); if (!seen.has(u)) { seen.add(u); out.push(u); } };
   let cur = []; for (let x = lon2x(96.5, 6); x <= lon2x(106.5, 6); x++) for (let y = lat2y(21.5, 6); y <= lat2y(4.5, 6); y++) cur.push([x, y]);
   const levels = [];
   for (let z = 6; z <= maxZ; z++) {
-    if (z > 6) cur = cur.flatMap(([x, y]) => [[2 * x, 2 * y], [2 * x + 1, 2 * y], [2 * x, 2 * y + 1], [2 * x + 1, 2 * y + 1]]);
-    const keep = []; for (let n = 0; n < cur.length; n++) { if (want(cur[n][0], cur[n][1], z)) keep.push(cur[n]); if (n % 4000 === 3999) await new Promise(r => setTimeout(r)); }
+    const keep = [], up = z > 6 ? 2 : 1;
+    for (const [px, py] of cur) { for (let i = 0; i < up; i++) for (let j = 0; j < up; j++) { const x = px * up + i, y = py * up + j; if (want(x, y, z)) keep.push([x, y]); } if (sl.due()) await sl.rest(); }
     cur = keep; levels.push([z, cur]);
   }
   for (const layer of layers) {
-    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.className === "bm-hs" ? 11 : top;
-    for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) add(layer, x, y, z);
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = layer.options.hillshade ? Math.min(top, maxZ >= 14 ? 13 : maxZ >= 13 ? 12 : 11) : top;
+    for (const [z, ts] of levels) if (z <= lim) for (const [x, y] of ts) { add(layer, x, y, z); if (sl.due()) await sl.rest(); }
     if (pads && top >= 14) for (const p of sites) for (let z = maxZ + 1; z <= Math.min(17, top); z++) {
       const r = 0.3, dLa = r / 60, dLo = r / (60 * Math.cos(toRad(p.lat)));
       for (let x = lon2x(p.lon - dLo, z); x <= lon2x(p.lon + dLo, z); x++) for (let y = lat2y(p.lat + dLa, z); y <= lat2y(p.lat - dLa, z); y++) add(layer, x, y, z);
+      if (sl.due()) await sl.rest();
     }
   }
   return (TH.cache[ck] = out);
 }
 // which tile URLs are already in the offline download cache (cached until the next download / clear)
+// (a kind counts its own cache plus the pre-split mixed cache)
 let dlHaveP = null;
-const dlHave = () => dlHaveP ??= caches.open("thv-tiles-dl-v1").then(c => c.keys()).then(k => new Set(k.map(r => r.url))).catch(() => new Set());
-async function dlStatus(list) { const have = await dlHave(); let n = 0; for (const u of list) if (have.has(u)) n++; return n; }
+const dlKeys = () => dlHaveP ??= Promise.all(Object.entries(DLC).map(([k, n]) => caches.open(n).then(c => c.keys()).then(r => [k, new Set(r.map(q => q.url))]))).then(Object.fromEntries).catch(() => ({}));
+async function dlStatus(list, kind) { const k = await dlKeys(), a = k[kind] || new Set(), o = k.old || new Set(), sl = slicer(); let n = 0; for (const u of list) { if (a.has(u) || o.has(u)) n++; if (sl.due()) await sl.rest(); } return n; }
 async function estimateTh() {
   const key = $("off-base").value, el = $("off-th-est"), btn = $("btn-off-th");
   if (!TH_OK[key]) { el.textContent = "ดาวน์โหลดทั้งประเทศได้เฉพาะแผนที่ Esri (ดาวเทียม / เงาภูเขา / Topo / เฉดความสูง / กลางคืน)"; btn.disabled = true; return null; }
@@ -3322,7 +3541,7 @@ async function estimateTh() {
   el.textContent = "กำลังคำนวณ…"; btn.disabled = true;
   try {
     const list = await thTiles(key, z, pads); if (tok !== estimateTh.tok) return null;
-    const n = "caches" in window ? await dlStatus(list) : 0; if (tok !== estimateTh.tok) return null;
+    const n = "caches" in window ? await dlStatus(list, "th") : 0; if (tok !== estimateTh.tok) return null;
     const left = list.length - n, full = left === 0, lbl = $("off-th-lbl");
     el.innerHTML = `ทั้งประเทศ <b class="text-white">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.round(list.length * 13 / 1024))} MB<br>`
       + (full ? `<b class="text-emerald-300">✓ โหลดครบแล้ว — ใช้ออฟไลน์ได้ทั้งประเทศ</b>`
@@ -3333,18 +3552,72 @@ async function estimateTh() {
   } catch (_) { el.textContent = "คำนวณไม่ได้ (ต้องต่ออินเทอร์เน็ตครั้งแรก)"; return null; }
 }
 ["off-base", "off-th-zoom", "off-th-pads"].forEach(id => $(id).addEventListener("change", estimateTh));
+
+// ---- the area on screen, up to zoom 15–17 (very detailed imagery for one region: a province, an operating area)
+const AREA_MAX = 40000;
+function areaTiles(key, maxZ) {
+  const b = map.getBounds(), layers = baseLayers(key), out = [];
+  const s = Math.max(-85, b.getSouth()), n = Math.min(85, b.getNorth()), w = b.getWest(), e = b.getEast();
+  for (const layer of layers) {
+    const top = Math.min(layer.options.maxNativeZoom || 99, layer.options.maxZoom || 18), lim = Math.min(top, maxZ);
+    for (let z = 6; z <= lim; z++) for (let x = lon2x(w, z); x <= lon2x(e, z); x++) for (let y = lat2y(n, z); y <= lat2y(s, z); y++) out.push(tileUrl(layer, x, y, z));
+  }
+  return out;
+}
+async function estimateArea() {
+  const key = $("off-base").value, el = $("off-area-est"), btn = $("btn-off-area"), lbl = $("off-area-lbl");
+  if (!TH_OK[key]) { el.textContent = "ใช้ได้เฉพาะแผนที่ Esri"; btn.disabled = true; return null; }
+  const list = areaTiles(key, +$("off-area-zoom").value), b = map.getBounds(), c = b.getCenter();
+  const wNM = distNM(c.lat, b.getWest(), c.lat, b.getEast()), hNM = distNM(b.getSouth(), c.lng, b.getNorth(), c.lng), big = list.length > AREA_MAX;
+  el.innerHTML = `บริเวณ ${wNM.toFixed(0)} × ${hNM.toFixed(0)} NM • <b class="${big ? "text-rose-300" : "text-white"}">${fmt(list.length)}</b> ไทล์ ≈ ${fmt(Math.max(1, Math.round(list.length * 13 / 1024)))} MB`
+    + (big ? ` — เกิน ${fmt(AREA_MAX)} ซูมแผนที่เข้าให้บริเวณเล็กลง หรือลดความละเอียด` : "");
+  btn.disabled = big || !!offlineAbort; lbl.textContent = "ดาวน์โหลดบริเวณนี้";
+  if (!big && "caches" in window) { const tok = estimateArea.tok = {}, n = await dlStatus(list, "area"); if (tok !== estimateArea.tok) return list;
+    if (n === list.length) { el.insertAdjacentHTML("beforeend", ` • <b class="text-emerald-300">✓ โหลดครบแล้ว</b>`); btn.disabled = true; lbl.textContent = "โหลดครบแล้ว ✓"; }
+    else if (n) { el.insertAdjacentHTML("beforeend", ` • <b class="text-amber-300">โหลดแล้ว ${Math.floor(n / list.length * 100)}%</b>`); lbl.textContent = `ดาวน์โหลดต่อ (เหลือ ${fmt(list.length - n)} ไทล์)`; } }
+  return big ? null : list;
+}
+["off-base", "off-area-zoom"].forEach(id => $(id).addEventListener("change", estimateArea));
+$("btn-off-area").onclick = async () => { const list = await estimateArea(); if (list && list.length) dlTiles(list, "ดาวน์โหลดบริเวณนี้เสร็จ ✓", "area"); };
 $("btn-off-th").onclick = async () => {
   const list = await estimateTh(); if (!list || !list.length) return;
   const mb = Math.round(list.length * 13 / 1024);
   try { const e = await navigator.storage?.estimate?.(); if (e && e.quota && e.quota - e.usage < mb * 1048576 * 1.2) return toast(`พื้นที่เก็บข้อมูลในเครื่องไม่พอ (ต้องการ ≈ ${fmt(mb)} MB)`); } catch (_) {}
   if (!confirm(`ดาวน์โหลดแผนที่ทั้งประเทศไทย ${fmt(list.length)} ไทล์ (≈ ${fmt(mb)} MB)?\nแนะนำใช้ Wi-Fi และเปิดหน้าจอไว้จนเสร็จ — ถ้าหยุดกลางทาง กดใหม่จะทำต่อจากเดิม`)) return;
-  dlTiles(list, "ดาวน์โหลดแผนที่ทั้งประเทศไทยเสร็จ ✓");
+  dlTiles(list, "ดาวน์โหลดแผนที่ทั้งประเทศไทยเสร็จ ✓", "th");
 };
 $("btn-off-stop").onclick = () => offlineAbort && offlineAbort.abort();
 $("btn-off-clear").onclick = async () => {
-  if (!confirm("ลบแผนที่ที่เก็บไว้ในเครื่องทั้งหมด?")) return;
-  await caches.delete("thv-tiles-v1"); await caches.delete("thv-tiles-dl-v1"); await caches.delete("thv-tiles-opaque-v1"); dlHaveP = null; toast("ล้างแผนที่ออฟไลน์แล้ว"); renderOffline();
+  if (offlineAbort) return toast("หยุดดาวน์โหลดก่อน");
+  if (!confirm("ลบแผนที่ทั้งหมดในเครื่อง? (ทุกส่วนที่ดาวน์โหลด + แผนที่ที่เคยเปิดดู)")) return;
+  for (const c of ["thv-tiles-v1", "thv-tiles-opaque-v1", ...Object.values(DLC)]) await caches.delete(c);
+  dlHaveP = null; toast("ลบแผนที่ทั้งหมดแล้ว"); renderOffline();
 };
+// delete one kind of download. Old mixed downloads: the country removes old tiles inside the country area (zoom ≤ 14
+// and the close-ups around aerodromes / helipads); the route removes the old tiles that are not part of the country.
+async function dlDelete(kind) {
+  if (!("caches" in window)) return;
+  if (offlineAbort) return toast("หยุดดาวน์โหลดก่อน");
+  const name = { route: "แผนที่ตามเส้นทางบิน", th: "แผนที่ทั้งประเทศไทย", area: "แผนที่บริเวณที่ดาวน์โหลด" }[kind];
+  const own = await caches.open(DLC[kind]), ownKeys = await own.keys(), old = await caches.open(DLC.old), oldKeys = await old.keys();
+  let pick = [];
+  if (kind !== "area" && oldKeys.length) {
+    let g = null; try { g = await thGeo(); } catch (_) {}
+    const inTh = u => { const m = /arcgisonline\.com\/.*\/tile\/(\d+)\/(\d+)\/(\d+)/.exec(u); if (!m || !g) return false; const z = +m[1], y = +m[2], x = +m[3];
+      return z <= 14 ? g.want(x, y, z) : z <= 17 && g.nearSite(x, y, z); };
+    pick = oldKeys.filter(r => inTh(r.url) === (kind === "th"));
+  }
+  const n = ownKeys.length + pick.length;
+  if (!n) return toast(`ไม่มี${name}ในเครื่อง`);
+  if (!confirm(`ลบ${name} ${fmt(n)} ไทล์ (≈ ${fmt(Math.max(1, Math.round(n * 13 / 1024)))} MB)?\nส่วนอื่นที่ดาวน์โหลดไว้ไม่ถูกลบ`)) return;
+  $("off-est").textContent = "กำลังลบ…";
+  await caches.delete(DLC[kind]);
+  for (let i = 0; i < pick.length; i++) { await old.delete(pick[i]); if (i % 500 === 499) $("off-est").textContent = `กำลังลบ… ${fmt(i + 1)} / ${fmt(pick.length)}`; }
+  dlHaveP = null; toast(`ลบ${name}แล้ว`); renderOffline();
+}
+$("btn-off-del-route").onclick = () => dlDelete("route");
+$("btn-off-del-th").onclick = () => dlDelete("th");
+$("btn-off-del-area").onclick = () => dlDelete("area");
 
 // ---- backup / restore ----
 function download(name, text, type) {
@@ -3367,7 +3640,7 @@ $("file-restore").onchange = async e => {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== "thai-heli-vfr-efb" || !j.data) throw new Error("ไม่ใช่ไฟล์สำรองของแอปนี้");
     if (!confirm(`กู้คืนข้อมูลจากไฟล์ (${(j.exported || "").slice(0, 10)})? ข้อมูลปัจจุบันจะถูกแทนที่`)) return;
-    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; LS.set(k, v); }
+    for (const [k, v] of Object.entries(j.data)) { if (!Object.values(K).includes(k)) continue; if (MLIST[k]) { MLIST[k].put(ListMerge.merge(k, MLIST[k].get(), (Array.isArray(v) ? v : []).map(x => ListMerge.LISTS[k].stamp(x, Date.now())), LS.get(ListMerge.LISTS[k].del, {}))); saveList(k); } else LS.set(k, v); }
     toast("กู้คืนข้อมูลแล้ว — กำลังโหลดใหม่"); setTimeout(() => location.reload(), 800);
   } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
 };
@@ -3878,8 +4151,9 @@ setInterval(() => { const ids = state.notams.map(n => n.id).join(); rebuildNotam
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine && (!state.metarAt || Date.now() - state.metarAt > 5 * 60e3)) { loadMetar(); loadRadar(); } });
 (async function boot() {
   setSheet(window.innerHeight < 700 ? "peek" : "half");
-  if (!state.cwps.length) { const v = await idbGet(K.wps); if (Array.isArray(v)) state.cwps = v; }
-  if (!state.savedRoutes.length) { const v = await idbGet(K.routes); if (Array.isArray(v)) state.savedRoutes = v; }
+  // second copy in IndexedDB: brings back anything localStorage lost (cleared, or full when it was saved)
+  for (const k of [K.wps, K.routes]) { const v = await idbGet(k), L = ListMerge.LISTS[k], dead = ListMerge.mergeDead(LS.get(L.del, {}), await idbGet(L.del)), cur = MLIST[k].get(), m = ListMerge.merge(k, v, cur, dead);
+    if (!ListMerge.same(k, m, cur)) { if (k === K.wps) state.cwps = m; else state.savedRoutes = m; LS.set(k, m); } }
   if (!state.route.length) { const v = await idbGet(K.route); if (Array.isArray(v)) state.route = v; }
   routeHistRecord(); populateSelectors(); fillInputs(); renderChecklist(); calcDA(); calcWC(); renderSrc();
   renderMapMarkers(); renderCwps(); renderSavedRoutes(); renderAirportsList(); renderNotams(); renderRoute(); renderWxCards();
@@ -3908,7 +4182,7 @@ try { localStorage.removeItem("thv3_oaip_key"); } catch (_) {}   // openAIP airs
 // Flight log entries are merged across devices; other keys: the newest edit wins.
 // =========================================================================
 const SYNC_API = localStorage.getItem("thv_dev_api") || WX_RELAY;
-const SYNC_KEYS = [K.set, K.route, K.routes, K.wps, K.notams, K.check, K.pad, K.sar, K.posrep, K.flights, "thv8_flights_del"];
+const SYNC_KEYS = [K.set, K.route, K.routes, K.wps, K.notams, K.check, K.pad, K.sar, K.posrep, K.flights, "thv8_flights_del", ...Object.values(ListMerge.LISTS).map(l => l.del)];
 const SY = { m: Object.assign({ user: null, token: null, rev: 0, dirty: {}, last: 0, err: "" }, LS.get("thv10_sync", {})), applying: false, timer: null, busy: false, pullT: null };
 const syncSave = () => { try { localStorage.setItem("thv10_sync", JSON.stringify(SY.m)); } catch (_) {} };
 const deviceName = () => { const u = navigator.userAgent; const d = /iPad|Macintosh.*Mobile/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? (/Mobile/.test(u) ? "Android โทรศัพท์" : "Android แท็บเล็ต") : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "อุปกรณ์"; return `${d}${isStandalone() ? " (แอป)" : ""}`; };
@@ -3926,19 +4200,30 @@ async function api(path, body, method) {
 }
 async function localValue(k) {
   if (k.startsWith("trk:")) { const t = await idbGet(`thv_trk_${k.slice(4)}`); return JSON.stringify(t ?? null); }
+  if (MLIST[k]) return JSON.stringify(MLIST[k].get());
   const v = localStorage.getItem(k); return v == null ? "null" : v;
 }
+// newest server revision per key applied or sent by this page: with two requests under way at once, the older reply can
+// arrive last and must not replace newer data (the sync position would already be past it, so it would never be corrected)
+let seenRev = {};
+const staleReply = it => it.rev < (seenRev[it.k] || 0) && !MLIST[it.k] && !ListMerge.isDead(it.k);   // the lists are merged, so any copy is safe
 function applyItem(it) {   // write a value received from the server and refresh what is on screen
   let v; try { v = JSON.parse(it.v); } catch (_) { return; }
   SY.applying = true;
   try {
+    if (it.rev) { if (staleReply(it)) return; seenRev[it.k] = Math.max(seenRev[it.k] || 0, it.rev); }
     if (it.k.startsWith("trk:")) { idbSet(`thv_trk_${it.k.slice(4)}`, v); return; }
     if (v == null) return;
+    if (MLIST[it.k] || ListMerge.isDead(it.k)) {   // merge, never replace; what the server lacks is sent back
+      const LL = ListMerge.LISTS; let more;
+      if (MLIST[it.k]) { const m = ListMerge.merge(it.k, MLIST[it.k].get(), v, LS.get(LL[it.k].del, {})); more = !ListMerge.same(it.k, m, v); LS.set(it.k, m); MLIST[it.k].put(m); }
+      else { const d = ListMerge.mergeDead(LS.get(it.k, {}), v), k = Object.keys(LL).find(x => LL[x].del === it.k); more = Object.keys(d).some(x => d[x] !== v[x]); LS.set(it.k, d); const m = ListMerge.merge(k, [], MLIST[k].get(), d); if (m.length !== MLIST[k].get().length) { LS.set(k, m); MLIST[k].put(m); } }
+      if (more) { SY.m.dirty[it.k] = Date.now(); clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 3000); } else if (!SY.busy) delete SY.m.dirty[it.k];
+      return;
+    }
     LS.set(it.k, v);
     if (it.k === K.set) { Object.assign(S, v); fillInputs(); if ($("s-callsign")) $("s-callsign").value = S.callsign || ""; if ($("s-preset")) $("s-preset").value = S.preset || "custom"; $("s-autoflight").checked = S.autoFlight !== false; renderRouteLock(); renderRoute(); }
     else if (it.k === K.route) { if (!airborne() && !RE.id) { state.route = Array.isArray(v) ? v : []; renderRoute(); scheduleProfile(); scheduleTerrainOverlay(); } }
-    else if (it.k === K.routes) { state.savedRoutes = v; renderSavedRoutes(); }
-    else if (it.k === K.wps) { state.cwps = v; renderCwps(); if (typeof pointsRedraw === "function") pointsRedraw(); }
     else if (it.k === K.notams) { state.customNotams = v; rebuildNotams(); renderNotams(); renderMapMarkers(); }
     else if (it.k === K.check) renderChecklist();
     else if (it.k === K.pad) PAD.forEach(id => { $(id).value = v[id] || ""; });
@@ -3957,18 +4242,27 @@ async function syncPush() {
       const items = await Promise.all(part.map(async k => { sent[k] = SY.m.dirty[k]; return { k, v: await localValue(k), updated: SY.m.dirty[k] }; }));
       const r = await api("/sync", { items });
       part.forEach(k => { if (SY.m.dirty[k] === sent[k]) delete SY.m.dirty[k]; });
+      if (r.rev) part.forEach(k => { seenRev[k] = Math.max(seenRev[k] || 0, r.rev); });
       (r.items || []).forEach(applyItem);   // server copy is newer, or merged (flight log)
     }
     SY.m.last = Date.now(); SY.m.err = "";
   } catch (e) { SY.m.err = navigator.onLine ? `ซิงก์ไม่สำเร็จ: ${e.message}` : "ออฟไลน์ — จะซิงก์เมื่อมีอินเทอร์เน็ต"; clearTimeout(SY.timer); SY.timer = setTimeout(syncPush, 30e3); }
   finally { SY.busy = false; syncSave(); renderSync(); }
 }
+// Compare the whole route / waypoint lists with the account (at start, then every 10 min, and on "ซิงก์"): SY.m.rev only
+// brings changes, so a list lost on this device — or never sent — would otherwise stay different for good. The server
+// merges and returns what this device lacks. Stamp 1 = not an edit: on a tie the account's copy wins.
+let listsAt = 0;
+function syncLists() {
+  if (Date.now() - listsAt < 10 * 60e3) return; listsAt = Date.now();
+  for (const [k, L] of Object.entries(ListMerge.LISTS)) { SY.m.dirty[k] ??= 1; if (localStorage.getItem(L.del) != null) SY.m.dirty[L.del] ??= 1; }
+}
 async function syncPull(full) {
   if (!SY.m.token || !navigator.onLine) return;
   try {
     const r = await api(`/sync?since=${full ? 0 : SY.m.rev || 0}`);
-    (r.items || []).forEach(it => { const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
-    SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncSave();
+    (r.items || []).forEach(it => { if (MLIST[it.k] || ListMerge.isDead(it.k)) return applyItem(it); if (staleReply(it)) return; const mine = SY.m.dirty[it.k]; if (mine && mine > it.updated) return; applyItem(it); if (mine) delete SY.m.dirty[it.k]; });
+    SY.m.rev = Math.max(SY.m.rev || 0, r.rev || 0); SY.m.last = Date.now(); SY.m.err = ""; syncLists(); syncSave();
     if (Object.keys(SY.m.dirty).length) await syncPush();
   } catch (e) { if (SY.m.token) { SY.m.err = `ดึงข้อมูลไม่สำเร็จ: ${e.message}`; syncSave(); } }
   renderSync();
@@ -3979,6 +4273,7 @@ function syncQueueAll(stamp) {
   (FL.list || []).forEach(f => { SY.m.dirty[`trk:${f.id}`] = stamp; }); syncSave();
 }
 async function signedIn(j, isNew) {
+  seenRev = {};
   SY.m = { user: j.username, token: j.token, rev: 0, dirty: {}, last: 0, err: "" }; syncQueueAll(isNew ? Date.now() : 1);
   await syncPull(true); await syncPush(); renderSync(); syncRole(); loadLiveNotams(false);
   toast(isNew ? `สร้างบัญชี ${j.username} แล้ว — ข้อมูลในเครื่องถูกสำรองขึ้นคลาวด์` : `เข้าสู่ระบบ ${j.username} — ซิงก์ข้อมูลแล้ว`);
@@ -4025,7 +4320,7 @@ function showRecovery(code) {
   ac("acct-rcopy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("คัดลอกรหัสกู้คืนแล้ว"); } catch (_) { toast("คัดลอกไม่ได้ — จดรหัสไว้"); } };
   ac("acct-rdone").onclick = () => ac("acct-recbox").classList.add("hidden");
 }
-ac("acct-sync").onclick = async () => { await syncPull(); await syncPush(); toast(SY.m.err || "ซิงก์แล้ว"); };
+ac("acct-sync").onclick = async () => { listsAt = 0; await syncPull(); await syncPush(); toast(SY.m.err || "ซิงก์แล้ว"); };
 ac("acct-logout").onclick = async () => {
   if (Object.keys(SY.m.dirty).length && !confirm("ยังมีข้อมูลที่ยังไม่ได้ซิงก์ — ออกจากระบบเลยหรือไม่? (ข้อมูลยังอยู่ในเครื่องนี้)")) return;
   try { await api("/auth/logout", {}); } catch (_) {}
@@ -4038,6 +4333,8 @@ ac("acct-more").onclick = async () => {
     const [me, bk] = await Promise.all([api("/auth/me"), api("/backups")]); const d8 = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
     if (me.role) { SY.m.role = me.role; if (me.username) SY.m.user = me.username; syncSave(); renderSync(); }
     ac("acct-usage").textContent = `ใช้พื้นที่ ${(me.bytes / 1024).toFixed(0)} KB / 20 MB • ${me.items} รายการ • สมัครเมื่อ ${d8(me.created)}`;
+    const dg = await idbGet("thv_diag"), kb = Object.entries(localStorage).reduce((n, [k, v]) => n + k.length + v.length, 0) / 1024;
+    ac("acct-usage").textContent += ` • ข้อมูลในเครื่อง ${kb.toFixed(0)} KB${dg ? ` • ⚠ พื้นที่เคยเต็มตอนบันทึก ล่าสุด ${d8(dg.at)}` : " • บันทึกลงเครื่องปกติ"}`;
     ac("acct-devs").innerHTML = me.devices.map(d => `<div class="flex justify-between text-[12px]"><span>${esc(d.device || "อุปกรณ์")}${d.current ? ' <span class="text-emerald-300">(เครื่องนี้)</span>' : ""}</span><span class="mono text-slate-400">${d8(d.last_seen)}</span></div>`).join("");
     ac("acct-bks").innerHTML = bk.backups.length ? bk.backups.map(b => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="mono">${d8(b.created)} ICT • ${(b.bytes / 1024).toFixed(0)} KB</span><button class="btn btn-sm" data-bk="${b.id}">กู้คืน</button></div>`).join("") : `<span class="text-[11.5px] text-slate-500">ยังไม่มี — ระบบสำรองให้อัตโนมัติวันละครั้งเมื่อมีการซิงก์</span>`;
   } catch (e) { ac("acct-devs").textContent = e.message; ac("acct-bks").textContent = ""; }
@@ -4046,6 +4343,26 @@ ac("acct-bks").addEventListener("click", async e => {
   const b = e.target.closest("[data-bk]"); if (!b) return;
   if (!confirm("กู้คืนข้อมูลจากชุดสำรองนี้? ข้อมูลปัจจุบันในทุกเครื่องจะถูกแทนที่ (ระบบสำรองสถานะปัจจุบันไว้ก่อน)")) return;
   try { await api("/backups/restore", { id: +b.dataset.bk }); SY.m.dirty = {}; SY.m.rev = 0; syncSave(); await syncPull(true); toast("กู้คืนข้อมูลแล้ว"); ac("acct-panel").classList.add("hidden"); } catch (err) { toast("กู้คืนไม่สำเร็จ: " + err.message); }
+});
+// saved routes / waypoints that are in a cloud backup (14 days) but no longer in the account
+let lostItems = [];
+function renderLost() {
+  const box = ac("acct-lostbox"), n = lostItems.filter(x => !x.deleted).length; box.classList.remove("hidden");
+  box.innerHTML = !lostItems.length ? `<p class="text-[12px] text-slate-400">ไม่พบเส้นทางหรือ Waypoint ที่หายไปในข้อมูลสำรอง</p>` :
+    `<div class="flex items-center justify-between gap-2"><b class="text-[12.5px]">พบ ${lostItems.length} รายการที่ไม่มีในเครื่อง</b>${n > 1 ? `<button class="btn btn-sm btn-go shrink-0" data-lost="all">กู้คืนทั้งหมด</button>` : ""}</div>` +
+    lostItems.map((x, i) => `<div class="flex items-center justify-between gap-2 text-[12px]"><span class="min-w-0 truncate">${x.k === K.routes ? `<span class="text-emerald-300">เส้นทาง</span> ${esc(x.item.name || "")}` : `<span class="text-cyan-300">◆</span> ${esc(x.item.id)}`} <span class="mono text-slate-500">${admDate(x.at)}${x.deleted ? " • เคยลบเอง" : ""}</span></span><button class="btn btn-sm shrink-0" data-lost="${i}">กู้คืน</button></div>`).join("");
+}
+ac("acct-lost").onclick = async () => {
+  const b = ac("acct-lost"); b.disabled = true;
+  try { listsAt = 0; await syncPull(); await syncPush(); const r = await api("/backups/lost"); lostItems = (r.items || []).filter(x => { const L = ListMerge.LISTS[x.k]; return L && !MLIST[x.k].get().some(y => L.id(y) === L.id(x.item)); }); renderLost(); }
+  catch (e) { toast(navigator.onLine ? `ค้นหาไม่สำเร็จ: ${e.message}` : "ต้องมีอินเทอร์เน็ต"); } finally { b.disabled = false; }
+};
+ac("acct-lostbox").addEventListener("click", e => {
+  const b = e.target.closest("[data-lost]"); if (!b) return;
+  const pick = b.dataset.lost === "all" ? lostItems.filter(x => !x.deleted) : [lostItems[+b.dataset.lost]];
+  for (const x of pick) MLIST[x.k].get().push(ListMerge.LISTS[x.k].stamp(x.item, Date.now() + 1));
+  for (const k of new Set(pick.map(x => x.k))) saveList(k);
+  lostItems = lostItems.filter(x => !pick.includes(x)); if (lostItems.length) renderLost(); else ac("acct-lostbox").classList.add("hidden"); toast(`กู้คืนแล้ว ${pick.length} รายการ`);
 });
 ac("acct-pw").onclick = async () => {
   const old = prompt("รหัสผ่านปัจจุบัน"); if (!old) return; const nw = prompt("รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)"); if (!nw) return;

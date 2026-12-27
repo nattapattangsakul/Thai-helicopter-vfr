@@ -65,16 +65,28 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `#wp-dlg`): format kept in `S.cwpFmt`, N/S E/W toggles, map-centre / GPS fill, paste box parsed by `parseUserCoords`;
   an axis left untouched keeps its exact value (boxes show it rounded).
 - Basemap (`setBasemap`, `showBase`, `baseForNet`): offline with a basemap that cannot be downloaded (not in `OFFLINE_OK`:
-  Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, multiply, native z13) instead
+  Google / OSM) shows "ดาวเทียม+เงาภูเขา" (`esrihs` = Esri Imagery + Esri hillshade, native z13) instead
   (`BASE.auto`, gallery badge) without changing `S.basemap`; restored when online. Basemap tiles use `FbTile`: a failed tile
   shows the nearest lower-zoom tile scaled up (offline past the downloaded zoom is never blank).
+  `esrihs` = `HsTile`: imagery and hillshade are multiplied into one picture per tile in a Web Worker (`hsCompose` / `hsDraw`;
+  never stack them with CSS blend/filter or add a full-screen canvas — zoom stutters), over a fixed z8 overview layer so zooming
+  out never shows the dark background. `dl` = its two tile sets for downloads (`baseLayers`).
+  `esrihs` also draws Thailand's land borders (white) and maritime limits (`sea`, light blue) as a vector (`showBorder`, `data/th-border.json` from OpenStreetMap (ODbL,
+  credited in the map attribution), rebuilt by hand with `node scripts/fetch-border.mjs`; not an official boundary; precached,
+  so it works offline at any zoom; `drawBorder` draws only the pieces near the view, from `low` / `mid` / `lines` by zoom).
+  Keep the main thread free: long loops yield with `slicer()`, long lists use `.lazy-card`, no backdrop blur on touch devices.
 - Offline download (`offlineTiles`): corridor up to `off-zoom` plus close-up tiles to z17/18 around every route point
-  (`off-pad`); stored in cache `thv-tiles-dl-v1`, which the service worker never trims (browsing cache `thv-tiles-v1` is).
+  (`off-pad`). Each download kind has its own cache (`DLC`: `thv-tiles-route-v1`, `-th-v1`, `-area-v1`; each keeps a full copy)
+  that the service worker never trims (browsing cache `thv-tiles-v1` is) and that its own "ลบ" button deletes (`dlDelete`);
+  `thv-tiles-dl-v1` = mixed downloads from before the split (country delete removes its tiles inside the country area via
+  `thGeo`, route delete the rest). "ลบทั้งหมด" clears every tile cache.
   "ดาวน์โหลดทั้งประเทศไทย" (`thTiles`, `dlTiles`): tiles within 10 NM of the mainland outline `data/th-area.json` (written by
-  the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12 or z13 (+ optional z17 close-ups
+  the build from `scripts/data/th-outline.json`) or of any aerodrome / helipad, to z12, z13 or z14 (+ optional z17 close-ups
   0.3 NM around every aerodrome and helipad). Esri basemaps only (`TH_OK`: OSM/OpenTopoMap forbid bulk downloads);
   hillshade only to z11. Pressing again resumes (cached tiles skipped); screen wake lock while downloading. Status
   ("โหลดครบแล้ว" / "โหลดแล้ว n%") compares the tile list with the cache keys (`dlStatus`, `dlHave`).
+  Country zoom 14 (~2.5 GB) takes hillshade to z13 (z13 choice: z12). "บริเวณที่เห็นบนแผนที่" (`areaTiles`, `estimateArea`):
+  the current map bounds up to z15/16/17, capped at `AREA_MAX` (40,000) tiles.
 - Route editing: lock button (`S.routeLock`, `routeEditable`), magnetic snap (`snapDrag`/`snapWp`), drag
   anywhere on a leg (`legDragStart`, invisible `route-hit` band), waypoint edit dialog (`openWpEdit`).
   Route redraws are deferred while dragging (`RDRAG`) — a redraw mid-drag drops the drag.
@@ -92,9 +104,19 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `thv_iso` (each grid point counts as an Open-Meteo call). Button `btn-tmd` → `#tmd-sheet` shows TMD's official surface
   analysis image (`tmdUrl`: www.tmd.go.th/media/forecast/airmap/topchart_<dd>_<month>_<yyyy>_<hh>.jpg, 00/06/12/18 UTC,
   online ~3.5 h later; falls back 6 h at a time).
+- Police aviation units (`POLICE_AIR`, `btn-police-air`): adds 24 saved waypoints, positions looked up on Google Maps (Dec 2026,
+  source kept in `src`); Lampang and Songkhla have none, so they carry `est: 1` and "?" until the user moves them (`applyWpEdit`
+  clears the mark). Pressing again adds missing units and corrects points still marked `est`; points the user moved are not touched.
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).
+  Saved routes and waypoints are merged item by item (`cloudflare/wx-worker/list-merge.js`, shared by app and Worker; deletions
+  as `{id: time}` in `thv9_routes_del` / `thv9_wps_del`): change them only through `saveList` / `forget`, never write the whole
+  list. "ค้นหาเส้นทาง / Waypoint ที่หายไป" (`acct-lost`, `GET /backups/lost`) lists items found only in the cloud backups.
+  Every device also compares its whole lists with the account at start / every 10 min (`syncLists`, stamp 1 = not an edit).
+  Two requests can be under way at once: `seenRev` / `staleReply` drop an older reply that arrives last. A save that does not fit in
+  localStorage is recorded in IndexedDB `thv_diag` and shown in the account panel (`saveFailed`).
+  Synced key names must match `KEY_RE` in `sync.js` (one digit after `thv`), else the whole push is refused.
   Last-write-wins per key otherwise; server keeps a daily snapshot (14 kept). `localStorage.thv_dev_api`
   points the app at a local `wrangler dev` for testing.
 - Admin user management (`ADM`, `#adm-sheet`, "จัดการผู้ใช้" button in the account card; server `/admin/*` in

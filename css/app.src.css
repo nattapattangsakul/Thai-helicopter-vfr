@@ -17,7 +17,9 @@
   .glass { background:var(--glass); backdrop-filter:blur(18px) saturate(150%); -webkit-backdrop-filter:blur(18px) saturate(150%); border:1px solid var(--line); box-shadow:0 12px 40px -12px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.05); }
   /* touch devices: a live backdrop blur over a moving map re-renders every frame and makes zooming
      stutter on phone GPUs — use a near-opaque panel instead */
-  @media (pointer:coarse) { .glass { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(10,16,30,.93); } }
+  @media (pointer:coarse) { .backdrop-blur-sm { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; } .glass { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(10,16,30,.97); } }
+  /* long lists: cards off screen are not laid out until scrolled to */
+  .lazy-card { content-visibility:auto; contain-intrinsic-size:auto 130px; }
   .card { @apply rounded-2xl p-3.5 space-y-3; background:rgba(255,255,255,.028); border:1px solid var(--line); }
   .h2 { @apply text-[13.5px] font-semibold text-slate-100 flex items-center gap-2 tracking-tight; }
   .lbl { @apply block text-[11px] font-medium text-slate-400 mb-1; }
@@ -103,7 +105,6 @@
   .bm-btn i { display:block; height:44px; border-radius:10px; border:2px solid transparent; box-shadow:inset 0 0 0 1px rgba(255,255,255,.1); }
   .bm-btn.active i { border-color:#f5a524; } .bm-btn.active { color:#fcd34d; font-weight:600; }
   .off-th { display:flex; flex-direction:column; gap:8px; padding-top:10px; border-top:1px solid rgba(148,163,184,.15); }
-  .bm-hs { mix-blend-mode:multiply; filter:contrast(1.6) brightness(1.08); }
   .bm-btn.auto i { border:2px dashed #22d3ee; } .bm-btn .bm-auto { font-size:9.5px; color:#67e8f9; line-height:1; }
 
   /* layout: side panel = bottom sheet on phones, floating glass column on desktop */
@@ -176,12 +177,12 @@
   @media (min-width:1024px) { .fly-pop { max-height:calc(100vh - 100px); } body:not(.panel-collapsed) .fly-pop { right:464px; } }
   #fly-panel { flex:1 1 auto; min-height:0; background:#060a13; }
   .fly-strip-top { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:8px 8px 0; }
-  .fcell { background:rgba(6,10,19,.86); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(148,163,184,.22); border-radius:14px; padding:5px 8px 6px; display:flex; flex-direction:column; min-width:0; box-shadow:0 8px 24px -10px rgba(0,0,0,.8); }
+  .fcell { background:rgba(6,10,19,.93); border:1px solid rgba(148,163,184,.22); border-radius:14px; padding:5px 8px 6px; display:flex; flex-direction:column; min-width:0; box-shadow:0 8px 24px -10px rgba(0,0,0,.8); }
   .fcell span { font-size:10.5px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fcell > b { font:700 clamp(20px,5.4vw,28px)/1.05 'IBM Plex Mono',monospace; color:#fff; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .fcell small { font:500 10.5px/1.2 'IBM Plex Mono',monospace; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fcell:first-child { border-color:rgba(245,165,36,.55); }
-  .fly-cdi { margin:6px 8px 0; background:rgba(6,10,19,.86); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(148,163,184,.22); border-radius:14px; padding:5px 10px 4px; pointer-events:none; }
+  .fly-cdi { margin:6px 8px 0; background:rgba(6,10,19,.93); border:1px solid rgba(148,163,184,.22); border-radius:14px; padding:5px 10px 4px; pointer-events:none; }
   .cdi-bar { position:relative; height:22px; display:flex; align-items:center; justify-content:space-between; padding:0 2px; margin:2px 0; }
   .cdi-bar i { width:7px; height:7px; border-radius:9px; border:1.5px solid #94a3b8; }
   .cdi-bar i.mid { width:3px; height:20px; border-radius:2px; background:#e2e8f0; border:0; }

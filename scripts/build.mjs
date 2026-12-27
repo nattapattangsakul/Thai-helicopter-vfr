@@ -87,8 +87,8 @@ if (needIcons) {
 fs.rmSync(r("assets"), { recursive: true, force: true }); mkdir(r("assets"));
 const hashed = {};
 for (const [src, ext] of [["js/app.js", "js"], ["css/app.css", "css"]]) {
-  // the app bundle = shared NOTAM parser + app code
-  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r(src))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
+  // the app bundle = shared NOTAM parser + shared list merge + app code
+  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r("cloudflare/wx-worker/list-merge.js")), Buffer.from("\n"), fs.readFileSync(r(src))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
   hashed[src] = `assets/app.${h}.${ext}`; fs.writeFileSync(r(hashed[src]), buf);
 }
 let html = fs.readFileSync(r("index.html"), "utf8")
@@ -111,7 +111,7 @@ log("assets:", Object.values(hashed).join(", "));
 // ---------- 6. service worker precache list + version ----------
 const walk = d => fs.readdirSync(r(d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const PRECACHE = [
-  "index.html", "manifest.webmanifest", "css/fonts.css", hashed["css/app.css"], hashed["js/app.js"],
+  "index.html", "manifest.webmanifest", "css/fonts.css", "data/th-border.json", hashed["css/app.css"], hashed["js/app.js"],
   ...walk("vendor").filter(f => !/pdfjs|pdfgen/.test(f)), ...walk("fonts"), ...walk("icons").filter(f => /\.(png|svg)$/.test(f) && !f.includes("screenshot"))
 ].map(f => f.split(path.sep).join("/")).filter(f => !f.endsWith(".map"));
 const hash = createHash("sha256");

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="cab731c8b0">
+<html lang="th" data-build="031a2f2bfe">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.941c625349.css" />
+<link rel="stylesheet" href="./assets/app.4937d923cf.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -307,7 +307,7 @@
         <div class="card">
           <div class="flex items-center justify-between">
             <div class="h2"><i data-lucide="bookmark" class="text-cyan-300"></i>Waypoint ที่บันทึก <span id="saved-wp-count" class="mono text-[11px] text-cyan-300">0</span></div>
-            <button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button>
+            <span class="flex gap-1.5"><button id="btn-police-air" class="btn btn-sm">+ หน่วยบินตำรวจ</button><button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button></span>
           </div>
           <form id="cwp-form" class="hidden grid grid-cols-2 gap-2">
             <input id="cwp-name" class="inp !text-[14px] col-span-2" placeholder="ชื่อ เช่น HELIPAD-A" required/>
@@ -868,6 +868,8 @@
             <span class="flex gap-1.5"><button id="acct-sync" class="btn btn-sm"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>ซิงก์</button><button id="acct-more" class="btn btn-sm"><i data-lucide="settings-2" class="w-3.5 h-3.5"></i>จัดการ</button></span></div>
           <button id="acct-admin" class="btn btn-sm w-full hidden"><i data-lucide="users-round" class="w-3.5 h-3.5 text-amber-300"></i>จัดการผู้ใช้ <span id="acct-admin-n" class="mono text-slate-400"></span></button>
           <p class="text-[11px] text-slate-500">ข้อมูลซิงก์อัตโนมัติทุกครั้งที่แก้ไข • ระบบสำรองข้อมูลบนคลาวด์ให้วันละครั้ง (เก็บ 14 วัน) • ออฟไลน์ใช้งานได้ ซิงก์เมื่อกลับมาออนไลน์</p>
+          <button id="acct-lost" class="btn btn-sm w-full"><i data-lucide="search" class="w-3.5 h-3.5 text-emerald-300"></i>ค้นหาเส้นทาง / Waypoint ที่หายไป</button>
+          <div id="acct-lostbox" class="hidden space-y-1.5 rounded-xl p-2.5" style="background:rgba(2,6,15,.5);border:1px solid var(--line)"></div>
           <div id="acct-panel" class="hidden space-y-2 rounded-xl p-2.5" style="background:rgba(2,6,15,.5);border:1px solid var(--line)">
             <p id="acct-usage" class="text-[11.5px] text-slate-400"></p>
             <div><div class="text-[12px] text-slate-300 font-semibold mb-0.5">ข้อมูลสำรองอัตโนมัติ</div><div id="acct-bks" class="space-y-1"></div></div>
@@ -899,18 +901,25 @@
         <div class="flex gap-1.5">
           <button id="btn-off-dl" class="btn btn-sm flex-1 text-sky-300"><i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>ดาวน์โหลด</button>
           <button id="btn-off-stop" class="btn btn-sm hidden">หยุด</button>
-          <button id="btn-off-clear" class="btn btn-sm btn-red"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ล้างแผนที่</button>
+          <button id="btn-off-del-route" class="btn btn-sm btn-red" title="ลบแผนที่ตามเส้นทางที่ดาวน์โหลด"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ลบ</button>
         </div>
         <div class="off-th">
           <div class="text-[12.5px] font-semibold text-slate-200">ทั้งประเทศไทย <span class="font-normal text-slate-400">— โหลดครั้งเดียว ไม่ต้องโหลดตามเส้นทางทุกครั้ง</span></div>
           <div class="grid grid-cols-2 gap-2 items-end">
-            <div><label class="lbl">ความละเอียด</label><select id="off-th-zoom" class="sel !text-[13px]"><option value="12" selected>ซูม 12 (≈170 MB)</option><option value="13">ซูม 13 (≈550 MB)</option></select></div>
+            <div><label class="lbl">ความละเอียด</label><select id="off-th-zoom" class="sel !text-[13px]"><option value="12" selected>ซูม 12 (≈170 MB)</option><option value="13">ซูม 13 (≈550 MB)</option><option value="14">ซูม 14 (≈2.5 GB, ละเอียดขึ้น 2 เท่า)</option></select></div>
             <label class="flex items-center gap-2 text-[12px] text-slate-300 pb-2"><input type="checkbox" id="off-th-pads" class="w-4 h-4 accent-sky-400"/>ภาพละเอียดรอบสนามบิน + ลานจอด ฮ. ทุกแห่ง (ซูม 17, +≈120 MB)</label>
           </div>
           <div id="off-th-est" class="text-[12px] text-slate-400 mono">—</div>
-          <button id="btn-off-th" class="btn btn-sm w-full text-sky-300"><i data-lucide="globe" class="w-3.5 h-3.5"></i><span id="off-th-lbl">ดาวน์โหลดทั้งประเทศไทย</span></button>
+          <div class="flex gap-1.5"><button id="btn-off-th" class="btn btn-sm flex-1 text-sky-300"><i data-lucide="globe" class="w-3.5 h-3.5"></i><span id="off-th-lbl">ดาวน์โหลดทั้งประเทศไทย</span></button>
+          <button id="btn-off-del-th" class="btn btn-sm btn-red shrink-0" title="ลบแผนที่ทั้งประเทศที่ดาวน์โหลด"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ลบ</button></div>
         </div>
-        <div class="flex items-center justify-between text-[11.5px] text-slate-400"><span>พื้นที่เก็บข้อมูลที่ใช้</span><span id="storage-use" class="mono">—</span></div>
+        <div class="off-th">
+          <div class="text-[12.5px] font-semibold text-slate-200">บริเวณที่เห็นบนแผนที่ <span class="font-normal text-slate-400">— ละเอียดมากเฉพาะพื้นที่ปฏิบัติงาน (ปิดหน้านี้ ซูม/เลื่อนแผนที่ให้ครอบบริเวณที่ต้องการ แล้วกลับมากด)</span></div>
+          <div><label class="lbl">ความละเอียด</label><select id="off-area-zoom" class="sel !text-[13px]"><option value="15">ซูม 15 (เห็นถนน หมู่บ้าน)</option><option value="16" selected>ซูม 16 (เห็นบ้าน ลานจอด)</option><option value="17">ซูม 17 (ชัดสุด)</option></select></div>
+          <div id="off-area-est" class="text-[12px] text-slate-400 mono">—</div>
+          <div class="flex gap-1.5"><button id="btn-off-area" class="btn btn-sm flex-1 text-sky-300"><i data-lucide="scan" class="w-3.5 h-3.5"></i><span id="off-area-lbl">ดาวน์โหลดบริเวณนี้</span></button><button id="btn-off-del-area" class="btn btn-sm btn-red shrink-0" title="ลบแผนที่บริเวณที่ดาวน์โหลดทั้งหมด"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ลบ</button></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-[11.5px] text-slate-400 pt-2" style="border-top:1px solid rgba(148,163,184,.15)"><span class="min-w-0">พื้นที่ที่ใช้ <span id="storage-use" class="mono whitespace-nowrap">—</span></span><button id="btn-off-clear" class="btn btn-sm btn-red shrink-0 whitespace-nowrap" title="ลบแผนที่ทุกส่วน + แผนที่ที่เคยเปิดดู"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>ลบทั้งหมด</button></div>
       </div>
 
       <div class="card">
@@ -953,6 +962,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.a2b10e260a.js"></script>
+<script src="./assets/app.fc5b9d92dc.js"></script>
 </body>
 </html>

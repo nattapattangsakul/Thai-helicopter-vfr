@@ -2,7 +2,9 @@
 const VERSION = "__VERSION__";
 const SHELL = `thv-shell-${VERSION}`;
 const TILES = "thv-tiles-v1";      // basemap tiles seen while browsing (trimmed to MAX_TILES)
-const DL = "thv-tiles-dl-v1";     // tiles from "ดาวน์โหลดแผนที่ออฟไลน์" — never trimmed, cleared only by the user
+// tiles from the offline downloads (route / all of Thailand / area on screen; dl-v1 = before the split) — never trimmed,
+// deleted only by the user, per kind
+const DLS = ["thv-tiles-th-v1", "thv-tiles-route-v1", "thv-tiles-area-v1", "thv-tiles-dl-v1"];
 const LIB = "thv-lib-v1";         // on-demand libraries (pdf.js for NOTAM import)
 const DATA = "thv-data-v1";        // last good API responses (METAR, forecast, elevation...)
 const MAX_TILES = 8000;           // CORS tiles (Esri, CARTO, OSM, OpenTopoMap, GIBS)
@@ -40,7 +42,8 @@ async function trim(name, max) {
 }
 
 async function tileStrategy(req) {
-  const hit = await caches.match(req, { ignoreVary: true, cacheName: DL }) || await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
+  let hit = null; for (const n of DLS) if ((hit = await caches.match(req, { ignoreVary: true, cacheName: n }))) return hit;
+  hit = await caches.match(req, { ignoreVary: true, cacheName: TILES }) || await caches.match(req, { ignoreVary: true, cacheName: OPAQUE });
   if (hit) return hit;
   try {
     // Upgrade <img> (no-cors) tile requests to CORS where the host allows it: CORS responses are
@@ -63,7 +66,7 @@ async function dataStrategy(req) {
     if (res.ok) c.put(req, res.clone());
     return res;
   } catch (err) {
-    const hit = await c.match(req);
+    const hit = await c.match(req) || await caches.match(req, { ignoreSearch: true });   // precached data files (e.g. th-border.json)
     if (hit) { const h = new Headers(hit.headers); h.set("X-THV-Offline", "1"); return new Response(hit.body, { status: hit.status, headers: h }); }
     throw err;
   }
