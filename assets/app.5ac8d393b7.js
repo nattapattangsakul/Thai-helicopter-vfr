@@ -1919,57 +1919,6 @@ function renderCwps() {
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
   populateSelectors();
 }
-// Police aviation units (Thai Police Aviation Division + the 21 provincial units listed by th.wikipedia "กองบินตำรวจ").
-// + pins found on Google Maps. Positions were looked up one by one on Google Maps (Dec 2026), not surveyed. Lampang and
-// Songkhla have no pin: they sit at the town / airfield with "?" in front of the name (w.est) until the user moves them.
-// [key, name, lat, lon, estimated, where]
-const POLICE_AIR = [
-  ["HQ", "กองบินตำรวจ", 13.8597, 100.6375, 0, "จุดรายงาน VFR TPAD ในแอป"],
-  ["PSL", "หน่วยบินตร.พิษณุโลก", 16.7769, 100.2236, 0, "หมุด Google Maps ธ.ค. 2026 — ตรงกับ OpenStreetMap"],
-  ["KAN", "หน่วยบินตร.กาญจนบุรี", 14.0355, 99.5196, 0, "หมุด Google Maps ธ.ค. 2026 — มีหมุดแห่งใหม่อีกจุด ตรวจว่าใช้แห่งไหน"],
-  ["KN2", "หน่วยบินตร.กาญจน์ใหม่", 14.1139, 99.6630, 0, "หมุด Google Maps ธ.ค. 2026 — หน่วยบินตำรวจกาญจนบุรีแห่งใหม่ ตรวจว่าย้ายมาแล้วหรือยัง"],
-  ["CHB", "หน่วยบินตร.จันทบุรี", 12.6912, 102.2017, 0, "หมุด Google Maps ธ.ค. 2026 — ค่าย ตชด.11 อ.มะขาม"],
-  ["ARN", "หน่วยบินตร.อรัญประเทศ", 13.7294, 102.5157, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["HHN", "หน่วยบินตร.หัวหิน", 12.6815, 99.9582, 0, "หมุด Google Maps ธ.ค. 2026 — อ.ชะอำ"],
-  ["NMA", "หน่วยบินตร.นครราชสีมา", 15.0355, 102.1401, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["NSR", "หน่วยบินตร.หนองสาหร่าย", 14.6960, 101.4908, 0, "หมุด Google Maps ธ.ค. 2026 — ไม่อยู่ในรายชื่อของวิกิพีเดีย"],
-  ["KKN", "หน่วยบินตร.ขอนแก่น", 16.4475, 102.8340, 0, "หมุด Google Maps ธ.ค. 2026 (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["UDN", "หน่วยบินตร.อุดรธานี", 17.3826, 102.8396, 0, "หมุด Google Maps ธ.ค. 2026 — ต.หนองบัว"],
-  ["UBN", "หน่วยบินตร.อุบลราชธานี", 15.2570, 104.8442, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["NKP", "หน่วยบินตร.นครพนม", 17.4110, 104.7773, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["SRN", "หน่วยบินตร.สุรินทร์", 14.8464, 103.4644, 0, "หมุด Google Maps ธ.ค. 2026 — ชื่อหมุด: หน่วยบินเฉพาะกิจ (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["NSN", "หน่วยบินตร.นครสวรรค์", 15.6718, 100.1378, 0, "หมุด Google Maps ธ.ค. 2026 — สนามบินนครสวรรค์"],
-  ["TAK", "หน่วยบินตร.ตาก", 16.8029, 99.0581, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["LPG", "หน่วยบินตร.ลำปาง", 18.2899, 99.4959, 1, "ตัวเมืองลำปาง"],
-  ["CMI", "หน่วยบินตร.เชียงใหม่", 19.1690, 98.9589, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่แตง (ที่เดิม อ.แม่ริม ขึ้นว่าปิดถาวร)"],
-  ["CRI", "หน่วยบินตร.เชียงราย", 20.1154, 99.8721, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่จัน"],
-  ["SNI", "หน่วยบินตร.สุราษฎร์ธานี", 9.1135, 99.2299, 0, "หมุด Google Maps ธ.ค. 2026 — อ.พุนพิน (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["PKT", "หน่วยบินตร.ภูเก็ต", 8.1812, 98.2963, 0, "หมุด Google Maps ธ.ค. 2026 — ต.ไม้ขาว"],
-  ["TSG", "หน่วยบินตร.ทุ่งสง", 8.1682, 99.7121, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["SKA", "หน่วยบินตร.สงขลา", 7.1865, 100.6081, 1, "สนามบินสงขลา (หน่วยอยู่ที่สนามบิน ไม่ทราบจุดแน่นอน)"],
-  ["YLA", "หน่วยบินตร.ยะลา", 6.5290, 101.2827, 0, "หมุด Google Maps ธ.ค. 2026"]
-];
-$("btn-police-air").onclick = () => {
-  // already there (moved / renamed ones too: matched by key) are left alone
-  const has = new Set(state.cwps.map(c => c.pu)), names = new Set(state.cwps.map(c => c.id.toLowerCase()));
-  const add = POLICE_AIR.map(([pu, n, lat, lon, est, src]) => ({ id: (est ? "?" : "") + n, name: (est ? "?" : "") + n, lat, lon, elev: 0, pu, est, src, base: n })).filter(w => !has.has(w.pu) && !names.has(w.id.toLowerCase()) && !names.has(w.base.toLowerCase()));
-  // estimated points the user has not moved yet, whose position is known now
-  const known = new Map(POLICE_AIR.filter(u => !u[4]).map(u => [u[0], u])), fix = state.cwps.filter(c => c.est && known.has(c.pu));
-  if (!add.length && !fix.length) return toast("มีหน่วยบินตำรวจครบทุกจุดแล้ว");
-  const n = add.filter(w => w.est).length;
-  const what = [add.length && `เพิ่มหน่วยบินตำรวจ ${add.length} จุด`, fix.length && `ย้ายจุด "?" เดิม ${fix.length} จุดไปตำแหน่งที่พบ`].filter(Boolean).join(" และ ");
-  if (!confirm(`${what}?\n\nตำแหน่งมาจากหมุด Google Maps ยังไม่ได้ตรวจจากหน้างาน ตรวจกับภาพดาวเทียมก่อนใช้นำทาง${n ? `\n${n} จุดที่ขึ้นต้นด้วย "?" ยังไม่ทราบตำแหน่งจริง ห้ามใช้นำทาง` : ""}`)) return;
-  const t = Date.now() + 1; let inRoute = 0;
-  for (const c of fix) {
-    const [, , lat, lon, , src] = known.get(c.pu), old = c.id, plain = old.replace(/^\?\s*/, ""), id = plain && !names.has(plain.toLowerCase()) ? plain : old;
-    if (id !== old) forget(K.wps, { ...c });
-    Object.assign(c, { id, name: id, lat, lon, est: 0, src, t });
-    state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id, name: id, lat, lon }); inRoute++; } });
-  }
-  add.forEach(({ base, ...w }) => state.cwps.push({ ...w, t })); saveList(K.wps); if (inRoute) afterRouteChange();
-  if (!$("tg-cwp").checked) $("tg-cwp").click();
-  map.fitBounds(L.latLngBounds([...add, ...fix].map(w => [w.lat, w.lon])), { padding: [30, 30] }); if (!isLg()) setSheet("peek"); toast(`${what} แล้ว`);
-};
 window.delCwp = i => { const [c] = state.cwps.splice(i, 1); if (c) forget(K.wps, c); saveList(K.wps); map.closePopup(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 // coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
@@ -3328,7 +3277,7 @@ function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocal
 // =========================================================================
 // 17. PWA SHELL — install, updates, offline status, offline maps, backup/GPX
 // =========================================================================
-const APP_VERSION = "4.81";   // set by the build from data/changelog.json
+const APP_VERSION = "4.82";   // set by the build from data/changelog.json
 const UA = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = /Android/i.test(UA);
