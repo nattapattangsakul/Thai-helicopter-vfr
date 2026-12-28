@@ -84,11 +84,13 @@ if (needIcons) {
 // ---------- 5. content-hashed copies of app.js / app.css ----------
 // Each build gets new file names, so a page can never pair a new index.html with an old
 // app.js still sitting in a previous service worker's cache (that mismatch froze the app).
+// The version number comes from the newest entry of data/changelog.json
+const APP_V = JSON.parse(fs.readFileSync(r("data/changelog.json"), "utf8"))[0].v;
 fs.rmSync(r("assets"), { recursive: true, force: true }); mkdir(r("assets"));
 const hashed = {};
 for (const [src, ext] of [["js/app.js", "js"], ["css/app.css", "css"]]) {
   // the app bundle = shared NOTAM parser + shared list merge + app code
-  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r("cloudflare/wx-worker/list-merge.js")), Buffer.from("\n"), fs.readFileSync(r(src))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
+  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r("cloudflare/wx-worker/list-merge.js")), Buffer.from("\n"), Buffer.from(fs.readFileSync(r(src), "utf8").replace(/const APP_VERSION = "[^"]*"/, `const APP_VERSION = "${APP_V}"`))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
   hashed[src] = `assets/app.${h}.${ext}`; fs.writeFileSync(r(hashed[src]), buf);
 }
 let html = fs.readFileSync(r("index.html"), "utf8")
@@ -111,7 +113,7 @@ log("assets:", Object.values(hashed).join(", "));
 // ---------- 6. service worker precache list + version ----------
 const walk = d => fs.readdirSync(r(d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const PRECACHE = [
-  "index.html", "manifest.webmanifest", "css/fonts.css", "data/th-border.json", hashed["css/app.css"], hashed["js/app.js"],
+  "index.html", "manifest.webmanifest", "css/fonts.css", "data/th-border.json", "data/changelog.json", hashed["css/app.css"], hashed["js/app.js"],
   ...walk("vendor").filter(f => !/pdfjs|pdfgen/.test(f)), ...walk("fonts"), ...walk("icons").filter(f => /\.(png|svg)$/.test(f) && !f.includes("screenshot"))
 ].map(f => f.split(path.sep).join("/")).filter(f => !f.endsWith(".map"));
 const hash = createHash("sha256");
@@ -128,4 +130,4 @@ fs.writeFileSync(r("sw.js"), swSrc
 // stamp the version into the page so "about" can show it
 const idx = fs.readFileSync(r("index.html"), "utf8").replace(/data-build="[^"]*"/, `data-build="${version}"`);
 fs.writeFileSync(r("index.html"), idx);
-log("sw.js version", version, "—", PRECACHE.length, "files precached");
+log("app version", APP_V, "• sw.js version", version, "—", PRECACHE.length, "files precached");
