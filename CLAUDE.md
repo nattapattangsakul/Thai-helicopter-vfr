@@ -6,8 +6,20 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 ## Workflow rules (from the repository owner)
 - **After every change to the app: create a PR and merge it into `main` without asking**, then
   check that the live site shows the new build (`data-build` in `index.html`) and report the PR link.
+- **Every change to the app gets a new version number**: add an entry at the top of `data/changelog.json` (`v` + 1, e.g. 4.81 → 4.82,
+  Bangkok date, short Thai `items`) before `npm run build`; tell the owner the version. CI refuses a changed app without one
+  (`scripts/check-version.mjs`). `release.yml` then saves each version as tag / GitHub Release `v<version>` — never delete or move these.
+- **Going back to an older version** (owner says "ย้อนกลับไป v4.79"): `node scripts/rollback.mjs 4.79`, `npm run build`, test, PR as usual.
+  It is a new version with the old app code; NOTAM/OSM data and the Worker stay current. Users' data stays on the device, but an old
+  version may not understand newer data (saved-list merge came in 4.76–4.78) — check that and ask the owner first if data could be lost.
 - Ask first only if tests fail, or if a change would delete users' on-device data or cannot be undone.
 - Test before merging (see below). Never merge a build that was not rebuilt with `npm run build`.
+- **How to approach each kind of work** (skills from the superpowers plugin; if it is not installed, follow the same steps without it):
+  - Bug fix: find the root cause before changing code (`superpowers:systematic-debugging`).
+  - Large new feature: propose the design and options, and let the owner choose before building (`superpowers:brainstorming`).
+  - Flight calculations (distance, bearing, time, fuel, coordinates, airspace check) and sync: write the test first
+    (`superpowers:test-driven-development`).
+  - Small change (remove a button, change a text): just do it, no questions.
 
 ## Layout
 - `index.html` — all markup. References `assets/app.<hash>.js|css` (rewritten by the build — never
@@ -15,6 +27,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `js/app.js` — all app logic (single classic script, sections numbered in comments).
 - `js/notam-parser.js` — NOTAM list parser shared by the app (bundled in front of app.js) and
   `scripts/fetch-notam.mjs`.
+- `js/flight-calc.js` — every flight calculation (geodesy, wind triangle, `navlog`, fuel, weights, coordinates, `legInRing`, sun times,
+  density altitude) as pure functions, bundled in front of app.js; app.js only feeds them settings (`computeLegs`, `fuelPlan`, `weightCalc`).
+  Tests: `tests/flight-calc.test.mjs` (independent references) — extend them first, do not put new formulas in app.js.
+  `totals.bad` / `fuelPlan().bad` = time and fuel cannot be worked out (no TAS, wind too strong): never show the fuel as enough then.
 - `css/app.src.css` — Tailwind source. Custom component classes live in `@layer components` so
   utilities (`hidden`, `sm:flex`, …) win; unlayered rules override utilities (beware `display`).
 - `scripts/sw.template.js` → `sw.js` (precache list + version stamped by the build).
@@ -104,9 +120,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `thv_iso` (each grid point counts as an Open-Meteo call). Button `btn-tmd` → `#tmd-sheet` shows TMD's official surface
   analysis image (`tmdUrl`: www.tmd.go.th/media/forecast/airmap/topchart_<dd>_<month>_<yyyy>_<hh>.jpg, 00/06/12/18 UTC,
   online ~3.5 h later; falls back 6 h at a time).
-- Police aviation units (`POLICE_AIR`, `btn-police-air`): adds 24 saved waypoints, positions looked up on Google Maps (Dec 2026,
-  source kept in `src`); Lampang and Songkhla have none, so they carry `est: 1` and "?" until the user moves them (`applyWpEdit`
-  clears the mark). Pressing again adds missing units and corrects points still marked `est`; points the user moved are not touched.
+- Police aviation units: ordinary saved waypoints in users' accounts, added by a button that existed in v4.79–v4.81 (list in tag
+  `v4.81`, `POLICE_AIR`). Points with `est: 1` have an estimated position ("?" and amber) until moved (`applyWpEdit` clears it); `src` = source.
 - Account & sync (`SY`, `syncMark` hooked into `LS.set`, `SYNC_KEYS`): card in the app settings panel.
   Synced: settings, routes, waypoints, own NOTAMs, checklist, pad, SAR, position reports, flight log
   (merged across devices; deletions as tombstones in `thv8_flights_del`) and tracks (`trk:<id>`).

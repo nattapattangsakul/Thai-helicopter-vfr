@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-build="031a2f2bfe">
+<html lang="th" data-build="eea4779ef7">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,7 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
-<link rel="stylesheet" href="./assets/app.4937d923cf.css" />
+<link rel="stylesheet" href="./assets/app.1863f444f3.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./vendor/lucide.min.js"></script>
 </head>
@@ -307,7 +307,7 @@
         <div class="card">
           <div class="flex items-center justify-between">
             <div class="h2"><i data-lucide="bookmark" class="text-cyan-300"></i>Waypoint ที่บันทึก <span id="saved-wp-count" class="mono text-[11px] text-cyan-300">0</span></div>
-            <span class="flex gap-1.5"><button id="btn-police-air" class="btn btn-sm">+ หน่วยบินตำรวจ</button><button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button></span>
+            <button id="btn-toggle-cwp-form" class="btn btn-sm text-cyan-300">+ สร้าง</button>
           </div>
           <form id="cwp-form" class="hidden grid grid-cols-2 gap-2">
             <input id="cwp-name" class="inp !text-[14px] col-span-2" placeholder="ชื่อ เช่น HELIPAD-A" required/>
@@ -941,7 +941,9 @@
         <div class="flex flex-wrap gap-1.5">
           <button id="btn-check-update" class="btn btn-sm"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>ตรวจหาอัปเดต</button>
           <button id="btn-shortcuts" class="btn btn-sm"><i data-lucide="keyboard" class="w-3.5 h-3.5"></i>คีย์ลัด</button>
+          <button id="btn-changelog" class="btn btn-sm"><i data-lucide="history" class="w-3.5 h-3.5"></i>ประวัติเวอร์ชัน</button>
         </div>
+        <div id="changelog-list" class="hidden text-[12px] text-slate-300 space-y-2"></div>
         <div id="shortcuts-list" class="hidden text-[12px] text-slate-300 mono grid grid-cols-2 gap-x-3 gap-y-1">
           <span><b class="text-amber-300">/</b> ค้นหาจุดบิน</span><span><b class="text-amber-300">L</b> ชั้นข้อมูล</span>
           <span><b class="text-amber-300">F</b> ข้อมูลการบิน</span><span><b class="text-amber-300">A</b> แตะแผนที่เพิ่มจุด</span><span><b class="text-amber-300">M</b> วัดระยะ (มือถือ: กดสองนิ้วค้าง)</span>
@@ -962,6 +964,6 @@
 <div id="toast" class="no-print glass fixed left-1/2 -translate-x-1/2 z-[3100] hidden px-4 py-2 rounded-2xl text-slate-100 text-[13px] font-medium text-center pointer-events-none max-w-[min(92vw,480px)]" style="bottom:calc(18px + env(safe-area-inset-bottom));border-color:rgba(245,165,36,.5)" role="status" aria-live="polite"></div>
 <div id="print-flight-log" class="hidden"></div>
 
-<script src="./assets/app.fc5b9d92dc.js"></script>
+<script src="./assets/app.9a90c51df9.js"></script>
 </body>
 </html>

@@ -373,7 +373,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&l
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 const fmt = n => Math.round(n).toLocaleString("en-US");
 const pad3 = n => String(Math.round(((n % 360) + 360) % 360) || 360).padStart(3, "0");
-const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+// flight calculations: js/flight-calc.js (bundled in front of this file, tested by tests/flight-calc.test.mjs)
+const { toRad, toDeg, distNM, brgT, xteNM, alongTrackNM, segDistNM, inRing, polyDistNM, legInRing, windTriangle, windComp, hhmm, sunTimes, parseCoords: parseUserCoords } = FlightCalc;
 const isLg = () => window.innerWidth >= 1024;
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } },
@@ -457,38 +458,13 @@ function rebuildNotams() {
 function saveS() { LS.set(K.set, S); }
 function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.remove("hidden"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.add("hidden"), 2800); }
 
-// ---- geodesy ----
-function distNM(a1, o1, a2, o2) { const dLa = toRad(a2 - a1), dLo = toRad(o2 - o1); const h = Math.sin(dLa / 2) ** 2 + Math.cos(toRad(a1)) * Math.cos(toRad(a2)) * Math.sin(dLo / 2) ** 2; return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h))); }
-function brgT(a1, o1, a2, o2) { const y = Math.sin(toRad(o2 - o1)) * Math.cos(toRad(a2)); const x = Math.cos(toRad(a1)) * Math.sin(toRad(a2)) - Math.sin(toRad(a1)) * Math.cos(toRad(a2)) * Math.cos(toRad(o2 - o1)); return (toDeg(Math.atan2(y, x)) + 360) % 360; }
-const toMag = t => (t + num(S.varW) + 360) % 360;
-function xteNM(p, a, b) { const d13 = distNM(a.lat, a.lon, p.lat, p.lon) / 3440.065; const t13 = toRad(brgT(a.lat, a.lon, p.lat, p.lon)), t12 = toRad(brgT(a.lat, a.lon, b.lat, b.lon)); return Math.asin(Math.sin(d13) * Math.sin(t13 - t12)) * 3440.065; }
-function localXY(p, o) { return [(p[1] - o[1]) * 60 * Math.cos(toRad(o[0])), (p[0] - o[0]) * 60]; }
-function segDistNM(p, a, b) { const A = localXY(a, p), B = localXY(b, p); const dx = B[0] - A[0], dy = B[1] - A[1]; const L = dx * dx + dy * dy; let t = L ? -(A[0] * dx + A[1] * dy) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(A[0] + t * dx, A[1] + t * dy); }
-function inPoly(p, poly) { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1]; if (((yi > p[0]) !== (yj > p[0])) && (p[1] < (xj - xi) * (p[0] - yi) / (yj - yi) + xi)) ins = !ins; } return ins; }
-function hhmm(h) { if (!isFinite(h) || h <= 0) return "--:--"; const m = Math.round(h * 60); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
+const toMag = t => FlightCalc.toMag(t, num(S.varW));
 const ict = d => d ? d.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--";
 const utc = d => d ? d.toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false }) + "Z" : "--Z";
 
-function fmtC(v, pos, neg) {
-  const h = v >= 0 ? pos : neg, a = Math.abs(v);
-  if (S.coord === "DDM") { const d = Math.floor(a); return `${d}°${((a - d) * 60).toFixed(2).padStart(5, "0")}'${h}`; }
-  if (S.coord === "DMS") { const d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf); return `${d}°${String(m).padStart(2, "0")}'${((mf - m) * 60).toFixed(1).padStart(4, "0")}"${h}`; }
-  return `${a.toFixed(4)}°${h}`;
-}
+const fmtC = (v, pos, neg) => FlightCalc.fmtCoord(v, pos, neg, S.coord);
 const fmtLL = (la, lo) => `${fmtC(la, "N", "S")} ${fmtC(lo, "E", "W")}`;
 
-function parseUserCoords(raw) {
-  if (!raw) return null; const t = raw.trim().toUpperCase();
-  let m = t.match(/^(\d{2})(\d{2})(\d{2}(?:\.\d+)?)([NS])\s*(\d{3})(\d{2})(\d{2}(?:\.\d+)?)([EW])$/);
-  if (m) { let la = +m[1] + m[2] / 60 + m[3] / 3600, lo = +m[5] + m[6] / 60 + m[7] / 3600; if (m[4] === "S") la = -la; if (m[8] === "W") lo = -lo; return { lat: la, lon: lo }; }
-  const dms = [...t.matchAll(/(\d+(?:\.\d+)?)\s*[°D]\s*(\d+(?:\.\d+)?)\s*['′M]\s*(\d+(?:\.\d+)?)\s*(?:"|″|S(?=\s*[NSEW]))?\s*([NSEW])/g)];
-  if (dms.length === 2) { const v = dms.map(x => (+x[1] + x[2] / 60 + x[3] / 3600) * (/[SW]/.test(x[4]) ? -1 : 1)); return { lat: v[0], lon: v[1] }; }
-  const ddm = [...t.matchAll(/(\d+(?:\.\d+)?)\s*[°D]\s*(\d+(?:\.\d+)?)\s*['′M]?\s*([NSEW])/g)];
-  if (ddm.length === 2) { const v = ddm.map(x => (+x[1] + x[2] / 60) * (/[SW]/.test(x[3]) ? -1 : 1)); return { lat: v[0], lon: v[1] }; }
-  m = t.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?[,\s]+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/);
-  if (m) { let la = +m[1], lo = +m[3]; if (m[2] === "S") la = -Math.abs(la); if (m[4] === "W") lo = -Math.abs(lo); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return { lat: la, lon: lo }; }
-  return null;
-}
 function parseNotamCoords(text) {
   const re = /(\d{2})(\d{2})(\d{2}(?:\.\d+)?)([NS])\s*(\d{3})(\d{2})(\d{2}(?:\.\d+)?)([EW])/g; const pts = []; let m;
   while ((m = re.exec(text || ""))) { let la = +m[1] + m[2] / 60 + m[3] / 3600, lo = +m[5] + m[6] / 60 + m[7] / 3600; if (m[4] === "S") la = -la; if (m[8] === "W") lo = -lo; pts.push([la, lo]); }
@@ -867,7 +843,7 @@ function notamPopup(n, inList) { const v = notamValidity(n), now = new Date(), s
 let NSHAPES = [];
 function notamsAt(ll) {
   const p = [ll.lat, ll.lng];
-  return NSHAPES.filter(({ g }) => g.type === "circle" ? distNM(p[0], p[1], g.center[0], g.center[1]) <= g.r : g.type === "poly" ? inPoly(p, g.pts) : g.pts.some((q, i) => i < g.pts.length - 1 && segDistNM(p, q, g.pts[i + 1]) <= g.r))
+  return NSHAPES.filter(({ g }) => g.type === "circle" ? distNM(p[0], p[1], g.center[0], g.center[1]) <= g.r : g.type === "poly" ? inRing(p[0], p[1], g.pts) : g.pts.some((q, i) => i < g.pts.length - 1 && segDistNM(p, q, g.pts[i + 1]) <= g.r))
     .sort((a, b) => a.area - b.area).map(x => x.n);
 }
 function notamListPopup(ns) {
@@ -946,34 +922,19 @@ L_notam.on("add remove", () => setTimeout(renderFirChip));
 // 4. ROUTE, NAVLOG (WIND TRIANGLE), PROFILE
 // =========================================================================
 function computeLegs() {
-  const legs = []; const tas = num(S.tas), burn = num(S.burn), wd0 = num(S.wdir), ws0 = num(S.wspd);
-  let t = getEtd().getTime(), cumD = 0, cumH = 0;
-  for (let i = 0; i < state.route.length - 1; i++) {
-    const a = state.route[i], b = state.route[i + 1];
-    const dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon), lw = legWindFor(i), wd = lw ? lw.dir : wd0, ws = lw ? lw.spd : ws0;
-    let wca = 0, gs = tas;
-    if (tas > 0 && ws > 0) { const ang = toRad(wd - tc); const x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
-    const th = (tc + wca + 360) % 360, mh = toMag(th);
-    const h = gs > 0 ? dist / gs : 0; cumD += dist; cumH += h; t += h * 3600e3;
-    const msa = state.profile && state.profile.legMax[i] != null ? Math.ceil((state.profile.legMax[i] + 1000) / 100) * 100 : null;
-    legs.push({ i, a, b, dist, tc, mc: toMag(tc), wca, th, mh, gs, h, fuel: h * burn, eta: new Date(t), cumD, cumH, msa, wdir: wd, wspd: ws, wForecast: !!lw });
-  }
-  const trip = legs.reduce((s, l) => s + l.fuel, 0);
-  state.legs = legs; state.totals = { dist: cumD, h: cumH, trip, eta: legs.length ? legs[legs.length - 1].eta : null };
-  return legs;
+  const wind = i => legWindFor(i) || { dir: num(S.wdir), spd: num(S.wspd) };
+  const { legs, totals } = FlightCalc.navlog(state.route, { tas: num(S.tas), burn: num(S.burn), varW: num(S.varW), t0: getEtd().getTime(), wind });
+  legs.forEach((l, i) => { const w = wind(i), top = state.profile && state.profile.legMax[i];
+    l.msa = top != null ? Math.ceil((top + 1000) / 100) * 100 : null; l.wdir = w.dir; l.wspd = w.spd; l.wForecast = !!legWindFor(i); });
+  state.legs = legs; state.totals = totals; return legs;
 }
-function fuelPlan() {
-  const burn = num(S.burn), tas = num(S.tas), trip = state.totals.trip || 0;
-  const taxi = num(S.taxi), cont = trip * num(S.cont) / 100, reserve = burn * num(S.res) / 60, extra = num(S.extra);
-  let altn = 0, altnDist = 0, altnH = 0; const dest = state.route[state.route.length - 1], ap = AIRPORTS.find(a => a.icao === S.altn);
-  if (ap && dest && tas > 0) { altnDist = distNM(dest.lat, dest.lon, ap.lat, ap.lon); altnH = altnDist / tas; altn = altnH * burn; }
-  const req = taxi + trip + cont + altn + reserve + extra, fob = num(S.fob);
-  return { taxi, trip, cont, altn, altnDist, altnH, reserve, extra, req, fob, margin: fob - req, endur: burn > 0 ? fob / burn : 0, landFuel: fob - taxi - trip };
+function fuelPlan() {   // bad: why time and fuel cannot be worked out (text), else null — never call the fuel "enough" then
+  const dest = state.route[state.route.length - 1], ap = AIRPORTS.find(a => a.icao === S.altn), b = state.totals.bad;
+  const o = { burn: num(S.burn), tas: num(S.tas), trip: state.totals.trip || 0, taxi: num(S.taxi), contPct: num(S.cont), resMin: num(S.res), extra: num(S.extra), fob: num(S.fob), altnDist: ap && dest && num(S.tas) > 0 ? distNM(dest.lat, dest.lon, ap.lat, ap.lon) : 0 };
+  return { ...o, ...FlightCalc.fuelPlan(o), bad: !b ? null : b.why === "tas" ? "ยังไม่ได้ใส่ TAS" : `ลมแรงเกินกว่าจะบินขา ${b.leg} ได้ด้วย TAS นี้ — ตรวจค่าลมและ TAS` };
 }
 function weightCalc() {
-  const fp = fuelPlan(); const zfw = num(S.bew) + num(S.crew) + num(S.pax) + num(S.cargo);
-  const tow = zfw + Math.max(0, fp.fob - fp.taxi), lw = tow - fp.trip, mtow = num(S.mtow);
-  return { zfw, tow, lw, mtow, margin: mtow - tow, maxFuel: mtow > 0 ? mtow - zfw + fp.taxi : 0 };
+  const fp = fuelPlan(); return FlightCalc.weights({ bew: num(S.bew), crew: num(S.crew), pax: num(S.pax), cargo: num(S.cargo), fob: fp.fob, taxi: fp.taxi, trip: fp.trip, mtow: num(S.mtow) });
 }
 
 // ---- route undo / redo: every route change (add, insert, drag, delete, reorder, reverse, clear, import)
@@ -1150,9 +1111,9 @@ function renderRoute() {
   const bn = $("fuel-status-banner");
   if (L2.length && num(S.burn) > 0 && num(S.fob) > 0) {
     bn.classList.remove("hidden");
-    const ok = fp.margin >= 0;
+    const ok = !fp.bad && fp.margin >= 0;
     bn.className = `text-[12px] rounded-xl px-2.5 py-2 border ${ok ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-300" : "bg-rose-950/40 border-rose-500/50 text-rose-300"}`;
-    bn.textContent = ok ? `เชื้อเพลิงพอ: ต้องการ ${fmt(fp.req)} lb (รวมสำรอง) • FOB ${fmt(fp.fob)} lb • เหลือเกิน ${fmt(fp.margin)} lb` : `เชื้อเพลิงไม่พอ: ต้องการ ${fmt(fp.req)} lb แต่มี ${fmt(fp.fob)} lb — ขาด ${fmt(-fp.margin)} lb`;
+    bn.textContent = fp.bad ? `คำนวณน้ำมันไม่ได้: ${fp.bad}` : ok ? `เชื้อเพลิงพอ: ต้องการ ${fmt(fp.req)} lb (รวมสำรอง) • FOB ${fmt(fp.fob)} lb • เหลือเกิน ${fmt(fp.margin)} lb` : `เชื้อเพลิงไม่พอ: ต้องการ ${fmt(fp.req)} lb แต่มี ${fmt(fp.fob)} lb — ขาด ${fmt(-fp.margin)} lb`;
   } else bn.classList.add("hidden");
 
   renderFuelTab(); renderBrief(); drawProfile();
@@ -1290,7 +1251,8 @@ function bar(val, max, color) { const p = max > 0 ? Math.min(100, val / max * 10
 function renderFuelTab() {
   const fp = fuelPlan(), ap = AIRPORTS.find(a => a.icao === S.altn), burn = num(S.burn);
   const row = (k, v, sub, cls = "") => `<div class="flex items-baseline justify-between py-1.5 border-b border-[#1c2638] ${cls}"><span>${k}${sub ? ` <span class="text-[11px] text-slate-500">${sub}</span>` : ""}</span><span class="mono">${fmt(v)} lb <span class="text-slate-500 text-[11px]">${burn > 0 ? hhmm(v / burn) : ""}</span></span></div>`;
-  $("fuel-plan").innerHTML = (num(S.burn) > 0 ? `
+  if (fp.bad && burn > 0) $("fuel-plan").innerHTML = `<p class="text-[12.5px] text-rose-300">คำนวณน้ำมันไม่ได้: ${fp.bad}</p>`;
+  else $("fuel-plan").innerHTML = (num(S.burn) > 0 ? `
     ${row("Start / Taxi / Hover", fp.taxi)}
     ${row("Trip fuel", fp.trip, state.legs.length ? `${state.totals.dist.toFixed(1)} NM` : "ยังไม่มีเส้นทาง")}
     ${row("Contingency", fp.cont, `${num(S.cont)}% ของ trip`)}
@@ -1310,7 +1272,7 @@ function renderFuelTab() {
     <div class="grid grid-cols-3 gap-1.5">
       <div class="stat"><span>Zero fuel wt</span><b>${fmt(w.zfw)}</b></div>
       <div class="stat"><span>Takeoff wt</span><b class="${w.margin >= 0 ? "" : "!text-rose-400"}">${fmt(w.tow)}</b></div>
-      <div class="stat"><span>Landing wt</span><b>${fmt(w.lw)}</b></div>
+      <div class="stat"><span>Landing wt</span><b>${fp.bad ? "--" : fmt(w.lw)}</b></div>
     </div>
     <div class="mt-2 flex justify-between text-[12px]"><span class="text-slate-400">TOW / MTOW ${fmt(w.mtow)} lb</span><span class="mono ${w.margin >= 0 ? "text-emerald-300" : "text-rose-400"}">${w.margin >= 0 ? "เหลือ " + fmt(w.margin) : "เกิน " + fmt(-w.margin)} lb</span></div>
     ${bar(w.tow, w.mtow, w.margin >= 0 ? (w.margin < w.mtow * .03 ? "#f5a524" : "#22c55e") : "#ef4444")}
@@ -1321,21 +1283,6 @@ function renderFuelTab() {
 // =========================================================================
 // 6. BRIEFING: GO/NO-GO, SUN, NOTAM ON ROUTE, WX
 // =========================================================================
-function sunTimes(date, lat, lon, zenith) {
-  const ymd = date.toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" }).split("-").map(Number);
-  const N = Math.round((Date.UTC(ymd[0], ymd[1] - 1, ymd[2]) - Date.UTC(ymd[0], 0, 0)) / 864e5), lh = lon / 15;
-  const calc = rise => {
-    const t = N + ((rise ? 6 : 18) - lh) / 24, M = .9856 * t - 3.289;
-    let Lg = (M + 1.916 * Math.sin(toRad(M)) + .02 * Math.sin(toRad(2 * M)) + 282.634 + 360) % 360;
-    let RA = (toDeg(Math.atan(.91764 * Math.tan(toRad(Lg)))) + 360) % 360; RA += Math.floor(Lg / 90) * 90 - Math.floor(RA / 90) * 90; RA /= 15;
-    const sd = .39782 * Math.sin(toRad(Lg)), cd = Math.cos(Math.asin(sd)), cH = (Math.cos(toRad(zenith)) - sd * Math.sin(toRad(lat))) / (cd * Math.cos(toRad(lat)));
-    if (cH > 1 || cH < -1) return null;
-    const H = (rise ? 360 - toDeg(Math.acos(cH)) : toDeg(Math.acos(cH))) / 15, T = H + RA - .06571 * t - 6.622;
-    const local = ((T - lh + 7) % 24 + 24) % 24;
-    return new Date(Date.UTC(ymd[0], ymd[1] - 1, ymd[2]) - 7 * 3600e3 + local * 3600e3);
-  };
-  return { rise: calc(true), set: calc(false) };
-}
 function routeNotamHits() {
   const r = state.route; if (r.length < 1) return [];
   const pts = [];
@@ -1347,7 +1294,7 @@ function routeNotamHits() {
     for (const s of pts) {
       let d;
       if (g.type === "circle") d = distNM(s.p[0], s.p[1], g.center[0], g.center[1]) - g.r;
-      else if (g.type === "poly") { if (inPoly(s.p, g.pts)) d = -1; else { d = Infinity; for (let i = 0; i < g.pts.length - 1; i++) d = Math.min(d, segDistNM(s.p, g.pts[i], g.pts[i + 1])); } }
+      else if (g.type === "poly") d = polyDistNM(s.p, g.pts);
       else { d = Infinity; for (let i = 0; i < g.pts.length - 1; i++) d = Math.min(d, segDistNM(s.p, g.pts[i], g.pts[i + 1])); d -= g.r; }
       if (d < best) { best = d; leg = s.leg; } if (d <= 0) inside = true;
     }
@@ -1393,6 +1340,7 @@ function renderBrief() {
   if (!(num(S.tas) > 0 && num(S.burn) > 0)) add("warn", "ข้อมูลสมรรถนะไม่ครบ", "ใส่ TAS และอัตราสิ้นเปลือง");
   else if (r.length >= 2) {
     if (num(S.fob) <= 0) add("warn", "ยังไม่ได้ใส่ FOB", "แท็บน้ำมัน/น้ำหนัก");
+    else if (fp.bad) add("stop", "เชื้อเพลิง", `คำนวณไม่ได้: ${fp.bad}`);
     else add(fp.margin >= 0 ? "go" : "stop", "เชื้อเพลิง", fp.margin >= 0 ? `เหลือเกินขั้นต่ำ ${fmt(fp.margin)} lb` : `ขาด ${fmt(-fp.margin)} lb จากขั้นต่ำ ${fmt(fp.req)} lb`);
   }
   if (w.mtow > 0 && num(S.bew) > 0) add(w.margin >= 0 ? "go" : "stop", "น้ำหนักขึ้นบิน", w.margin >= 0 ? `${fmt(w.tow)} / ${fmt(w.mtow)} lb` : `เกิน MTOW ${fmt(-w.margin)} lb`);
@@ -1646,7 +1594,6 @@ async function fetchLegWinds(silent) {
     return true;
   } catch (_) { if (!silent) toast("ดึงลมพยากรณ์แยกขาไม่ได้"); return false; }
 }
-function windComp(wd, ws, tc) { const a = toRad(wd - tc); return { head: ws * Math.cos(a), cross: ws * Math.sin(a) }; }   // head > 0 = headwind, cross > 0 = from the right
 function renderLegWindNote() {
   const w = state.legWinds, ok = w && w.key === legWindKey();
   $("legwind-note").textContent = ok ? `ลมพยากรณ์แยกขา ${w.list.length} ขา • ${w.lv === "10m" ? "ผิวพื้น 10 m" : w.lv} • ดึงเมื่อ ${ict(new Date(w.at))} น.` : S.legWind ? "ยังไม่มีลมแยกขาสำหรับเส้นทาง/ความสูงนี้ — กด \"ดึงลมพยากรณ์\"" : "ปิดอยู่ — ทุกขาใช้ลมด้านบน";
@@ -1800,57 +1747,6 @@ function renderCwps() {
     : `<div class="text-[12px] text-slate-400 text-center py-2">ยังไม่มี — แตะแผนที่แล้วกด "บันทึก WP" หรือ "+ สร้าง"</div>`;
   populateSelectors();
 }
-// Police aviation units (Thai Police Aviation Division + the 21 provincial units listed by th.wikipedia "กองบินตำรวจ").
-// + pins found on Google Maps. Positions were looked up one by one on Google Maps (Dec 2026), not surveyed. Lampang and
-// Songkhla have no pin: they sit at the town / airfield with "?" in front of the name (w.est) until the user moves them.
-// [key, name, lat, lon, estimated, where]
-const POLICE_AIR = [
-  ["HQ", "กองบินตำรวจ", 13.8597, 100.6375, 0, "จุดรายงาน VFR TPAD ในแอป"],
-  ["PSL", "หน่วยบินตร.พิษณุโลก", 16.7769, 100.2236, 0, "หมุด Google Maps ธ.ค. 2026 — ตรงกับ OpenStreetMap"],
-  ["KAN", "หน่วยบินตร.กาญจนบุรี", 14.0355, 99.5196, 0, "หมุด Google Maps ธ.ค. 2026 — มีหมุดแห่งใหม่อีกจุด ตรวจว่าใช้แห่งไหน"],
-  ["KN2", "หน่วยบินตร.กาญจน์ใหม่", 14.1139, 99.6630, 0, "หมุด Google Maps ธ.ค. 2026 — หน่วยบินตำรวจกาญจนบุรีแห่งใหม่ ตรวจว่าย้ายมาแล้วหรือยัง"],
-  ["CHB", "หน่วยบินตร.จันทบุรี", 12.6912, 102.2017, 0, "หมุด Google Maps ธ.ค. 2026 — ค่าย ตชด.11 อ.มะขาม"],
-  ["ARN", "หน่วยบินตร.อรัญประเทศ", 13.7294, 102.5157, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["HHN", "หน่วยบินตร.หัวหิน", 12.6815, 99.9582, 0, "หมุด Google Maps ธ.ค. 2026 — อ.ชะอำ"],
-  ["NMA", "หน่วยบินตร.นครราชสีมา", 15.0355, 102.1401, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["NSR", "หน่วยบินตร.หนองสาหร่าย", 14.6960, 101.4908, 0, "หมุด Google Maps ธ.ค. 2026 — ไม่อยู่ในรายชื่อของวิกิพีเดีย"],
-  ["KKN", "หน่วยบินตร.ขอนแก่น", 16.4475, 102.8340, 0, "หมุด Google Maps ธ.ค. 2026 (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["UDN", "หน่วยบินตร.อุดรธานี", 17.3826, 102.8396, 0, "หมุด Google Maps ธ.ค. 2026 — ต.หนองบัว"],
-  ["UBN", "หน่วยบินตร.อุบลราชธานี", 15.2570, 104.8442, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["NKP", "หน่วยบินตร.นครพนม", 17.4110, 104.7773, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["SRN", "หน่วยบินตร.สุรินทร์", 14.8464, 103.4644, 0, "หมุด Google Maps ธ.ค. 2026 — ชื่อหมุด: หน่วยบินเฉพาะกิจ (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["NSN", "หน่วยบินตร.นครสวรรค์", 15.6718, 100.1378, 0, "หมุด Google Maps ธ.ค. 2026 — สนามบินนครสวรรค์"],
-  ["TAK", "หน่วยบินตร.ตาก", 16.8029, 99.0581, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["LPG", "หน่วยบินตร.ลำปาง", 18.2899, 99.4959, 1, "ตัวเมืองลำปาง"],
-  ["CMI", "หน่วยบินตร.เชียงใหม่", 19.1690, 98.9589, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่แตง (ที่เดิม อ.แม่ริม ขึ้นว่าปิดถาวร)"],
-  ["CRI", "หน่วยบินตร.เชียงราย", 20.1154, 99.8721, 0, "หมุด Google Maps ธ.ค. 2026 — อ.แม่จัน"],
-  ["SNI", "หน่วยบินตร.สุราษฎร์ธานี", 9.1135, 99.2299, 0, "หมุด Google Maps ธ.ค. 2026 — อ.พุนพิน (ภาพดาวเทียมเห็นลานจอดไม่ชัด)"],
-  ["PKT", "หน่วยบินตร.ภูเก็ต", 8.1812, 98.2963, 0, "หมุด Google Maps ธ.ค. 2026 — ต.ไม้ขาว"],
-  ["TSG", "หน่วยบินตร.ทุ่งสง", 8.1682, 99.7121, 0, "หมุด Google Maps ธ.ค. 2026"],
-  ["SKA", "หน่วยบินตร.สงขลา", 7.1865, 100.6081, 1, "สนามบินสงขลา (หน่วยอยู่ที่สนามบิน ไม่ทราบจุดแน่นอน)"],
-  ["YLA", "หน่วยบินตร.ยะลา", 6.5290, 101.2827, 0, "หมุด Google Maps ธ.ค. 2026"]
-];
-$("btn-police-air").onclick = () => {
-  // already there (moved / renamed ones too: matched by key) are left alone
-  const has = new Set(state.cwps.map(c => c.pu)), names = new Set(state.cwps.map(c => c.id.toLowerCase()));
-  const add = POLICE_AIR.map(([pu, n, lat, lon, est, src]) => ({ id: (est ? "?" : "") + n, name: (est ? "?" : "") + n, lat, lon, elev: 0, pu, est, src, base: n })).filter(w => !has.has(w.pu) && !names.has(w.id.toLowerCase()) && !names.has(w.base.toLowerCase()));
-  // estimated points the user has not moved yet, whose position is known now
-  const known = new Map(POLICE_AIR.filter(u => !u[4]).map(u => [u[0], u])), fix = state.cwps.filter(c => c.est && known.has(c.pu));
-  if (!add.length && !fix.length) return toast("มีหน่วยบินตำรวจครบทุกจุดแล้ว");
-  const n = add.filter(w => w.est).length;
-  const what = [add.length && `เพิ่มหน่วยบินตำรวจ ${add.length} จุด`, fix.length && `ย้ายจุด "?" เดิม ${fix.length} จุดไปตำแหน่งที่พบ`].filter(Boolean).join(" และ ");
-  if (!confirm(`${what}?\n\nตำแหน่งมาจากหมุด Google Maps ยังไม่ได้ตรวจจากหน้างาน ตรวจกับภาพดาวเทียมก่อนใช้นำทาง${n ? `\n${n} จุดที่ขึ้นต้นด้วย "?" ยังไม่ทราบตำแหน่งจริง ห้ามใช้นำทาง` : ""}`)) return;
-  const t = Date.now() + 1; let inRoute = 0;
-  for (const c of fix) {
-    const [, , lat, lon, , src] = known.get(c.pu), old = c.id, plain = old.replace(/^\?\s*/, ""), id = plain && !names.has(plain.toLowerCase()) ? plain : old;
-    if (id !== old) forget(K.wps, { ...c });
-    Object.assign(c, { id, name: id, lat, lon, est: 0, src, t });
-    state.route.forEach(w => { if (w.kind === "CW" && w.id === old) { Object.assign(w, { id, name: id, lat, lon }); inRoute++; } });
-  }
-  add.forEach(({ base, ...w }) => state.cwps.push({ ...w, t })); saveList(K.wps); if (inRoute) afterRouteChange();
-  if (!$("tg-cwp").checked) $("tg-cwp").click();
-  map.fitBounds(L.latLngBounds([...add, ...fix].map(w => [w.lat, w.lon])), { padding: [30, 30] }); if (!isLg()) setSheet("peek"); toast(`${what} แล้ว`);
-};
 window.delCwp = i => { const [c] = state.cwps.splice(i, 1); if (c) forget(K.wps, c); saveList(K.wps); map.closePopup(); };
 $("saved-wp-list").addEventListener("click", e => { const a = e.target.closest("[data-cwa]"), f = e.target.closest("[data-cwf]"), d = e.target.closest("[data-cwd]"); if (a) window.addKey("CW:" + a.dataset.cwa); if (f) { const i = +f.dataset.cwf, c = state.cwps[i]; map.flyTo([c.lat, c.lon], 12); if (!isLg()) setSheet("peek"); map.once("moveend", () => L.popup({ offset: [0, -6], maxWidth: 320 }).setLatLng([c.lat, c.lon]).setContent(cwpPopup(c, i)).openOn(map)); } if (d) window.delCwp(+d.dataset.cwd); });
 // coordinate entry in DD / DDM / DMS (mkCE): one numeric box per part (numeric keypad on phones / tablets), N/S and
@@ -2130,8 +2026,7 @@ map.on("popupopen", e => fillElev(e.popup.getElement()));
 // =========================================================================
 const MS = { on: false, m: map, a: null, b: null, line: null, lbl: null, ma: null, mb: null, grp: L.layerGroup() };   // m = map being measured on (main or fly map)
 function msLeg(tc, dist) {
-  const tas = num(S.tas), burn = num(S.burn), wd = num(S.wdir), ws = num(S.wspd); let wca = 0, gs = tas;
-  if (tas > 0 && ws > 0) { const ang = toRad(wd - tc), x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
+  const tas = num(S.tas), burn = num(S.burn), wd = num(S.wdir), ws = num(S.wspd); const { wca, gs } = windTriangle(tas, tc, wd, ws);
   const h = gs > 0 ? dist / gs : 0; return { mh: toMag((tc + wca + 360) % 360), mc: toMag(tc), gs, h, fuel: h * burn };
 }
 function msHtml() {
@@ -2317,7 +2212,6 @@ const flyTarget = i => { state.fly.target = i; saveFly(); fillFlyWp(); drawFlySt
 $("fly-wp").onchange = e => { if (e.target.value === "dto") return; if (state.fly.dto) { state.fly.dto = null; } flyTarget(+e.target.value); };
 $("fly-prev").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target > 1) flyTarget(state.fly.target - 1); };
 $("fly-next").onclick = () => { if (state.fly.dto) return cancelDto(); if (state.fly.target < state.route.length - 1) flyTarget(state.fly.target + 1); };
-function alongTrackNM(p, a, b) { const d13 = distNM(a.lat, a.lon, p.lat, p.lon) / 3440.065, x = xteNM(p, a, b) / 3440.065; return Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(x)))) * 3440.065 * (Math.cos(toRad(brgT(a.lat, a.lon, p.lat, p.lon) - brgT(a.lat, a.lon, b.lat, b.lon))) < 0 ? -1 : 1); }
 function updateFly() {
   const r = state.route, f = state.fly, g = state.gps, nav = navLeg(), tgt = nav.to, prev = nav.from;
   const leg = nav.dto ? (prev && tgt ? planLeg(prev, tgt) : null) : state.legs[f.target - 1], dest = nav.dto && nav.idx == null ? tgt : r[r.length - 1];
@@ -2451,8 +2345,7 @@ function updateInstruments(n) {
 // state.fly.dto = { id, name, lat, lon, from:{lat,lon}, idx (route index or null), at }
 function planLeg(a, b) {   // wind-corrected leg data for an arbitrary leg (same maths as computeLegs)
   const tas = num(S.tas), wd = num(S.wdir), ws = num(S.wspd), dist = distNM(a.lat, a.lon, b.lat, b.lon), tc = brgT(a.lat, a.lon, b.lat, b.lon);
-  let wca = 0, gs = tas;
-  if (tas > 0 && ws > 0) { const ang = toRad(wd - tc), x = ws / tas * Math.sin(ang); if (Math.abs(x) < 1) { wca = toDeg(Math.asin(x)); gs = tas * Math.cos(toRad(wca)) - ws * Math.cos(ang); } else gs = 0; }
+  const { wca, gs } = windTriangle(tas, tc, wd, ws);
   return { dist, tc, mc: toMag(tc), wca, mh: toMag((tc + wca + 360) % 360), gs };
 }
 function navLeg() {
@@ -2533,7 +2426,7 @@ $("fly-dto").onclick = () => openDtoSheet(); $("btn-dto").onclick = () => openDt
 // =========================================================================
 // 13. TOOLS
 // =========================================================================
-function calcDA() { const e = num($("da-elev").value), q = num($("da-qnh").value) || 1013.25, t = num($("da-oat").value); const pa = e + (1013.25 - q) * 30, isa = 15 - 2 * pa / 1000, da = pa + 120 * (t - isa); $("da-pa").textContent = `${fmt(pa)} ft`; $("da-isa").textContent = `${t - isa >= 0 ? "+" : ""}${(t - isa).toFixed(0)}°C`; $("da-out").textContent = `${fmt(da)} ft`; }
+function calcDA() { const e = num($("da-elev").value), q = num($("da-qnh").value) || 1013.25, t = num($("da-oat").value); const { pa, isaDev, da } = FlightCalc.densityAlt(e, q, t); $("da-pa").textContent = `${fmt(pa)} ft`; $("da-isa").textContent = `${isaDev >= 0 ? "+" : ""}${isaDev.toFixed(0)}°C`; $("da-out").textContent = `${fmt(da)} ft`; }
 ["da-elev", "da-qnh", "da-oat"].forEach(id => $(id).addEventListener("input", calcDA));
 function calcWC() { const r = num($("wc-rwy").value), d = num($("wc-dir").value), s = num($("wc-spd").value), a = toRad(d - r); const hw = s * Math.cos(a), xw = s * Math.sin(a); $("wc-out").innerHTML = `<span class="${hw >= 0 ? "text-emerald-300" : "text-rose-400"}">${hw >= 0 ? "Headwind" : "Tailwind"} ${Math.abs(hw).toFixed(0)} kt</span> • <span class="text-amber-300">Crosswind ${Math.abs(xw).toFixed(0)} kt จาก${xw >= 0 ? "ขวา" : "ซ้าย"}</span>`; }
 ["wc-rwy", "wc-dir", "wc-spd"].forEach(id => $(id).addEventListener("input", calcWC));
@@ -2554,7 +2447,7 @@ function printLog(withBrief) {
   const end = state.route[state.route.length - 1], sun = sunTimes(etd, end.lat, end.lon, 90.833);
   const th = "padding:4px 6px;border-bottom:2px solid #0f172a;text-align:left;font-size:10px", td = "padding:4px 6px;border-bottom:1px solid #cbd5e1;font-family:monospace", h3 = "font-size:12px;font-weight:700;border-bottom:2px solid #0f172a;margin:12px 0 4px;padding-bottom:2px";
   let rem = fp.fob - fp.taxi;
-  const legRows = state.legs.map(l => { rem -= l.fuel; return `<tr><td style="${td}">${l.i + 1}</td><td style="${td};font-family:sans-serif;font-weight:700">${esc(l.a.id)} → ${esc(l.b.id)}</td><td style="${td}">${pad3(l.tc)}</td><td style="${td};font-weight:700">${pad3(l.mh)}</td><td style="${td}">${l.dist.toFixed(1)}</td><td style="${td}">${Math.round(l.gs)}</td><td style="${td}">${hhmm(l.h)}</td><td style="${td}">${ict(l.eta)}</td><td style="${td}">${fmt(l.fuel)}</td><td style="${td};color:${rem < fp.reserve ? "#dc2626" : "#047857"}">${fmt(rem)}</td><td style="${td}">${l.msa ? fmt(l.msa) : ""}</td><td style="${td};border-left:1px dashed #94a3b8"></td><td style="${td};border-left:1px dashed #94a3b8"></td></tr>`; }).join("");
+  const legRows = state.legs.map(l => { rem -= l.fuel; return `<tr><td style="${td}">${l.i + 1}</td><td style="${td};font-family:sans-serif;font-weight:700">${esc(l.a.id)} → ${esc(l.b.id)}</td><td style="${td}">${pad3(l.tc)}</td><td style="${td};font-weight:700">${pad3(l.mh)}</td><td style="${td}">${l.dist.toFixed(1)}</td><td style="${td}">${Math.round(l.gs)}</td><td style="${td}">${hhmm(l.h)}</td><td style="${td}">${fp.bad ? "—" : ict(l.eta)}</td><td style="${td}">${fp.bad ? "—" : fmt(l.fuel)}</td><td style="${td};color:${rem < fp.reserve ? "#dc2626" : "#047857"}">${fp.bad ? "—" : fmt(rem)}</td><td style="${td}">${l.msa ? fmt(l.msa) : ""}</td><td style="${td};border-left:1px dashed #94a3b8"></td><td style="${td};border-left:1px dashed #94a3b8"></td></tr>`; }).join("");
   const wpRows = state.route.map((x, i) => { const ap = AIRPORTS.find(a => a.icao === x.id); return `<tr><td style="${td}">${i + 1}</td><td style="${td};font-weight:700">${esc(x.id)}</td><td style="${td}">${fmtLL(x.lat, x.lon)}</td><td style="${td}">${x.elev ? fmt(x.elev) : ""}</td><td style="${td}">${vorFixStr(x.lat, x.lon)}</td><td style="${td};font-size:9px">${ap ? Object.entries(ap.atc).map(([k, v]) => `${atcName(k)} ${esc(v)}`).join(" • ") : ""}</td></tr>`; }).join("");
   const box = (k, v) => `<div style="border:1px solid #cbd5e1;border-radius:4px;padding:4px 6px"><div style="font-size:8px;color:#64748b">${k}</div><div style="font-size:11px;font-weight:700;font-family:monospace">${v}</div></div>`;
   const wxIcaos = [state.route[0].id, end.id, S.altn].filter((v, i, a) => v && a.indexOf(v) === i && AIRPORTS.some(x => x.icao === v));
@@ -2564,7 +2457,7 @@ function printLog(withBrief) {
     <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f172a;padding-bottom:6px"><div><div style="font-size:18px;font-weight:800">THAI HELI-VFR FLIGHT LOG</div><div style="color:#475569">${esc(HELI_PRESETS[S.preset]?.name || "Custom")} • ${esc(state.route.map(x => x.id).join(" → "))}</div></div><div style="text-align:right;font-family:monospace">ETD ${ict(etd)} ICT / ${utc(etd)}<br/>ETA ${ict(T.eta)} ICT / ${utc(T.eta)}<br/>Printed ${new Date().toISOString().slice(0, 16).replace("T", " ")}Z</div></div>
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px">${box("TAS / ALT", `${num(S.tas)} kt / ${fmt(num(S.alt))} ft`)}${box("WIND (°T)", `${pad3(num(S.wdir))}/${num(S.wspd)} kt`)}${box("VAR", `${num(S.varW)}°${num(S.varW) >= 0 ? "W" : "E"}`)}${box("DIST / ETE", `${T.dist.toFixed(1)} NM / ${hhmm(T.h)}`)}${box("SUNSET DEST", ict(sun.set))}${box("TOW / MTOW", w.mtow ? `${fmt(w.tow)} / ${fmt(w.mtow)}` : "—")}</div>
     <div style="${h3}">NAVIGATION LOG</div><table style="width:100%;border-collapse:collapse"><thead><tr>${["#", "FROM → TO", "TC", "MH", "NM", "GS", "ETE", "ETA", "FUEL", "REM", "MSA", "ATA", "NOTES"].map(x => `<th style="${th}">${x}</th>`).join("")}</tr></thead><tbody>${legRows}</tbody></table>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><div style="${h3}">FUEL PLAN (lbs)</div><table style="width:100%;border-collapse:collapse">${[["Start/Taxi", fp.taxi], ["Trip", fp.trip], [`Contingency ${num(S.cont)}%`, fp.cont], [`Alternate ${esc(S.altn || "—")}`, fp.altn], [`Final reserve ${num(S.res)} min`, fp.reserve], ["Extra", fp.extra], ["REQUIRED", fp.req], ["FOB", fp.fob], ["MARGIN", fp.margin]].map(([k, v]) => `<tr><td style="${td};font-family:sans-serif">${k}</td><td style="${td};text-align:right;font-weight:${k === "REQUIRED" || k === "MARGIN" ? 800 : 400};color:${k === "MARGIN" && v < 0 ? "#dc2626" : "inherit"}">${fmt(v)}</td></tr>`).join("")}</table></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><div style="${h3}">FUEL PLAN (lbs)</div><table style="width:100%;border-collapse:collapse">${[["Start/Taxi", fp.taxi], ["Trip", fp.trip], [`Contingency ${num(S.cont)}%`, fp.cont], [`Alternate ${esc(S.altn || "—")}`, fp.altn], [`Final reserve ${num(S.res)} min`, fp.reserve], ["Extra", fp.extra], ["REQUIRED", fp.req], ["FOB", fp.fob], ["MARGIN", fp.margin]].map(([k, v]) => [k, fp.bad && /^(Trip|Cont|Alt|REQ|MAR)/.test(k) ? NaN : v]).map(([k, v]) => `<tr><td style="${td};font-family:sans-serif">${k}</td><td style="${td};text-align:right;font-weight:${k === "REQUIRED" || k === "MARGIN" ? 800 : 400};color:${k === "MARGIN" && v < 0 ? "#dc2626" : "inherit"}">${isNaN(v) ? "—" : fmt(v)}</td></tr>`).join("")}</table></div>
     <div><div style="${h3}">ATIS / CLEARANCE</div><div style="border:1px solid #cbd5e1;min-height:110px;padding:6px;font-family:monospace;white-space:pre-wrap">ATIS ${esc($("pad-atis").value)}  WIND ${esc($("pad-wind").value)}  QNH ${esc($("pad-qnh").value)}  SQ ${esc($("pad-sq").value)}\n${esc($("pad-notes").value)}</div></div></div>
     ${wxRows ? `<div style="${h3}">WEATHER (METAR/TAF — ${esc(state.metarSrc || "NOAA")})</div>${wxRows}` : ""}
     <div style="${h3}">WAYPOINTS & FREQUENCIES</div><table style="width:100%;border-collapse:collapse"><thead><tr>${["#", "IDENT", "COORDINATES", "ELEV", "VOR FIX", "ATS FREQ"].map(x => `<th style="${th}">${x}</th>`).join("")}</tr></thead><tbody>${wpRows}</tbody></table>
@@ -2940,8 +2833,6 @@ map.on("zoomend moveend", () => { if (ASP.d) aspLabels(); });
 setInterval(() => { if (ASP.d) drawAirspace(); }, 5 * 60e3);   // active / inactive styling follows the clock
 tg("tg-asp-adiz", ASP.groups.ADIZ, on => { if (on) loadAirspace().catch(() => {}); });
 Object.entries(ASP_TG).forEach(([t, id]) => tg(id, ASP.groups[t], on => { if (on) loadAirspace().catch(() => {}); aspLabels(); }));
-// point-in-polygon (ray casting on lon/lat)
-function inRing(lat, lon, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
 function aspAt(lat, lon) { return ASP.d ? ASP.d.areas.filter(a => a.ring && a.bb.contains([lat, lon]) && inRing(lat, lon, a.ring)) : []; }
 // ---- activity time (AIP "Time of activity", UTC) ----
 // Status at a moment: "on" active, "off" inactive, "notam" activated only by NOTAM (none found), "unk" cannot tell.
@@ -3011,12 +2902,11 @@ function aspDetail(a) {
     <div class="text-slate-500">ที่มา: AIP Thailand ENR 5.1, AIRAC ${esc(ASP.d.airac)} — ตรวจ NOTAM/AUP ก่อนบิน</div></div></details>`;
 }
 function aspPopupHtml(lat, lon) { const hit = aspAt(lat, lon); if (!hit.length) return ""; return `<div class="border-t border-[#1c2638] pt-1.5 space-y-1" data-asp="${lat},${lon}"><div class="text-[11px] text-slate-400">ห้วงอากาศที่จุดนี้</div>${hit.map(aspDetail).join("")}</div>`; }
-// ---- route check: sample each leg every ~0.5 NM, compare with planned cruise altitude ----
+// ---- route check: every area a leg touches, compared with the planned cruise altitude ----
 function aspRouteCheck() {
   if (!ASP.d || state.route.length < 2) return null; const alt = num(S.alt), hits = new Map();
-  for (let i = 0; i < state.route.length - 1; i++) { const a = state.route[i], b = state.route[i + 1], d = distNM(a.lat, a.lon, b.lat, b.lon), n = Math.max(1, Math.ceil(d / .5));
-    for (let k = 0; k <= n; k++) { const f = k / n, lat = a.lat + (b.lat - a.lat) * f, lon = a.lon + (b.lon - a.lon) * f;
-      aspAt(lat, lon).forEach(ar => { const h = hits.get(ar.i) || { a: ar, legs: new Set() }; h.legs.add(i + 1); hits.set(ar.i, h); }); } }
+  for (let i = 0; i < state.route.length - 1; i++) { const a = state.route[i], b = state.route[i + 1], A = [a.lat, a.lon], B = [b.lat, b.lon], bb = L.latLngBounds(A, B);
+    ASP.d.areas.forEach(ar => { if (ar.ring && ar.bb.intersects(bb) && legInRing(A, B, ar.ring)) { const h = hits.get(ar.i) || { a: ar, legs: new Set() }; h.legs.add(i + 1); hits.set(ar.i, h); } }); }
   const t0 = getEtd(), t1 = state.totals && state.totals.eta && state.totals.eta > t0 ? state.totals.eta : new Date(+t0 + 3600e3);
   const out = [...hits.values()].map(h => { const lo = h.a.lower.ft ?? 0, up = h.a.upper.ft ?? 99999; return { ...h, vert: alt > 0 ? (alt >= lo && alt <= up) : null, act: aspStatusDuring(h.a, t0, t1) }; });
   const rank = { P: 0, R: 1, D: 2, TRA: 3 }; out.sort((x, y) => rank[x.a.type] - rank[y.a.type]); return out;
@@ -3209,7 +3099,7 @@ function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocal
 // =========================================================================
 // 17. PWA SHELL — install, updates, offline status, offline maps, backup/GPX
 // =========================================================================
-const APP_VERSION = "4.0.0";
+const APP_VERSION = "dev";   // set by the build from data/changelog.json
 const UA = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = /Android/i.test(UA);
@@ -3247,6 +3137,18 @@ $("app-modal").addEventListener("click", e => { if (e.target.closest("[data-clos
 $("btn-shortcuts").onclick = () => $("shortcuts-list").classList.toggle("hidden");
 $("app-version").textContent = APP_VERSION;
 $("app-build").textContent = document.documentElement.dataset.build || "dev";
+// version history: the newest entries first, the rest on request
+$("btn-changelog").onclick = async () => {
+  const box = $("changelog-list"); if (!box.classList.toggle("hidden") && !box.childElementCount) {
+    box.innerHTML = '<p class="text-slate-400">กำลังโหลด…</p>';
+    try {
+      const r = await fetch("./data/changelog.json"); if (!r.ok) throw new Error(r.status);
+      const L = await r.json(), row = e => `<div><b class="mono text-amber-300">v${esc(e.v)}</b> <span class="mono text-slate-400">${esc(e.date.split("-").reverse().join("/"))}</span>${e.v === APP_VERSION ? ' <span class="text-emerald-300">• ใช้อยู่</span>' : ""}${e.items.map(t => `<div class="pl-3">– ${esc(t)}</div>`).join("")}</div>`;
+      box.innerHTML = L.slice(0, 5).map(row).join("") + (L.length > 5 ? `<button type="button" class="btn btn-sm w-full">ดูเวอร์ชันก่อนหน้าอีก ${L.length - 5} รายการ</button>` : "");
+      const b = box.querySelector("button"); if (b) b.onclick = () => { box.innerHTML = L.map(row).join(""); };
+    } catch (_) { box.innerHTML = ""; box.classList.add("hidden"); toast("โหลดประวัติเวอร์ชันไม่ได้ — ลองใหม่เมื่อมีอินเทอร์เน็ต"); }
+  }
+};
 
 // ---- online / offline ----
 function renderNet() { $("net-pill").style.display = navigator.onLine ? "none" : ""; }
@@ -3889,7 +3791,7 @@ function placeName(lat, lon) {
   if (ap && ap.d <= 3) return ap.a.icao;
   const w = [...state.route, ...state.cwps].map(p => ({ p, d: distNM(lat, lon, p.lat, p.lon) })).sort((x, y) => x.d - y.d)[0];
   if (w && w.d <= 1) return w.p.id;
-  const dm = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a); return `${d}°${((a - d) * 60).toFixed(1)}'${v >= 0 ? p : n}`; };
+  const dm = (v, p, n) => FlightCalc.fmtCoord(v, p, n, "DDM", 1);
   return `${dm(lat, "N", "S")} ${dm(lon, "E", "W")}`;
 }
 function saveCur(force) { if (!FL.cur) { try { localStorage.removeItem(K.curflt); } catch (_) {} idbSet(K.curflt, null); return; } if (force || Date.now() - FL.lastSave > 30e3) { FL.lastSave = Date.now(); LS.set(K.curflt, FL.cur); } }

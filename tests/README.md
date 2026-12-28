@@ -6,6 +6,7 @@
 | File | What it checks |
 |---|---|
 | `notam-parser.test.mjs` | `js/notam-parser.js` on text laid out like AEROTHAI's list PDFs (`samples/`): real Series J entries, split words ("sti ll valid on"), single-line NOTAMs, schedule + text on one line, aerodrome headers, NOTAMC, NIL series, ICAO format |
+| `flight-calc.test.mjs` | `js/flight-calc.js`: distance, bearing, off-course, wind triangle, navlog, fuel, weights, coordinates, route-through-airspace, sunrise / sunset, density altitude — against WGS84 geodesics, vector addition, NOAA solar equations and hand arithmetic. `scripts/smoke-test.mjs` checks the same numbers on screen |
 | `airspace-parser.test.mjs` | `parseEnr51` re-reads the real AIP text kept in `data/airspace-th.json` and must give the same areas, shapes, limits and times of activity |
 | `published-data.test.mjs` | the data the app serves now (`data/*.json`) passes the publish checks |
 | `sanity.test.mjs` | the publish guard `scripts/lib/sanity.mjs` refuses abnormal results and lets normal ones through |
