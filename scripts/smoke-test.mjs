@@ -91,7 +91,7 @@ try {
       bad: parseListDate("garbage")
     };
   });
-  const expect = (cond, msg) => cond ? ok(msg) : fail("notam", msg);
+  const expect = (cond, msg) => cond ? ok(msg) : fail("logic", msg);
   expect(r.fresh === 0, "fresh check + current list → no warning");
   expect(r.oldCheck === 1, "check older than 36 h → warning");
   expect(r.oldList === 1, "list older than 40 days → warning");
@@ -118,6 +118,24 @@ try {
   expect(a.n > 0 && a.unread.length === 0, `time of activity read for ${a.n - a.unread.length}/${a.n} areas${a.unread.length ? " — not read: " + a.unread.slice(0, 5).join("; ") : ""}`);
   expect(a.monMorning === "on" && a.sunMorning === "off" && a.monAfternoon === "off", "MON-FRI 2300-1000 → Mon 06:30 ICT on, Sun 06:30 off, Mon 17:30 off");
   expect(a.h24 === "on" && a.notam === "notam" && a.unk === "unk", "H24 / by NOTAM / unreadable");
+
+  // Flight calculations on screen (the formulas are tested in tests/flight-calc.test.mjs; this checks the app feeds and shows them).
+  // 13°N → 14°N along 100°E = 60.04 NM; TAS 120, headwind 20 → GS 100 → 36 min; 600 lb/h → 360 lb.
+  // required = taxi 30 + trip 360.2 + 10 % 36.0 + reserve 20 min 200 = 626 lb; FOB 700 → 74 lb over
+  console.log("• Flight calculations on screen");
+  const c = await page.evaluate(() => {
+    const txt = id => document.getElementById(id).textContent, out = {};
+    const run = (o, route) => { Object.assign(S, { tas: 120, burn: 600, varW: .5, wdir: 0, wspd: 20, legWind: false, taxi: 30, cont: 10, res: 20, extra: 0, altn: "", fob: 700, alt: 1500, coord: "DDM" }, o); state.route = route || [{ id: "A", name: "A", lat: 13, lon: 100, kind: "USR" }, { id: "B", name: "B", lat: 14, lon: 100, kind: "USR" }]; renderRoute();
+      return { dist: txt("tot-dist"), ete: txt("tot-ete"), fuel: txt("tot-fuel"), banner: txt("fuel-status-banner"), green: document.getElementById("fuel-status-banner").className.includes("emerald"), plan: txt("fuel-plan"), brief: (state.briefItems || []).filter(i => i.st === "go").map(i => i.t).join() }; };
+    out.ok = run({}); out.short = run({ fob: 600 }); out.noTas = run({ tas: 0 }); out.wind = run({ wspd: 130 }); out.ll = fmtLL(13.99999, 100.5);
+    out.ap = parseUserCoords("95°00.0'N 100°00.0'E"); return out;
+  });
+  expect(c.ok.dist === "60.0 NM" && c.ok.ete === "00:36" && c.ok.fuel === "360 lb", `navlog totals: ${c.ok.dist}, ${c.ok.ete}, ${c.ok.fuel}`);
+  expect(c.ok.green && /626 lb/.test(c.ok.banner) && /74 lb/.test(c.ok.banner), `fuel enough: ${c.ok.banner}`);
+  expect(!c.short.green && /26 lb/.test(c.short.banner), `fuel short: ${c.short.banner}`);
+  expect(!c.noTas.green && /TAS/.test(c.noTas.banner) && !c.noTas.brief.includes("เชื้อเพลิง"), `no TAS → never "enough fuel": ${c.noTas.banner}`);
+  expect(!c.wind.green && /ลม/.test(c.wind.banner) && c.wind.ete === "--:--" && !c.wind.brief.includes("เชื้อเพลิง"), `wind stronger than TAS → never "enough fuel": ${c.wind.banner}`);
+  expect(c.ll === "14°00.00'N 100°30.00'E" && c.ap === null, `coordinates: ${c.ll}`);
   await ctx.close();
 } finally {
   await browser.close();

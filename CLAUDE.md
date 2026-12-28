@@ -27,6 +27,10 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 - `js/app.js` — all app logic (single classic script, sections numbered in comments).
 - `js/notam-parser.js` — NOTAM list parser shared by the app (bundled in front of app.js) and
   `scripts/fetch-notam.mjs`.
+- `js/flight-calc.js` — every flight calculation (geodesy, wind triangle, `navlog`, fuel, weights, coordinates, `legInRing`, sun times,
+  density altitude) as pure functions, bundled in front of app.js; app.js only feeds them settings (`computeLegs`, `fuelPlan`, `weightCalc`).
+  Tests: `tests/flight-calc.test.mjs` (independent references) — extend them first, do not put new formulas in app.js.
+  `totals.bad` / `fuelPlan().bad` = time and fuel cannot be worked out (no TAS, wind too strong): never show the fuel as enough then.
 - `css/app.src.css` — Tailwind source. Custom component classes live in `@layer components` so
   utilities (`hidden`, `sm:flex`, …) win; unlayered rules override utilities (beware `display`).
 - `scripts/sw.template.js` → `sw.js` (precache list + version stamped by the build).
