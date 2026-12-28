@@ -36,6 +36,12 @@ jobs:
       # NOTAM / AIP parser tests and checks on the published data (tests/, TAE-30)
       - name: Parser tests
         run: npm run test:ci
+      # every change to the app needs a new version number (data/changelog.json)
+      - name: Version number
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q --depth=1 origin main
+          node scripts/check-version.mjs FETCH_HEAD
       - name: Check that committed build output is up to date (warning only)
         run: |
           npm run build

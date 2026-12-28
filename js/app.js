@@ -3209,7 +3209,7 @@ function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocal
 // =========================================================================
 // 17. PWA SHELL — install, updates, offline status, offline maps, backup/GPX
 // =========================================================================
-const APP_VERSION = "4.0.0";
+const APP_VERSION = "dev";   // set by the build from data/changelog.json
 const UA = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = /Android/i.test(UA);
@@ -3247,6 +3247,18 @@ $("app-modal").addEventListener("click", e => { if (e.target.closest("[data-clos
 $("btn-shortcuts").onclick = () => $("shortcuts-list").classList.toggle("hidden");
 $("app-version").textContent = APP_VERSION;
 $("app-build").textContent = document.documentElement.dataset.build || "dev";
+// version history: the newest entries first, the rest on request
+$("btn-changelog").onclick = async () => {
+  const box = $("changelog-list"); if (!box.classList.toggle("hidden") && !box.childElementCount) {
+    box.innerHTML = '<p class="text-slate-400">กำลังโหลด…</p>';
+    try {
+      const r = await fetch("./data/changelog.json"); if (!r.ok) throw new Error(r.status);
+      const L = await r.json(), row = e => `<div><b class="mono text-amber-300">v${esc(e.v)}</b> <span class="mono text-slate-400">${esc(e.date.split("-").reverse().join("/"))}</span>${e.v === APP_VERSION ? ' <span class="text-emerald-300">• ใช้อยู่</span>' : ""}${e.items.map(t => `<div class="pl-3">– ${esc(t)}</div>`).join("")}</div>`;
+      box.innerHTML = L.slice(0, 5).map(row).join("") + (L.length > 5 ? `<button type="button" class="btn btn-sm w-full">ดูเวอร์ชันก่อนหน้าอีก ${L.length - 5} รายการ</button>` : "");
+      const b = box.querySelector("button"); if (b) b.onclick = () => { box.innerHTML = L.map(row).join(""); };
+    } catch (_) { box.innerHTML = ""; box.classList.add("hidden"); toast("โหลดประวัติเวอร์ชันไม่ได้ — ลองใหม่เมื่อมีอินเทอร์เน็ต"); }
+  }
+};
 
 // ---- online / offline ----
 function renderNet() { $("net-pill").style.display = navigator.onLine ? "none" : ""; }

@@ -6,6 +6,12 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
 ## Workflow rules (from the repository owner)
 - **After every change to the app: create a PR and merge it into `main` without asking**, then
   check that the live site shows the new build (`data-build` in `index.html`) and report the PR link.
+- **Every change to the app gets a new version number**: add an entry at the top of `data/changelog.json` (`v` + 1, e.g. 4.81 → 4.82,
+  Bangkok date, short Thai `items`) before `npm run build`; tell the owner the version. CI refuses a changed app without one
+  (`scripts/check-version.mjs`). `release.yml` then saves each version as tag / GitHub Release `v<version>` — never delete or move these.
+- **Going back to an older version** (owner says "ย้อนกลับไป v4.79"): `node scripts/rollback.mjs 4.79`, `npm run build`, test, PR as usual.
+  It is a new version with the old app code; NOTAM/OSM data and the Worker stay current. Users' data stays on the device, but an old
+  version may not understand newer data (saved-list merge came in 4.76–4.78) — check that and ask the owner first if data could be lost.
 - Ask first only if tests fail, or if a change would delete users' on-device data or cannot be undone.
 - Test before merging (see below). Never merge a build that was not rebuilt with `npm run build`.
 
