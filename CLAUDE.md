@@ -14,6 +14,12 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   version may not understand newer data (saved-list merge came in 4.76–4.78) — check that and ask the owner first if data could be lost.
 - Ask first only if tests fail, or if a change would delete users' on-device data or cannot be undone.
 - Test before merging (see below). Never merge a build that was not rebuilt with `npm run build`.
+- **How to approach each kind of work** (skills from the superpowers plugin; if it is not installed, follow the same steps without it):
+  - Bug fix: find the root cause before changing code (`superpowers:systematic-debugging`).
+  - Large new feature: propose the design and options, and let the owner choose before building (`superpowers:brainstorming`).
+  - Flight calculations (distance, bearing, time, fuel, coordinates, airspace check) and sync: write the test first
+    (`superpowers:test-driven-development`).
+  - Small change (remove a button, change a text): just do it, no questions.
 
 ## Layout
 - `index.html` — all markup. References `assets/app.<hash>.js|css` (rewritten by the build — never
