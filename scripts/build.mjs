@@ -89,8 +89,8 @@ const APP_V = JSON.parse(fs.readFileSync(r("data/changelog.json"), "utf8"))[0].v
 fs.rmSync(r("assets"), { recursive: true, force: true }); mkdir(r("assets"));
 const hashed = {};
 for (const [src, ext] of [["js/app.js", "js"], ["css/app.css", "css"]]) {
-  // the app bundle = shared NOTAM parser + shared list merge + app code
-  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r("cloudflare/wx-worker/list-merge.js")), Buffer.from("\n"), Buffer.from(fs.readFileSync(r(src), "utf8").replace(/const APP_VERSION = "[^"]*"/, `const APP_VERSION = "${APP_V}"`))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
+  // the app bundle = shared NOTAM parser + shared list merge + flight calculations + app code
+  const buf = src === "js/app.js" ? Buffer.concat([fs.readFileSync(r("js/notam-parser.js")), Buffer.from("\n"), fs.readFileSync(r("cloudflare/wx-worker/list-merge.js")), Buffer.from("\n"), fs.readFileSync(r("js/flight-calc.js")), Buffer.from("\n"), Buffer.from(fs.readFileSync(r(src), "utf8").replace(/const APP_VERSION = "[^"]*"/, `const APP_VERSION = "${APP_V}"`))]) : fs.readFileSync(r(src)), h = createHash("sha256").update(buf).digest("hex").slice(0, 10);
   hashed[src] = `assets/app.${h}.${ext}`; fs.writeFileSync(r(hashed[src]), buf);
 }
 let html = fs.readFileSync(r("index.html"), "utf8")

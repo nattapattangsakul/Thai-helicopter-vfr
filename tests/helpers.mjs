@@ -12,6 +12,8 @@ export const readText = (...p) => fs.readFileSync(r(...p), "utf8");
 // js/notam-parser.js is a classic script (bundled into the app) — load it the way fetch-notam.mjs does
 if (!globalThis.NotamParser) vm.runInThisContext(readText("js/notam-parser.js"));
 export const NotamParser = globalThis.NotamParser;
+if (!globalThis.FlightCalc) vm.runInThisContext(readText("js/flight-calc.js"));
+export const FlightCalc = globalThis.FlightCalc;
 
 // fixture folders: tests/fixtures/<kind>/<name>/ (see tests/README.md)
 export function fixtureDirs(kind) {
