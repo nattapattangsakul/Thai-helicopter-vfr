@@ -136,6 +136,36 @@ try {
   expect(!c.noTas.green && /TAS/.test(c.noTas.banner) && !c.noTas.brief.includes("เชื้อเพลิง"), `no TAS → never "enough fuel": ${c.noTas.banner}`);
   expect(!c.wind.green && /ลม/.test(c.wind.banner) && c.wind.ete === "--:--" && !c.wind.brief.includes("เชื้อเพลิง"), `wind stronger than TAS → never "enough fuel": ${c.wind.banner}`);
   expect(c.ll === "14°00.00'N 100°30.00'E" && c.ap === null, `coordinates: ${c.ll}`);
+
+  console.log("• Own helicopter symbol");
+  const o = await page.evaluate(() => {
+    const fix = (gs, trk) => { state.gps = { lat: 13.8, lon: 100.56, gs, trk, alt: 900, acc: 10, t: Date.now() }; drawGps(); return document.querySelector(".own-rotor"); };
+    const parked = fix(0, 0), a = fix(80, 350), b = fix(80, 10), rot = OWN.rot; state.fly.takeoff = Date.now(); state.fly.landed = null; const hover = fix(0, 0); state.fly.takeoff = null;
+    return { parked: !parked, turning: a.getAnimations().length === 1, same: a === b, rot, hover: hover === a && OWN.rot === rot };
+  });
+  expect(o.parked && o.turning && o.same, "rotor turns in flight and is not restarted by a GPS fix");
+  expect(o.rot === 10 && o.hover, "turns the short way; hovering keeps the helicopter and its heading");
+
+  // cyan lines on the map: the live GPS trail and a flight opened from the logbook — both must be removable
+  console.log("• Flown track can be cleared");
+  const k = await page.evaluate(async () => {
+    const cyan = () => { let n = 0; map.eachLayer(l => { if (l instanceof L.Polyline && l.options.color === "#22d3ee") n++; }); return n; };
+    const chip = () => !document.getElementById("trk-chip").classList.contains("hidden"), wait = () => new Promise(r => setTimeout(r, 300));
+    const trail = () => { state.route = []; state.fly.takeoff = null; FM.trail = []; for (let i = 0; i < 5; i++) { state.gps = { lat: 13.8 + i * .01, lon: 100.5, gs: 60, trk: 0, alt: 500, acc: 10, t: Date.now() }; onFlyFix(); drawGps(); } };
+    const rec = { id: 5, takeoff: Date.now() - 36e5, landing: Date.now(), how: "manual/manual", from: "AAA", to: "BBB", hours: 1, dist: 60, route: [] };
+    const show = async () => { FL.list = [rec]; renderLog(); document.querySelector("[data-lgv]").click(); await wait(); };
+    await idbSet("thv_trk_5", [[13.5, 100.5, 500, 1], [14, 100.5, 500, 2]]); const o = {};
+    trail(); o.shown = cyan() === 1 && chip(); document.getElementById("trk-chip-off").click(); drawGps(); o.trail = cyan() === 0 && !chip();
+    trail(); await show(); o.both = cyan(); document.querySelector("[data-lgv]").click(); drawGps(); o.log = cyan() === 0 && !chip();
+    trail(); await show(); document.getElementById("btn-clear-route").click(); drawGps(); o.trash = cyan() === 0 && !chip();
+    FM.trail = []; await show(); window.confirm = () => true; document.querySelector("[data-lgd]").click(); o.deleted = cyan() === 0 && !chip();
+    trail(); state.fly.takeoff = Date.now(); state.fly.landed = null; document.getElementById("btn-clear-route").click(); drawGps(); o.flying = cyan() === 1; state.fly.takeoff = null; FM.trail = []; drawGps(); return o;
+  });
+  expect(k.shown && k.trail, "live trail shows a chip whose ✕ removes it");
+  expect(k.both === 2 && k.log, "hiding a logged flight leaves no line behind");
+  expect(k.trash, "clear-route button removes the flown lines too");
+  expect(k.deleted, "deleting a logged flight removes its line");
+  expect(k.flying, "the trail of the flight under way is kept");
   await ctx.close();
 } finally {
   await browser.close();

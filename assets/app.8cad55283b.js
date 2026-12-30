@@ -2166,7 +2166,7 @@ $("save-route-form").addEventListener("submit", e => {
   saveList(K.routes); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
 $("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
-$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
+$("btn-clear-route").onclick = () => { const trk = !$("trk-chip").classList.contains("hidden"); if (trk) clearTracks(); if (!state.route.length) { if (trk) toast("ล้างเส้นที่บินออกจากแผนที่แล้ว"); return; } state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
 $("btn-invert-route").onclick = () => { if (state.route.length < 2) return; state.route.reverse(); afterRouteChange(); toast("กลับทิศเส้นทางแล้ว"); };
 function mapPad() {
   const top = 76, sheet = isLg() ? 0 : parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")) || 0;
@@ -2366,8 +2366,7 @@ function drawGps() {
   const tgt = state.fly.dto || (state.fly.takeoff && !state.fly.landed ? state.route[state.fly.target] : null);
   if (tgt) L.polyline([[g.lat, g.lon], [tgt.lat, tgt.lon]], { color: "#22c55e", weight: 2.5, dashArray: "8,6", interactive: false }).addTo(L_gps);
   if (g.gs > 3) L.polyline(trackVector(g, 5), { color: "#fff", weight: 2.5, opacity: .9, interactive: false }).addTo(L_gps);
-  L.marker([g.lat, g.lon], { zIndexOffset: 900, icon: ownIcon(g, 48) })
-    .bindPopup(`<div class="text-xs space-y-1"><b>ตำแหน่ง GPS</b><div class="mono text-cyan-300">${fmtLL(g.lat, g.lon)}</div><div class="mono">GS ${Math.round(g.gs)} kt • TRK ${pad3(toMag(g.trk))}°M${g.alt != null ? ` • ${fmt(g.alt)} ft` : ""}</div><button onclick="addLL(${g.lat},${g.lon},'MY-POS')" class="btn btn-sm w-full">+ ใช้เป็นจุดในเส้นทาง</button></div>`).addTo(L_gps);
+  drawOwn(g); trkChip();
   $("hud-gps").classList.remove("hidden");
   $("hud-gs").textContent = `${Math.round(g.gs)} kt`; $("hud-trk").textContent = g.gs > 3 ? `${pad3(toMag(g.trk))}°M` : "---"; $("hud-alt").textContent = g.alt != null ? `${fmt(g.alt)} ft` : "--";
   if (mainFollow && !state.addWpMode && !map._popup && Date.now() - lastMapTouch > 8000) map.panTo([g.lat, g.lon], { animate: true, duration: .5 });
@@ -2393,16 +2392,39 @@ function saveFly() { LS.set(K.fly, { target: state.fly.target, takeoff: state.fl
 function fillFlyWp() { const d = state.fly.dto; $("fly-wp").innerHTML = (d ? `<option value="dto">D→ ${esc(d.id)}</option>` : "") + state.route.map((w, i) => i ? `<option value="${i}">${i + 1}. ${esc(w.id)}</option>` : "").join(""); state.fly.target = Math.min(Math.max(1, state.fly.target), Math.max(1, state.route.length - 1)); $("fly-wp").value = d ? "dto" : state.fly.target; $("fly-dto").classList.toggle("on", !!d); }
 async function setWake(on) { try { if (on && "wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); else if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (_) {} }
 
-// ---- ownship symbol: top-view helicopter rotated to track (dot when stationary) ----
-const HELI_SVG = (sz, rot) => `<svg class="own-heli" viewBox="0 0 64 64" width="${sz}" height="${sz}" style="transform:rotate(${Math.round(rot)}deg)">
-  <circle cx="32" cy="26" r="22" fill="rgba(56,189,248,.14)" stroke="rgba(226,232,240,.55)" stroke-width="1.2" stroke-dasharray="3 3"/>
-  <line x1="12" y1="12" x2="52" y2="40" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round"/><line x1="52" y1="12" x2="12" y2="40" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M32 8c6 0 9 7 9 16 0 7-3 11-6 13v14l5 3v3H24v-3l5-3V37c-3-2-6-6-6-13 0-9 3-16 9-16z" fill="#fbbf24" stroke="#1a1205" stroke-width="1.6"/>
-  <ellipse cx="32" cy="17" rx="4.6" ry="5.8" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1"/>
-  <rect x="25" y="52" width="14" height="3" rx="1.5" fill="#e2e8f0"/><circle cx="32" cy="26" r="2.2" fill="#1a1205"/></svg>`;
-const ownIcon = (g, sz = 56) => g && g.gs > 3
-  ? L.divIcon({ className: "", html: HELI_SVG(sz, g.trk || 0), iconSize: [sz, sz], iconAnchor: [sz / 2, sz * 26 / 64] })
-  : L.divIcon({ className: "", html: `<div class="own-dot"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+// ---- ownship symbol: top-view helicopter turned to the track, rotor turning while flying (dot when stopped on the ground) ----
+// The mast is the centre of the box = the GPS position. Body and rotor are separate elements: only the rotor is animated
+// (transform, on the GPU). One marker is kept for the whole flight — a new one per GPS fix would restart the rotor every second.
+const OWN_SZ = 76, OWN = { mk: null, kind: "", rot: 0 };
+const OWN_HELI = `<div class="own-heli"><svg class="own-body" viewBox="0 0 96 96" width="${OWN_SZ}" height="${OWN_SZ}">
+  <circle cx="48" cy="48" r="39" fill="#020617" fill-opacity=".34" stroke="#38bdf8" stroke-opacity=".75" stroke-width="1.2"/>
+  <defs><linearGradient id="oh-b" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".32" stop-color="#f8fafc"/><stop offset=".62" stop-color="#ffffff"/><stop offset="1" stop-color="#7c8ba1"/></linearGradient>
+  <linearGradient id="oh-g" x1="0" x2=".6" y1="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset=".45" stop-color="#0c4a6e"/><stop offset="1" stop-color="#020617"/></linearGradient></defs>
+  <g stroke="#0b1220" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36.5 34v25M59.5 34v25" stroke-width="4.4"/><path d="M36.5 34v25M59.5 34v25" stroke="#cbd5e1" stroke-width="2"/>
+    <path d="M37 40h22M37 54h22" stroke-width="2.4"/>
+    <path d="M45.4 60h5.2l-1.3 30h-2.6z" fill="url(#oh-b)" stroke-width="1.3"/>
+    <path d="M39 79.5l9-2.2 9 2.2v3.6l-9-1.2-9 1.2z" fill="#f59e0b" stroke-width="1.2"/>
+    <path d="M46.6 84h2.8l.5 9h-3.8z" fill="#f59e0b" stroke-width="1.1"/><path d="M52 85.5v8" stroke-width="3"/><path d="M52 85.5v8" stroke="#e2e8f0" stroke-width="1.4"/>
+    <path d="M48 17c6.6 0 10.2 8.2 10.6 18 .3 9.5-1.4 18-4.6 23.5-1.5 2.7-3 4.5-6 4.5s-4.5-1.8-6-4.5c-3.2-5.5-4.9-14-4.6-23.5C37.8 25.2 41.4 17 48 17z" fill="url(#oh-b)" stroke-width="1.6"/></g>
+  <path d="M48 19.6c4.7 0 7.5 5.2 8.2 12.4-2.5 1.7-5.2 2.5-8.2 2.5s-5.7-.8-8.2-2.5c.7-7.2 3.5-12.4 8.2-12.4z" fill="url(#oh-g)"/><path d="M48 19.6v14.9" stroke="#e2e8f0" stroke-width="1"/>
+  <path d="M42 24.5c.9-1.7 2-2.6 3.3-3" stroke="#e0f2fe" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <path d="M39.3 44c.4 5 1.5 9.5 3.2 12.8M56.7 44c-.4 5-1.5 9.5-3.2 12.8" stroke="#f59e0b" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <rect x="43.5" y="41" width="9" height="15" rx="4" fill="#334155"/><circle class="own-hit" cx="48" cy="48" r="25" fill="transparent"/></svg>
+  <div class="own-rotor"><svg viewBox="0 0 96 96" width="${OWN_SZ}" height="${OWN_SZ}">
+    ${[0, 90, 180, 270].map(a => `<g transform="rotate(${a} 48 48)"><path d="M48 48L48 9A39 39 0 0 0 24 17.3z" fill="#e2e8f0" opacity=".22"/><path d="M46.6 45L46 10.5q0-2 2-2t2 2L49.4 45z" fill="#f8fafc" stroke="#0b1220" stroke-width=".9"/><path d="M46.1 15h3.8v-4.5q0-1.6-1.9-1.6t-1.9 1.6z" fill="#f59e0b"/></g>`).join("")}
+    <circle cx="48" cy="48" r="4" fill="#0b1220"/><circle cx="48" cy="48" r="2" fill="#f59e0b"/></svg></div></div>`;
+function ownPopup() {
+  const g = state.gps; return `<div class="text-xs space-y-1"><b>ตำแหน่ง GPS</b><div class="mono text-cyan-300">${fmtLL(g.lat, g.lon)}</div><div class="mono">GS ${Math.round(g.gs)} kt • TRK ${pad3(toMag(g.trk))}°M${g.alt != null ? ` • ${fmt(g.alt)} ft` : ""}</div><button onclick="addLL(${g.lat},${g.lon},'MY-POS')" class="btn btn-sm w-full">+ ใช้เป็นจุดในเส้นทาง</button></div>`;
+}
+function drawOwn(g) {
+  const kind = g.gs > 3 || airborne() ? "heli" : "dot", sz = kind === "heli" ? OWN_SZ : 16;   // hovering in flight stays a helicopter
+  if (!OWN.mk) OWN.mk = L.marker([g.lat, g.lon], { zIndexOffset: 900 }).bindPopup(ownPopup).addTo(map); else OWN.mk.setLatLng([g.lat, g.lon]);
+  if (OWN.kind !== kind) { OWN.kind = kind; OWN.mk.setIcon(L.divIcon({ className: kind === "heli" ? "own-mk" : "", html: kind === "heli" ? OWN_HELI : `<div class="own-dot"></div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] })); }
+  if (kind !== "heli") return;
+  if (g.gs > 3) OWN.rot += ((((g.trk || 0) - OWN.rot) % 360) + 540) % 360 - 180;   // shortest turn; keeps the last heading in the hover
+  const el = OWN.mk.getElement(), h = el && el.querySelector(".own-heli"); if (h) h.style.transform = `rotate(${Math.round(OWN.rot)}deg)`;
+}
 
 // ---- flight state on the planning map (the full-screen moving map was removed) ----
 // FM.trail = flown trail drawn on the planning map; FM.layers kept for SAR (no second map any more).
@@ -3330,7 +3352,7 @@ function clocks() { const n = new Date(); $("clock-ict").textContent = n.toLocal
 // =========================================================================
 // 17. PWA SHELL — install, updates, offline status, offline maps, backup/GPX
 // =========================================================================
-const APP_VERSION = "4.83";   // set by the build from data/changelog.json
+const APP_VERSION = "4.85";   // set by the build from data/changelog.json
 const UA = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = /Android/i.test(UA);
@@ -4071,7 +4093,15 @@ $("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange =
 renderTkof(); if (airborne()) { setWake(true); startGps(false); } autoFlightGps();
 // ---- logbook UI ----
 const L_track = L.layerGroup().addTo(map);
-function hideTrack() { L_track.clearLayers(); map.closePopup(); $("trk-chip").classList.add("hidden"); renderLog(); }
+// Two cyan lines can be on the map: a logged flight (L_track) and the live GPS trail (FM.trail, drawn by drawGps). The chip offers
+// "ซ่อน" for whichever is shown; hiding clears both — except the trail of a flight under way. The logbook keeps the flight.
+function trkChip() {
+  const log = L_track.getLayers().length > 0, live = !airborne() && FM.trail.length > 1, r = L_track._rec;
+  $("trk-chip").classList.toggle("hidden", !log && !live);
+  $("trk-chip-name").textContent = log ? `${r.from} → ${r.to}` : "ล่าสุด"; $("trk-chip-date").textContent = log ? dday(r.takeoff) : "";
+}
+function clearTracks() { L_track.clearLayers(); if (!airborne()) FM.trail = []; drawGps(); trkChip(); renderLog(); }
+function hideTrack() { map.closePopup(); clearTracks(); }
 $("trk-chip-off").onclick = hideTrack;
 const dz = t => new Date(t).toISOString().slice(11, 16) + "Z", dday = t => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" });
 function renderLog() {
@@ -4090,15 +4120,15 @@ async function flightTrack(r) { const t = await idbGet(`thv_trk_${r.id}`); retur
 $("log-list").addEventListener("click", async e => {
   const v = e.target.closest("[data-lgv]"), x = e.target.closest("[data-lgx]"), d = e.target.closest("[data-lgd]");
   if (v) { const r = FL.list[+v.dataset.lgv]; if (L_track.getLayers().length && L_track._id === r.id) return hideTrack();   // same button hides it again
-    const tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
+    const tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) { trkChip(); renderLog(); return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS"); }
     const ll = tr.map(p => [p[0], p[1]]); L.polyline(ll, { color: "#22d3ee", weight: 4, opacity: .9 }).bindPopup(`<div class="text-xs"><b>${esc(r.from)} → ${esc(r.to)}</b><div class="mono">${dday(r.takeoff)} ${dz(r.takeoff)}–${dz(r.landing)} • ${hhmm(r.hours)} • ${r.dist.toFixed(1)} NM</div><button onclick="hideTrack()" class="btn btn-sm w-full mt-1">ซ่อนเส้นทาง</button></div>`).addTo(L_track);
     L.circleMarker(ll[0], { radius: 6, color: "#fff", fillColor: "#22c55e", fillOpacity: 1 }).addTo(L_track); L.circleMarker(ll[ll.length - 1], { radius: 6, color: "#fff", fillColor: "#ef4444", fillOpacity: 1 }).addTo(L_track);
-    L_track._id = r.id; $("trk-chip-name").textContent = `${r.from} → ${r.to}`; $("trk-chip-date").textContent = dday(r.takeoff); $("trk-chip").classList.remove("hidden"); renderLog();
+    L_track._id = r.id; L_track._rec = r; trkChip(); renderLog();
     if (!isLg()) setSheet("peek"); setTimeout(() => map.fitBounds(L.latLngBounds(ll), mapPad()), 320); }
   if (x) { const r = FL.list[+x.dataset.lgx], tr = await flightTrack(r); if (!tr.length) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="THAI HELI-VFR EFB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${esc(r.from)}-${esc(r.to)} ${new Date(r.takeoff).toISOString().slice(0, 10)}</name></metadata>\n  <trk><name>${esc(r.callsign || "flight")} ${esc(r.from)}-${esc(r.to)}</name><trkseg>\n${tr.map(p => `    <trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${(p[2] / 3.28084).toFixed(0)}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n")}\n  </trkseg></trk>\n</gpx>\n`;
     shareOrDownload(`flight-${new Date(r.takeoff).toISOString().slice(0, 10)}-${r.from}-${r.to}.gpx`.replace(/[^\w.-]+/g, "_"), gpx, "application/gpx+xml"); }
-  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); syncFlightDeleted(r.id); renderLog(); }
+  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); syncFlightDeleted(r.id); if (L_track._id === r.id) L_track.clearLayers(); trkChip(); renderLog(); }
 });
 $("log-csv").onclick = () => {
   if (!FL.list.length) return toast("ยังไม่มีเที่ยวบิน");
