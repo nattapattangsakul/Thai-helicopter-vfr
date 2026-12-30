@@ -73,6 +73,8 @@ reply to the owner in Thai. Live site: https://nattapattangsakul.github.io/Thai-
   `openFly`/`closeFly`, `updateFly`, HSI/RMI, D→ `navLeg`) opens over the planning map; header gauge button toggles it,
   `#fly-strip` shows while airborne with it closed. `airborne()` / `navActive()`; `state.fly.on` = pop-up open.
   SAR, Position Report (`POS`), flight logbook (`FL`, tracks in IndexedDB `thv_trk_<id>`), measure tool (`MS`).
+- Own position (`drawOwn`, `OWN`): one marker kept for the whole session (`OWN_HELI`; only `.own-rotor` is animated, by CSS transform); a dot
+  when stopped on the ground, helicopter above 3 kt or while `airborne()`. Do not recreate it per GPS fix — the rotor would restart.
 - Rail: Flightradar24 link (`btn-fr24`, centred on the map). Saved route "แก้" → `routeEditStart`: loads it, unlocks
   dragging, edit bar with save/cancel (`routeEditDone`, state in `RE`).
 - Coordinate entry in DD / DDM / DMS (`mkCE` → `CWP_CE` in the "+ สร้าง" form `#cwp-form`, `WPD_CE` in the waypoint dialog
