@@ -136,6 +136,15 @@ try {
   expect(!c.noTas.green && /TAS/.test(c.noTas.banner) && !c.noTas.brief.includes("เชื้อเพลิง"), `no TAS → never "enough fuel": ${c.noTas.banner}`);
   expect(!c.wind.green && /ลม/.test(c.wind.banner) && c.wind.ete === "--:--" && !c.wind.brief.includes("เชื้อเพลิง"), `wind stronger than TAS → never "enough fuel": ${c.wind.banner}`);
   expect(c.ll === "14°00.00'N 100°30.00'E" && c.ap === null, `coordinates: ${c.ll}`);
+
+  console.log("• Own helicopter symbol");
+  const o = await page.evaluate(() => {
+    const fix = (gs, trk) => { state.gps = { lat: 13.8, lon: 100.56, gs, trk, alt: 900, acc: 10, t: Date.now() }; drawGps(); return document.querySelector(".own-rotor"); };
+    const parked = fix(0, 0), a = fix(80, 350), b = fix(80, 10), rot = OWN.rot; state.fly.takeoff = Date.now(); state.fly.landed = null; const hover = fix(0, 0); state.fly.takeoff = null;
+    return { parked: !parked, turning: a.getAnimations().length === 1, same: a === b, rot, hover: hover === a && OWN.rot === rot };
+  });
+  expect(o.parked && o.turning && o.same, "rotor turns in flight and is not restarted by a GPS fix");
+  expect(o.rot === 10 && o.hover, "turns the short way; hovering keeps the helicopter and its heading");
   await ctx.close();
 } finally {
   await browser.close();
