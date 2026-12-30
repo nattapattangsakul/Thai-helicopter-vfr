@@ -1935,7 +1935,7 @@ $("save-route-form").addEventListener("submit", e => {
   saveList(K.routes); $("save-route-form").classList.add("hidden"); toast(`บันทึก "${name}" แล้ว`);
 });
 $("btn-undo").onclick = () => routeUndo(false); $("btn-redo").onclick = () => routeUndo(true);
-$("btn-clear-route").onclick = () => { if (!state.route.length) return; state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
+$("btn-clear-route").onclick = () => { const trk = !$("trk-chip").classList.contains("hidden"); if (trk) clearTracks(); if (!state.route.length) { if (trk) toast("ล้างเส้นที่บินออกจากแผนที่แล้ว"); return; } state._undo = state.route.slice(); state.route = []; afterRouteChange(); toast("ล้างเส้นทางแล้ว — กด ↶ เพื่อย้อนกลับ"); };
 $("btn-invert-route").onclick = () => { if (state.route.length < 2) return; state.route.reverse(); afterRouteChange(); toast("กลับทิศเส้นทางแล้ว"); };
 function mapPad() {
   const top = 76, sheet = isLg() ? 0 : parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")) || 0;
@@ -2135,7 +2135,7 @@ function drawGps() {
   const tgt = state.fly.dto || (state.fly.takeoff && !state.fly.landed ? state.route[state.fly.target] : null);
   if (tgt) L.polyline([[g.lat, g.lon], [tgt.lat, tgt.lon]], { color: "#22c55e", weight: 2.5, dashArray: "8,6", interactive: false }).addTo(L_gps);
   if (g.gs > 3) L.polyline(trackVector(g, 5), { color: "#fff", weight: 2.5, opacity: .9, interactive: false }).addTo(L_gps);
-  drawOwn(g);
+  drawOwn(g); trkChip();
   $("hud-gps").classList.remove("hidden");
   $("hud-gs").textContent = `${Math.round(g.gs)} kt`; $("hud-trk").textContent = g.gs > 3 ? `${pad3(toMag(g.trk))}°M` : "---"; $("hud-alt").textContent = g.alt != null ? `${fmt(g.alt)} ft` : "--";
   if (mainFollow && !state.addWpMode && !map._popup && Date.now() - lastMapTouch > 8000) map.panTo([g.lat, g.lon], { animate: true, duration: .5 });
@@ -3862,7 +3862,15 @@ $("s-autoflight").checked = S.autoFlight !== false; $("s-autoflight").onchange =
 renderTkof(); if (airborne()) { setWake(true); startGps(false); } autoFlightGps();
 // ---- logbook UI ----
 const L_track = L.layerGroup().addTo(map);
-function hideTrack() { L_track.clearLayers(); map.closePopup(); $("trk-chip").classList.add("hidden"); renderLog(); }
+// Two cyan lines can be on the map: a logged flight (L_track) and the live GPS trail (FM.trail, drawn by drawGps). The chip offers
+// "ซ่อน" for whichever is shown; hiding clears both — except the trail of a flight under way. The logbook keeps the flight.
+function trkChip() {
+  const log = L_track.getLayers().length > 0, live = !airborne() && FM.trail.length > 1, r = L_track._rec;
+  $("trk-chip").classList.toggle("hidden", !log && !live);
+  $("trk-chip-name").textContent = log ? `${r.from} → ${r.to}` : "ล่าสุด"; $("trk-chip-date").textContent = log ? dday(r.takeoff) : "";
+}
+function clearTracks() { L_track.clearLayers(); if (!airborne()) FM.trail = []; drawGps(); trkChip(); renderLog(); }
+function hideTrack() { map.closePopup(); clearTracks(); }
 $("trk-chip-off").onclick = hideTrack;
 const dz = t => new Date(t).toISOString().slice(11, 16) + "Z", dday = t => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" });
 function renderLog() {
@@ -3881,15 +3889,15 @@ async function flightTrack(r) { const t = await idbGet(`thv_trk_${r.id}`); retur
 $("log-list").addEventListener("click", async e => {
   const v = e.target.closest("[data-lgv]"), x = e.target.closest("[data-lgx]"), d = e.target.closest("[data-lgd]");
   if (v) { const r = FL.list[+v.dataset.lgv]; if (L_track.getLayers().length && L_track._id === r.id) return hideTrack();   // same button hides it again
-    const tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
+    const tr = await flightTrack(r); L_track.clearLayers(); if (tr.length < 2) { trkChip(); renderLog(); return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS"); }
     const ll = tr.map(p => [p[0], p[1]]); L.polyline(ll, { color: "#22d3ee", weight: 4, opacity: .9 }).bindPopup(`<div class="text-xs"><b>${esc(r.from)} → ${esc(r.to)}</b><div class="mono">${dday(r.takeoff)} ${dz(r.takeoff)}–${dz(r.landing)} • ${hhmm(r.hours)} • ${r.dist.toFixed(1)} NM</div><button onclick="hideTrack()" class="btn btn-sm w-full mt-1">ซ่อนเส้นทาง</button></div>`).addTo(L_track);
     L.circleMarker(ll[0], { radius: 6, color: "#fff", fillColor: "#22c55e", fillOpacity: 1 }).addTo(L_track); L.circleMarker(ll[ll.length - 1], { radius: 6, color: "#fff", fillColor: "#ef4444", fillOpacity: 1 }).addTo(L_track);
-    L_track._id = r.id; $("trk-chip-name").textContent = `${r.from} → ${r.to}`; $("trk-chip-date").textContent = dday(r.takeoff); $("trk-chip").classList.remove("hidden"); renderLog();
+    L_track._id = r.id; L_track._rec = r; trkChip(); renderLog();
     if (!isLg()) setSheet("peek"); setTimeout(() => map.fitBounds(L.latLngBounds(ll), mapPad()), 320); }
   if (x) { const r = FL.list[+x.dataset.lgx], tr = await flightTrack(r); if (!tr.length) return toast("เที่ยวบินนี้ไม่มีข้อมูลเส้นทาง GPS");
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="THAI HELI-VFR EFB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${esc(r.from)}-${esc(r.to)} ${new Date(r.takeoff).toISOString().slice(0, 10)}</name></metadata>\n  <trk><name>${esc(r.callsign || "flight")} ${esc(r.from)}-${esc(r.to)}</name><trkseg>\n${tr.map(p => `    <trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${(p[2] / 3.28084).toFixed(0)}</ele>` : ""}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join("\n")}\n  </trkseg></trk>\n</gpx>\n`;
     shareOrDownload(`flight-${new Date(r.takeoff).toISOString().slice(0, 10)}-${r.from}-${r.to}.gpx`.replace(/[^\w.-]+/g, "_"), gpx, "application/gpx+xml"); }
-  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); syncFlightDeleted(r.id); renderLog(); }
+  if (d && confirm("ลบเที่ยวบินนี้ออกจากสมุดบันทึก?")) { const r = FL.list.splice(+d.dataset.lgd, 1)[0]; LS.set(K.flights, FL.list); idbSet(`thv_trk_${r.id}`, null); syncFlightDeleted(r.id); if (L_track._id === r.id) L_track.clearLayers(); trkChip(); renderLog(); }
 });
 $("log-csv").onclick = () => {
   if (!FL.list.length) return toast("ยังไม่มีเที่ยวบิน");
