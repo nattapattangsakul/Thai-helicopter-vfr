@@ -1,26 +1,15 @@
 {
  "page": "https://www.aerothai.co.th/en/pilot/notam",
- "fetched": "2026-12-02T20:15:38.337Z",
+ "fetched": "2027-01-01T18:35:14.465Z",
  "series": {
   "A": {
    "source": "AEROTHAI NOTAM LIST SERIES A",
-   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20A_58.pdf",
-   "listDate": "1 DEC 2026",
+   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20A_62.pdf",
+   "listDate": "1 JAN 2027",
    "nil": false,
-   "count": 58,
+   "count": 61,
    "cancelled": [],
    "list": [
-    {
-     "id": "A4101/26",
-     "series": "Series A",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026.…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. GEN 0.4 CHECKLIST OF AIP PAGES GEN 2.3 CHART SYMBOLS GEN 3.2 ANC ENR 1.10 FLIGHT PLANNING ENR 4.1 RDO NAV AIDS-ENR ENR 6 ENRC-ICAO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
     {
      "id": "A4471/26",
      "series": "Series A",
@@ -55,36 +44,36 @@
      "imported": true
     },
     {
-     "id": "A4658/26",
+     "id": "A4960/26",
+     "series": "Series A",
+     "icao": "VTBB",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBB — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027.…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. GEN 0.4 CHECKLIST OF AIP PAGES GEN 2.1 MEASURING SYSTEM, ACFT MARINGS, HOL GEN 3.2 ANC ENR 1.9 ATFM AND AIRSPACE MANAGEMENT ENR 2.1 FIR, UIR AND CTA",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "A5125/26",
+     "series": "Series A",
+     "icao": "VTBB",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBB — FLT PLANNING PROC CHANGED DUE TO ATC SECTOR LOAD BALANCING…",
+     "body": "FLT PLANNING PROC CHANGED DUE TO ATC SECTOR LOAD BALANCING ALL ACFT OVERFLY SAGAG TO ARR VTBD/VTBS OR OVERFLY BKK SHALL FILE FPL AS FLW: ARR/OVERFLY ROUTING VTBD/VTBS/BKK SAGAG B218 VTN R474 CMP W21 NOBER... MON-FRI 0100-0900 EXC DEC 31, JAN 01 AND FEB 22.",
+     "valid": "2612240100 - 2702260900",
+     "imported": true
+    },
+    {
+     "id": "A5178/26",
      "series": "Series A",
      "icao": "VTBB",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTBB — ALL ACFT VIA RTE B346, R474, W21 AND G473 ADZ CTC BANGKOK…",
      "body": "ALL ACFT VIA RTE B346, R474, W21 AND G473 ADZ CTC BANGKOK ACC PRI FREQ 126.500MHZ AND SRY FREQ 122.000MHZ DUE TO RADIO FREQ INTERFERENCE",
-     "valid": "2611200820 - 2612050100",
-     "imported": true
-    },
-    {
-     "id": "A4801/26",
-     "series": "Series A",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — ALL ACFT ADZ CTC BKK APP FREQ 119.1MHZ AND BACKUP FREQ…",
-     "body": "ALL ACFT ADZ CTC BKK APP FREQ 119.1MHZ AND BACKUP FREQ 120.85MHZ DUE TO RDO FREQ INTERFERENCE",
-     "valid": "2611300803 - 2612061659",
-     "imported": true
-    },
-    {
-     "id": "A4803/26",
-     "series": "Series A",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — CDR Y5 (RNAV 2) AVBL FOR FLIGHT PLANNING AS FLW: PERIOD :…",
-     "body": "CDR Y5 (RNAV 2) AVBL FOR FLIGHT PLANNING AS FLW: PERIOD : MEA LOWER/UPPER LIMITS 0000-0229 FL130/FL460 0230-0330 FL370/FL460 0331-0459 FL130/FL460 0500-0600 FL370/FL460 0601-2359 FL130/FL460 1 2 /26 1 D E C 2026 W WW.AEROTHAI.CO.TH",
-     "valid": "2612010000 - 2612012359",
+     "valid": "2612270718 - 2701020323",
      "imported": true
     },
     {
@@ -105,30 +94,52 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTBD — OBST TOWER CRANE HGT 180.45FT AGL ERECTED DETAIL AS FLW:…",
-     "body": "OBST TOWER CRANE HGT 180.45FT AGL ERECTED DETAIL AS FLW: -AT 135337.60N1003516.20E DIST 730M BFR THR RWY 03L AND 600M LEFT SIDE OF EXTD RCL -AT 135336.32N1003517.81E DIST 740M BFR THR RWY 03L AND 540M LEFT SIDE OF EXTD RCL",
+     "body": "OBST TOWER CRANE HGT 180.45FT AGL ERECTED DETAIL AS FLW: -AT 135337.60N1003516.20E DIST 730M BFR THR RWY 03L AND 600M LEFT SIDE OF EXTD RCL -AT 135336.32N1003517.81E DIST 740M BFR THR RWY 03L AND 540M LEFT SIDE OF EXTD RCL 01 /2 7 1 JAN 202 7 SUPE RSEDED BY AIP SUPPLEMENT OR INCORPORATED IN THE AIP - THAILAND.",
      "valid": "2611040700 - 2702041659",
      "imported": true
     },
     {
-     "id": "A4793/26",
+     "id": "A4961/26",
      "series": "Series A",
      "icao": "VTBD",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBD — DVOR/DME BKK 117.7MHZ/CH124X ON TEST, DO NOT USE",
-     "body": "DVOR/DME BKK 117.7MHZ/CH124X ON TEST, DO NOT USE",
-     "valid": "2612040100 - 2612040600",
+     "title": "VTBD — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTBD-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.19 RDO NAV AND LDG AIDS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTBD-2 ADC-ICAO ACFT PRKG/DCKG CHART-ICAO AD 2-VTBD-3 PATC-ICAO RWY 21R AD 2-VTBD-6 SID-ICAO RNAV RWY 21L, RWY 21R, RWY 03L, RWY 03R AD 2-VTBD-7 STAR-ICAO RNAV RWY 21L/21R, RWY 03L/03R AD 2-VTBD-8 IAC-ICAO-VOR RWY 21L, RWY 21R IAC-ICAO-ILS OR LOC Y RWY 03L, RWY 21L, RWY 21R CAT II IAC-ICAO-ILS OR LOC Z RWY 21L, RWY 21R CAT II, RWY 03L IAC-ICAO-RNP RWY 21L, RWY 21R, RWY 03L, RWY 03R",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
-     "id": "A4805/26",
+     "id": "A4987/26",
      "series": "Series A",
      "icao": "VTBD",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBD — TXL B BTN TWY D AND TWY E CLSD DUE TO TEMPO ACFT PRKG",
-     "body": "TXL B BTN TWY D AND TWY E CLSD DUE TO TEMPO ACFT PRKG",
-     "valid": "2611301600 - 2612010100",
+     "title": "VTBD — 08 0050-0120 0150-0205 0250-0320 0600-0615, 09 0050-0120…",
+     "body": "08 0050-0120 0150-0205 0250-0320 0600-0615, 09 0050-0120 0135-0150 0235-0250 0335-0350 0535-0550 0620-0635 0810-0825 AD NOT AVBL FOR ALTN EXC EMERG FLT DUE TO MIL AIR DISPLAY RMK: ADZ ACFT CARRY ADDN FUEL",
+     "valid": "2701080050 - 2701090825",
+     "imported": true
+    },
+    {
+     "id": "A5205/26",
+     "series": "Series A",
+     "icao": "VTBD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBD — 01 04 07 1600-2200 RWY 03L/21R CLSD DUE TO WIP",
+     "body": "01 04 07 1600-2200 RWY 03L/21R CLSD DUE TO WIP",
+     "valid": "2701011600 - 2701072200",
+     "imported": true
+    },
+    {
+     "id": "A5224/26",
+     "series": "Series A",
+     "icao": "VTBD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBD — TXL T BTN TWY V AND TWY U CLSD DUE TO WIP",
+     "body": "TXL T BTN TWY V AND TWY U CLSD DUE TO WIP",
+     "valid": "2701010200 - 2701011000",
      "imported": true
     },
     {
@@ -154,28 +165,6 @@
      "imported": true
     },
     {
-     "id": "A4539/26",
-     "series": "Series A",
-     "icao": "VTBS",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BEHIND ACFT STAND…",
-     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BEHIND ACFT STAND NR 510-515 -TWY D2",
-     "valid": "2611131900 - 2612281659",
-     "imported": true
-    },
-    {
-     "id": "A4569/26",
-     "series": "Series A",
-     "icao": "VTBS",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBS — TRIGGER NOTAM NON-AIRAC AIP SUP A41/26 WEF 18 NOV 2026. THE…",
-     "body": "TRIGGER NOTAM NON-AIRAC AIP SUP A41/26 WEF 18 NOV 2026. THE ESTABLISHMENT OF THE EXTENSION OF TAXIWAY D AND ASSOCIATED TAXIWAYS AT SUVARNABHUMI INTERNATIONAL AIRPORT (VTBS)",
-     "valid": "2611180000 - 2612012359",
-     "imported": true
-    },
-    {
      "id": "A4695/26",
      "series": "Series A",
      "icao": "VTBS",
@@ -187,36 +176,47 @@
      "imported": true
     },
     {
-     "id": "A4743/26",
+     "id": "A4964/26",
      "series": "Series A",
      "icao": "VTBS",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBS — SSR U/S DUE TO MAINT",
-     "body": "SSR U/S DUE TO MAINT",
-     "valid": "2612011400 - 2612011659",
+     "title": "VTBS — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTBS-1 AD 2.19 RDO NAV AND LDG AIDS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTBD-6 SID-ICAO RNAV RWY 01, RWY 02L, RWY 02R, RWY 19,RWY 20L, RWY 20R AD 2-VTBD-7 STAR-ICAO RNAV RWY 01/02L/02R, RWY 19/20L/20R",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
-     "id": "A4757/26",
+     "id": "A5148/26",
      "series": "Series A",
      "icao": "VTBS",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBS — ILS RWY 01 ON TEST, DO NOT USE",
-     "body": "ILS RWY 01 ON TEST, DO NOT USE DAILY 2200-0300.",
-     "valid": "2611292200 - 2612010300",
+     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BTN TWY D16 AND…",
+     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BTN TWY D16 AND TWY D17 -TWY D17 -TWY E BTN TWY E19 AND TWY E21 -TWY E21",
+     "valid": "2612250705 - 2701051900",
      "imported": true
     },
     {
-     "id": "A3774/26",
+     "id": "A5150/26",
      "series": "Series A",
-     "icao": "VTBU",
+     "icao": "VTBS",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — PAPI LEFT SIDE RWY 18 U/S",
-     "body": "PAPI LEFT SIDE RWY 18 U/S",
-     "valid": "2609260800 - 2612251659",
+     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY E BTN TWY E17 AND…",
+     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY E BTN TWY E17 AND TWY E19 -TWY D15",
+     "valid": "2612250719 - 2701061000",
+     "imported": true
+    },
+    {
+     "id": "A5215/26",
+     "series": "Series A",
+     "icao": "VTBS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBS — ACFT STAND NR 525 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 525 CLSD DUE TO WIP",
+     "valid": "2612300205 - 2701311659",
      "imported": true
     },
     {
@@ -242,25 +242,25 @@
      "imported": true
     },
     {
-     "id": "A4544/26",
+     "id": "A5154/26",
      "series": "Series A",
      "icao": "VTBU",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — OBST MACHINE HGT 65.61FT AGL ERECTED DETAIL AS FLW: PSN 1:…",
-     "body": "OBST MACHINE HGT 65.61FT AGL ERECTED DETAIL AS FLW: PSN 1: 124041.38N1010022.95E DIST 1925.36M BEYOND THR RWY 18 AND 165.11M LEFT SIDE OF RCL PSN 2: 124057.66N1010024.29E DIST 1423.27M BEYOND THR RWY 18 AND 165.08M LEFT SIDE OF RCL",
-     "valid": "2611142300 - 2612311500",
+     "title": "VTBU — PAPI LEFT SIDE RWY 18 U/S",
+     "body": "PAPI LEFT SIDE RWY 18 U/S",
+     "valid": "2612250942 - 2703241000",
      "imported": true
     },
     {
-     "id": "A4762/26",
+     "id": "A5198/26",
      "series": "Series A",
      "icao": "VTBU",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — DEC 03-15 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN…",
-     "body": "DEC 03-15 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN STATE OF EMERG NOV 27-DEC 01 1300-2300, DEC 02 1600-2300,.",
-     "valid": "2611271300 - 2612152300",
+     "title": "VTBU — JAN 01-31 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN…",
+     "body": "JAN 01-31 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN STATE OF EMERG DEC 28 1400-2300, 29-30 1300-2300, 31 1300-1700 1800-2300,.",
+     "valid": "2612281400 - 2701312300",
      "imported": true
     },
     {
@@ -275,17 +275,6 @@
      "imported": true
     },
     {
-     "id": "A4102/26",
-     "series": "Series A",
-     "icao": "VTCC",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCC — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTCC-1 AD 2.4 HANDLING SER AND FAC AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCC-2 ACFT PRKG/DCKG CHART-ICAO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
-    {
      "id": "A4699/26",
      "series": "Series A",
      "icao": "VTCC",
@@ -297,25 +286,14 @@
      "imported": true
     },
     {
-     "id": "A4744/26",
-     "series": "Series A",
-     "icao": "VTCC",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCC — SSR U/S DUE TO MAINT",
-     "body": "SSR U/S DUE TO MAINT",
-     "valid": "2612141700 - 2612142000",
-     "imported": true
-    },
-    {
-     "id": "A4799/26",
+     "id": "A5179/26",
      "series": "Series A",
      "icao": "VTCC",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTCC — TWY Q BTN TWY F AND ACFT STAND NR 20R CLSD DUE TO TEMPO…",
      "body": "TWY Q BTN TWY F AND ACFT STAND NR 20R CLSD DUE TO TEMPO ACFT PRKG",
-     "valid": "2611300642 - 2612040600",
+     "valid": "2612270900 - 2701030600",
      "imported": true
     },
     {
@@ -336,7 +314,7 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTCT — BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS…",
-     "body": "BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS FLW: 1.TYPE OF BIRDS: ASIAN OPENBILL, RED COLLARED DOVE, EASTERN SPOTTED DOVE, SCALY-BREASTED MUNIA, LITTLE RINGED PLOVER, BLACK-WINGED KITE,EASTERN MARSH HARRIER, COMMON KESTREL, BARN SWALLOW, ORIENTAL PRATINCOLE BIRD WEIGHT: 12 UP TO 3500 GRAMS MAX FLOCK LARGE SIZE: 387 BIRDS 2.TYPE OF BATS: LESSER ASIATIC YELLOW HOUSE BAT, GREATER ASIATIC YELLOW HOUSE BAT BAT WEIGHT: 14 UP TO 70 GRAMS MAX FLOCK LARGE SIZE : 300 BATS",
+     "body": "BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS FLW: 1.TYPE OF BIRDS: ASIAN OPENBILL, RED COLLARED DOVE, EASTERN SPOTTED DOVE, SCALY-BREASTED MUNIA, LITTLE RINGED PLOVER, BLACK-WINGED KITE, EASTERN MARSH HARRIER, COMMON KESTREL, BARN SWALLOW, ORIENTAL PRATINCOLE BIRD WEIGHT: 12 UP TO 3500 GRAMS MAX FLOCK LARGE SIZE: 387 BIRDS 2.TYPE OF BATS: LESSER ASIATIC YELLOW HOUSE BAT, GREATER ASIATIC YELLOW HOUSE BAT BAT WEIGHT: 14 UP TO 70 GRAMS MAX FLOCK LARGE SIZE : 300 BATS",
      "valid": "2610161510 - 2701141430",
      "imported": true
     },
@@ -349,17 +327,6 @@
      "title": "VTCT — PAPI RIGHT SIDE RWY 03 U/S",
      "body": "PAPI RIGHT SIDE RWY 03 U/S",
      "valid": "2610170257 - 2701151000",
-     "imported": true
-    },
-    {
-     "id": "A4103/26",
-     "series": "Series A",
-     "icao": "VTCT",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCT — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTCT-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCT-2 ADC-ICAO",
-     "valid": "2611260000 - 2612092359",
      "imported": true
     },
     {
@@ -385,14 +352,14 @@
      "imported": true
     },
     {
-     "id": "A4802/26",
+     "id": "A4962/26",
      "series": "Series A",
      "icao": "VTCT",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTCT — ATS HR SER CHANGED TO 2130-1430",
-     "body": "ATS HR SER CHANGED TO 2130-1430",
-     "valid": "2611302130 - 2612011430",
+     "title": "VTCT — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTCT-1 AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCT-2 ADC-ICAO",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
@@ -407,6 +374,17 @@
      "imported": true
     },
     {
+     "id": "A5216/26",
+     "series": "Series A",
+     "icao": "VTSB",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSB — AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "valid": "2612301500 - 2701041600",
+     "imported": true
+    },
+    {
      "id": "A4070/26",
      "series": "Series A",
      "icao": "VTSG",
@@ -418,24 +396,13 @@
      "imported": true
     },
     {
-     "id": "A4310/26",
-     "series": "Series A",
-     "icao": "VTSG",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSG — REVISED NEW TAXIWAYS CONSTRUCTION AND AIRFIELD LIGHTING…",
-     "body": "REVISED NEW TAXIWAYS CONSTRUCTION AND AIRFIELD LIGHTING SYSTEMS REVISION AT KRABI AIRPORT (VTSG) EXTD TO 23 DEC 2026 AT 2359UTC REF AIRAC AIP SUP A21/26",
-     "valid": "2610300715 - 2612232359",
-     "imported": true
-    },
-    {
      "id": "A4560/26",
      "series": "Series A",
      "icao": "VTSG",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSG — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSG-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.3 OPR HR AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.9 SFC MOV GUIDANCE AND CTL SYSTEM AND MARKINGS AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSG-2 ADC-ICAO APDC-ICAO APDC-ICAO (TABULAR DESCRIPTION) AD GMC-ICAO AD 2-VTSG-3 AOC-ICAO TYPE A-RWY 14/32 AD 2-VTSG-6 SID-ICAO RWY 14, RWY 32",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSG-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.3 OPR HR AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.9 SFC MOV GUIDANCE AND CTL SYSTEM AND MARKINGS AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSG-2 ADC-ICAO APDC-ICAO, APDC-ICAO (TABULAR DESCRIPTION), AD GMC-ICAO AD 2-VTSG-3 AOC-ICAO TYPE A-RWY 14/32 AD 2-VTSG-6 SID-ICAO RWY 14, RWY 32",
      "valid": "2612240000 - 2701062359",
      "imported": true
     },
@@ -451,6 +418,17 @@
      "imported": true
     },
     {
+     "id": "A5136/26",
+     "series": "Series A",
+     "icao": "VTSG",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSG — TWY E CLSD DUE TO WIP",
+     "body": "TWY E CLSD DUE TO WIP",
+     "valid": "2612240800 - 2703240800",
+     "imported": true
+    },
+    {
      "id": "A4562/26",
      "series": "Series A",
      "icao": "VTSM",
@@ -462,58 +440,25 @@
      "imported": true
     },
     {
-     "id": "A4694/26",
+     "id": "A4965/26",
+     "series": "Series A",
+     "icao": "VTSM",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSM — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTSM-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSM-6 SID-ICAO RNAV RWY 17, RWY 35 AD 2-VTSM-8 IAC-ICAO-RNP RWY 17, RWY 35",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "A5118/26",
      "series": "Series A",
      "icao": "VTSM",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSM — RWY THR IDENT LGT (RTIL) RWY 17 U/S",
      "body": "RWY THR IDENT LGT (RTIL) RWY 17 U/S",
-     "valid": "2611232300 - 2612081500",
-     "imported": true
-    },
-    {
-     "id": "A3931/26",
-     "series": "Series A",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
-     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
-     "valid": "2610061000 - 2612301000",
-     "imported": true
-    },
-    {
-     "id": "A4355/26",
-     "series": "Series A",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — RWY THR IDENT LGT (RTIL) RWY 09 U/S",
-     "body": "RWY THR IDENT LGT (RTIL) RWY 09 U/S",
-     "valid": "2611021649 - 2612020800",
-     "imported": true
-    },
-    {
-     "id": "A4463/26",
-     "series": "Series A",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1, NR…",
-     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1, NR 2, NR 3 AND NR 4 U/S",
-     "valid": "2611091730 - 2612041130",
-     "imported": true
-    },
-    {
-     "id": "A4498/26",
-     "series": "Series A",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — ACFT STAND NR 4 CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 4 CLSD DUE TO WIP",
-     "valid": "2611110745 - 2612041600",
+     "valid": "2612230815 - 2701221500",
      "imported": true
     },
     {
@@ -539,25 +484,69 @@
      "imported": true
     },
     {
-     "id": "A4074/26",
+     "id": "A4847/26",
      "series": "Series A",
-     "icao": "VTSS",
+     "icao": "VTSP",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSS — TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
-     "body": "TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
-     "valid": "2610160426 - 2612170130",
+     "title": "VTSP — RWY THR IDENT LGT (RTIL) RWY 09 U/S",
+     "body": "RWY THR IDENT LGT (RTIL) RWY 09 U/S",
+     "valid": "2612030820 - 2702281000",
      "imported": true
     },
     {
-     "id": "A4263/26",
+     "id": "A4872/26",
      "series": "Series A",
-     "icao": "VTSS",
+     "icao": "VTSP",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSS — TACAN HTY 115.70MHZ/CH104X U/S",
-     "body": "TACAN HTY 115.70MHZ/CH104X U/S",
-     "valid": "2610280634 - 2612232359",
+     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
+     "valid": "2612040801 - 2701311000",
+     "imported": true
+    },
+    {
+     "id": "A4963/26",
+     "series": "Series A",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTSP-1 AD 2.23 ADDN INFO",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "A5044/26",
+     "series": "Series A",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — ACFT STAND NR 4 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 4 CLSD DUE TO WIP",
+     "valid": "2612170739 - 2701250700",
+     "imported": true
+    },
+    {
+     "id": "A5218/26",
+     "series": "Series A",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — ACFT STAND NR 8 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 8 CLSD DUE TO WIP",
+     "valid": "2612301157 - 2701081600",
+     "imported": true
+    },
+    {
+     "id": "A5223/26",
+     "series": "Series A",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1-4 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1-4 U/S",
+     "valid": "2612310228 - 2701151600",
      "imported": true
     },
     {
@@ -567,7 +556,7 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSS — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSS-1 AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD-2-VTSS-6 SID-ICAO RNAV RWY 08, RWY 26 SID-ICAO RNAV RWY 08, RWY 26 (TABULAR DESCRIPTION1, 2) SID-ICAO RNAV RWY 26 (WPT LIST TABLE) AD-2-VTSS-7 STAR-ICAO RNAV RWY 08, RWY 26 STAR-ICAO RNAV RWY 08, RWY 26 (TABULAR DESCRIPTION1, 2) AD 2-VTSS-8 IAC-ICAO-VOR A IAC-ICAO-VOR RWY 26 IAC-ICAO-ILS OR LOC Y RWY 26",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSS-1 AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD-2-VTSS-6 SID-ICAO RNAV RWY 08, RWY 26 SID-ICAO RNAV RWY 08, RWY 26 (TABULAR DESCRIPTION1, 2) SID-ICAO RNAV RWY 26 (WPT LIST TABLE) AD-2-VTSS-7 STAR-ICAO RNAV RWY 08, RWY 26, STAR-ICAO RNAV RWY 08, RWY 26 (TABULAR DESCRIPTION1, 2) AD 2-VTSS-8 IAC-ICAO-VOR A IAC-ICAO-VOR RWY 26 IAC-ICAO-ILS OR LOC Y RWY 26",
      "valid": "2612240000 - 2701062359",
      "imported": true
     },
@@ -602,6 +591,28 @@
      "title": "VTSS — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 5 U/S",
      "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 5 U/S",
      "valid": "2611270240 - 2702281000",
+     "imported": true
+    },
+    {
+     "id": "A5007/26",
+     "series": "Series A",
+     "icao": "VTSS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSS — TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
+     "body": "TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
+     "valid": "2612150837 - 2703150130",
+     "imported": true
+    },
+    {
+     "id": "A5139/26",
+     "series": "Series A",
+     "icao": "VTSS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSS — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 6 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 6 U/S",
+     "valid": "2612241000 - 2702051000",
      "imported": true
     },
     {
@@ -644,31 +655,42 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTUD — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTUD-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTUD-2 AD GMC-ICAO AD 2-VTUD-3 AOC-ICAO TYPE A-RWY 12/30 LATEST PUBLICATIONS AIRAC AIP AMDT: 1 3 /26 WEF 2 4 D E C 2026 AIP SUPPLEMENT SERIES A VALID PUBLICATIONS: 2017: A40 2023: A 0 4 A28 A29 AND A42 2024: A12 A25 A3 4 A36 A40 AND A 46 2025: A01 A13 A19 A21 A27 A28 A40 A44 A45 A46 A53 AND A57 2026: A01 A02 A03 A12 A16 A19 A20 A21 A23 A24 A25 A26 A29 A30 A31 A32 A34 A35 A 3 6 A 3 7 A 3 8 A 3 9 A 4 0 A N D A 4 1 AIC VALID PUBLICATIONS: 2022: 1 AND 2 2023: 3 2025: 5 AND 7 2 026: 1 2 3 7 8 AND 9 -- END OF SUMMARY --",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTUD-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTUD-2 AD GMC-ICAO AD 2-VTUD-3 AOC-ICAO TYPE A-RWY 12/30",
      "valid": "2612240000 - 2701062359",
+     "imported": true
+    },
+    {
+     "id": "A4836/26",
+     "series": "Series A",
+     "icao": "VTUD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUD — OBST MOBILE CRANE HGT 148FT AGL ERECTED AT…",
+     "body": "OBST MOBILE CRANE HGT 148FT AGL ERECTED AT 172238.33N1024748.63E DIST 267M BEYOND THR RWY 30 AND 486M LEFT SIDE OF RCL DAILY 0100-1000.",
+     "valid": "2612030100 - 2702031000",
+     "imported": true
+    },
+    {
+     "id": "A4966/26",
+     "series": "Series A",
+     "icao": "VTUD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUD — TRIGGER NOTAM-AIRAC AIP SUP A04/27 WEF 21 JAN 2027 TIL 26…",
+     "body": "TRIGGER NOTAM-AIRAC AIP SUP A04/27 WEF 21 JAN 2027 TIL 26 JUN 2028. CONST OF A THREE-STOREY OPR THEATRE BLDG AT PRAJAKSILPAKOM HOSPITAL AND INSTL OF A TOWER CRANE WI THE AIR NAV SAFETY ZONE IN THE VCY OF UDON THANI AIRPORT LATEST PUBLICATIONS AIRAC AIP AMDT: 01 / 27 WEF 21 JAN 202 7 AIP SUPPLEMENT SERIES A VALID PUBLICATIONS: 2017: A40 2023: A 0 4 A28 A29 AND A42 2024: A25 A3 4 A40 AND A 46 2025: A01 A13 A19 A21 A27 A28 A40 A44 A45 A46 A53 AND A57 2026: A02 A12 A16 A20 A23 A24 A25 A26 A30 A31 A32 A34 A35 A36 A38 A39 A40 AND A41 2027: A01 A02 A03 AND A04 AIC VALID PUBLICATIONS: 2022: 1 AND 2 2023: 3 2025: 5 AND 7 2026: 2 7 AND 9 2027: 1 - - END OF SUMMARY --",
+     "valid": "2701210100 - 2702040100",
      "imported": true
     }
    ]
   },
   "C": {
    "source": "AEROTHAI NOTAM LIST SERIES C",
-   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20C_58.pdf",
-   "listDate": "1 DEC 2026",
+   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20C_62.pdf",
+   "listDate": "1 JAN 2027",
    "nil": false,
-   "count": 145,
+   "count": 140,
    "cancelled": [],
    "list": [
-    {
-     "id": "C5998/26",
-     "series": "Series C",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026.…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. GEN 0.4 CHECKLIST OF AIP PAGES GEN 2.3 CHART SYMBOLS GEN 3.2 ANC ENR 1.10 FLIGHT PLANNING ENR 4.1 RDO NAV AIDS-ENR ENR 6 ENRC-ICAO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
     {
      "id": "C6528/26",
      "series": "Series C",
@@ -703,36 +725,36 @@
      "imported": true
     },
     {
-     "id": "C6782/26",
+     "id": "C7216/26",
+     "series": "Series C",
+     "icao": "VTBB",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBB — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027.…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. GEN 0.4 CHECKLIST OF AIP PAGES GEN 2.1 MEASURING SYSTEM, ACFT MARINGS, HOL GEN 3.2 ANC ENR 1.9 ATFM AND AIRSPACE MANAGEMENT ENR 2.1 FIR, UIR AND CTA",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "C7466/26",
+     "series": "Series C",
+     "icao": "VTBB",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBB — FLT PLANNING PROC CHANGED DUE TO ATC SECTOR LOAD BALANCING…",
+     "body": "FLT PLANNING PROC CHANGED DUE TO ATC SECTOR LOAD BALANCING ALL ACFT OVERFLY SAGAG TO ARR VTBD/VTBS OR OVERFLY BKK SHALL FILE FPL AS FLW: ARR/OVERFLY ROUTING VTBD/VTBS/BKK SAGAG B218 VTN R474 CMP W21 NOBER... MON-FRI 0100-0900 EXC DEC 31, JAN 01 AND FEB 22.",
+     "valid": "2612240100 - 2702260900",
+     "imported": true
+    },
+    {
+     "id": "C7542/26",
      "series": "Series C",
      "icao": "VTBB",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTBB — ALL ACFT VIA RTE B346, R474, W21 AND G473 ADZ CTC BANGKOK…",
      "body": "ALL ACFT VIA RTE B346, R474, W21 AND G473 ADZ CTC BANGKOK ACC PRI FREQ 126.500MHZ AND SRY FREQ 122.000MHZ DUE TO RADIO FREQ INTERFERENCE",
-     "valid": "2611200820 - 2612050100",
-     "imported": true
-    },
-    {
-     "id": "C6999/26",
-     "series": "Series C",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — ALL ACFT ADZ CTC BKK APP FREQ 119.1MHZ AND BACKUP FREQ…",
-     "body": "ALL ACFT ADZ CTC BKK APP FREQ 119.1MHZ AND BACKUP FREQ 120.85MHZ DUE TO RDO FREQ INTERFERENCE",
-     "valid": "2611300803 - 2612061659",
-     "imported": true
-    },
-    {
-     "id": "C7005/26",
-     "series": "Series C",
-     "icao": "VTBB",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBB — CDR Y5 (RNAV 2) AVBL FOR FLIGHT PLANNING AS FLW: PERIOD :…",
-     "body": "CDR Y5 (RNAV 2) AVBL FOR FLIGHT PLANNING AS FLW: PERIOD : MEA LOWER/UPPER LIMITS 0000-0229 FL130/FL460 0230-0330 FL370/FL460 0331-0459 FL130/FL460 0500-0600 FL370/FL460 0601-2359 FL130/FL460 12 /26 1 DEC 2026",
-     "valid": "2612010000 - 2612012359",
+     "valid": "2612270718 - 2701020323",
      "imported": true
     },
     {
@@ -742,7 +764,7 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTBD — AD VTBD 2.24 CHARTS RELATED TO AN AD, IAC-ICAO CHANGED ALT…",
-     "body": "AD VTBD 2.24 CHARTS RELATED TO AN AD, IAC-ICAO CHANGED ALT OCA/H LNAV AS FLW: 1. AD 2-VTBD-8-29 IAC-ICAO-RNP RWY 03L:READ 660(653) INSTEAD OF 590(583) 2. AD 2-VTBD-8-31 IAC-ICAO-RNP RWY 03R:READ 660(655) INSTEAD OF 500(495) REF AIP AD VTBD 2.24, AD 2-VTBD-8-29, AD 2-VTBD-8-31",
+     "body": "AD VTBD 2.24 CHARTS RELATED TO AN AD, IAC-ICAO CHANGED ALT OCA/H LNAV AS FLW: 1. AD 2-VTBD-8-29 IAC-ICAO-RNP RWY 03L: READ 660(653) INSTEAD OF 590(583) 2. AD 2-VTBD-8-31 IAC-ICAO-RNP RWY 03R: READ 660(655) INSTEAD OF 500(495) REF AIP AD VTBD 2.24, AD 2-VTBD-8-29, AD 2-VTBD-8-31 01 /27",
      "valid": "2609250930 - PERM",
      "imported": true
     },
@@ -758,124 +780,58 @@
      "imported": true
     },
     {
-     "id": "C6987/26",
+     "id": "C7218/26",
      "series": "Series C",
      "icao": "VTBD",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBD — DVOR/DME BKK 117.7MHZ/CH124X ON TEST, DO NOT USE",
-     "body": "DVOR/DME BKK 117.7MHZ/CH124X ON TEST, DO NOT USE",
-     "valid": "2612040100 - 2612040600",
+     "title": "VTBD — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTBD-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.19 RDO NAV AND LDG AIDS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTBD-2 ADC-ICAO ACFT PRKG/DCKG CHART-ICAO AD 2-VTBD-3 PATC-ICAO RWY 21R AD 2-VTBD-6 SID-ICAO RNAV RWY 21L, RWY 21R, RWY 03L, RWY 03R AD 2-VTBD-7 STAR-ICAO RNAV RWY 21L/21R, RWY 03L/03R AD 2-VTBD-8 IAC-ICAO-VOR RWY 21L, RWY 21R IAC-ICAO-ILS OR LOC Y RWY 03L, RWY 21L, RWY 21R CAT II IAC-ICAO-ILS OR LOC Z RWY 21L, RWY 21R CAT II, RWY 03L IAC-ICAO-RNP RWY 21L, RWY 21R, RWY 03L, RWY 03R",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
-     "id": "C7007/26",
+     "id": "C7253/26",
      "series": "Series C",
      "icao": "VTBD",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBD — TXL B BTN TWY D AND TWY E CLSD DUE TO TEMPO ACFT PRKG",
-     "body": "TXL B BTN TWY D AND TWY E CLSD DUE TO TEMPO ACFT PRKG",
-     "valid": "2611301600 - 2612010100",
+     "title": "VTBD — 08 0050-0120 0150-0205 0250-0320 0600-0615, 09 0050-0120…",
+     "body": "08 0050-0120 0150-0205 0250-0320 0600-0615, 09 0050-0120 0135-0150 0235-0250 0335-0350 0535-0550 0620-0635 0810-0825 AD NOT AVBL FOR ALTN EXC EMERG FLT DUE TO MIL AIR DISPLAY RMK: ADZ ACFT CARRY ADDN FUEL",
+     "valid": "2701080050 - 2701090825",
      "imported": true
     },
     {
-     "id": "C5024/26",
+     "id": "C7581/26",
+     "series": "Series C",
+     "icao": "VTBD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBD — 01 04 07 1600-2200 RWY 03L/21R CLSD DUE TO WIP",
+     "body": "01 04 07 1600-2200 RWY 03L/21R CLSD DUE TO WIP",
+     "valid": "2701011600 - 2701072200",
+     "imported": true
+    },
+    {
+     "id": "C7624/26",
+     "series": "Series C",
+     "icao": "VTBD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBD — TXL T BTN TWY V AND TWY U CLSD DUE TO WIP",
+     "body": "TXL T BTN TWY V AND TWY U CLSD DUE TO WIP",
+     "valid": "2701010200 - 2701011000",
+     "imported": true
+    },
+    {
+     "id": "C7165/26",
      "series": "Series C",
      "icao": "VTBK",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBK — DVOR/DME KPS 114.5MHZ/CH92X, DVOR PART U/S",
-     "body": "DVOR/DME KPS 114.5MHZ/CH92X, DVOR PART U/S",
-     "valid": "2609020000 - 2612010900",
-     "imported": true
-    },
-    {
-     "id": "C5028/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — RWY 03/21 OPR BUT CTN ADZ DUE TO CRACK SURFACES",
-     "body": "RWY 03/21 OPR BUT CTN ADZ DUE TO CRACK SURFACES",
-     "valid": "2609020000 - 2612010900",
-     "imported": true
-    },
-    {
-     "id": "C5029/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — SEQUENCED FLG LGT RWY 03/21 U/S",
-     "body": "SEQUENCED FLG LGT RWY 03/21 U/S",
-     "valid": "2609020000 - 2612010900",
-     "imported": true
-    },
-    {
-     "id": "C5030/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — OBST MOBILE CRANE HGT 150FT AGL ERECTED AT…",
-     "body": "OBST MOBILE CRANE HGT 150FT AGL ERECTED AT 140604.70N0995616.50E DIST 400M BEYOND THR RWY 21 AND 2000M LEFT SIDE OF RCL",
-     "valid": "2609020000 - 2612010900",
-     "imported": true
-    },
-    {
-     "id": "C6001/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTBK-1 AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.10 AD OBST AD 2.12 RWY PHTSICAL CHARACTERISTICS AD 2.19 RDO NAV AND LDG AIDS AD 2.23 ADDN INFO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
-    {
-     "id": "C6009/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — TRIGGER NOTAM-AIRAC AIP SUP B29/26 WEF 26 NOV 2026 TIL 30…",
-     "body": "TRIGGER NOTAM-AIRAC AIP SUP B29/26 WEF 26 NOV 2026 TIL 30 DEC 2027. CONST AND TOWER CRANE INSTL WI THE VCY OF ROYAL THAI AIR FORCE FLYING TRG SCHOOL (VTBK)",
-     "valid": "2611260001 - 2612100001",
-     "imported": true
-    },
-    {
-     "id": "C6010/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — TRIGGER NOTAM-AIRAC AIP SUP B30/26 WEF 26 NOV 2026 TIL 30…",
-     "body": "TRIGGER NOTAM-AIRAC AIP SUP B30/26 WEF 26 NOV 2026 TIL 30 DEC 2027. DVOR/DME(DVOR PART) U/S, SEQUENCED FLG LGT RWY 03/21 U/S AND RWY 03/21 OPR WITH CTN DUE TO CRACK SFC AT ROYAL THAI AIR FORCE FLYING TRAINING SCHOOL",
-     "valid": "2611260001 - 2612100001",
-     "imported": true
-    },
-    {
-     "id": "C6935/26",
-     "series": "Series C",
-     "icao": "VTBK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBK — ILS RWY 01 ON TEST, DO NOT USE",
-     "body": "ILS RWY 01 ON TEST, DO NOT USE DAILY 2200-0300.",
-     "valid": "2611292200 - 2612010300",
-     "imported": true
-    },
-    {
-     "id": "C5888/26",
-     "series": "Series C",
-     "icao": "VTBL",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBL — TWY H CLSD DUE WIP",
-     "body": "TWY H CLSD DUE WIP",
-     "valid": "2610120438 - 2612121100",
+     "title": "AD WIP VTBK — พื้นที่กำหนด",
+     "body": "AD WIP WILL TAKE PLACE WI AREA 140558.77N0995521.61E-140558.20N0995522.60E-140556.10N0995521.20E- 140556.60N0995520.35E-140558.77N0995521.61E (DIST 1300M BEYOND THR RWY 21 AND 650M LEFT SIDE OF RCL) DAILY 0100-1000.",
+     "valid": "2612100100 - 2701311000",
      "imported": true
     },
     {
@@ -890,14 +846,47 @@
      "imported": true
     },
     {
-     "id": "C5714/26",
+     "id": "C7618/26",
      "series": "Series C",
-     "icao": "VTBP",
+     "icao": "VTBL",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBP — OBST MOBILE CRANE HGT 138FT AGL ERECTED AT…",
-     "body": "OBST MOBILE CRANE HGT 138FT AGL ERECTED AT 114747.40N0994808.80E DIST 401.25M BFR THR RWY 18 AND 218M RIGHT SIDE OF EXTD RCL DAILY 0000-1100.",
-     "valid": "2610050000 - 2612311100",
+     "title": "VTBL — TWY H CLSD DUE WIP",
+     "body": "TWY H CLSD DUE WIP",
+     "valid": "2701040000 - 2701311000",
+     "imported": true
+    },
+    {
+     "id": "C7619/26",
+     "series": "Series C",
+     "icao": "VTBL",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBL — REDL RWY 16/34 U/S",
+     "body": "REDL RWY 16/34 U/S",
+     "valid": "2701040000 - 2703311000",
+     "imported": true
+    },
+    {
+     "id": "C7620/26",
+     "series": "Series C",
+     "icao": "VTBL",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBL — PAPI RWY 16/34 U/S",
+     "body": "PAPI RWY 16/34 U/S",
+     "valid": "2701040000 - 2703311000",
+     "imported": true
+    },
+    {
+     "id": "C7225/26",
+     "series": "Series C",
+     "icao": "VTBO",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBO — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTBO-1 AD 2.4 HANDLING SER AND FAC",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
@@ -934,28 +923,6 @@
      "imported": true
     },
     {
-     "id": "C6617/26",
-     "series": "Series C",
-     "icao": "VTBS",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BEHIND ACFT STAND…",
-     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BEHIND ACFT STAND NR 510-515 -TWY D2",
-     "valid": "2611131900 - 2612281659",
-     "imported": true
-    },
-    {
-     "id": "C6662/26",
-     "series": "Series C",
-     "icao": "VTBS",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBS — TRIGGER NOTAM NON-AIRAC AIP SUP A41/26 WEF 18 NOV 2026. THE…",
-     "body": "TRIGGER NOTAM NON-AIRAC AIP SUP A41/26 WEF 18 NOV 2026. THE ESTABLISHMENT OF THE EXTENSION OF TAXIWAY D AND ASSOCIATED TAXIWAYS AT SUVARNABHUMI INTERNATIONAL AIRPORT (VTBS)",
-     "valid": "2611180000 - 2612012359",
-     "imported": true
-    },
-    {
      "id": "C6832/26",
      "series": "Series C",
      "icao": "VTBS",
@@ -967,25 +934,47 @@
      "imported": true
     },
     {
-     "id": "C6902/26",
+     "id": "C7221/26",
      "series": "Series C",
      "icao": "VTBS",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBS — SSR U/S DUE TO MAINT",
-     "body": "SSR U/S DUE TO MAINT",
-     "valid": "2612011400 - 2612011659",
+     "title": "VTBS — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTBS-1 AD 2.19 RDO NAV AND LDG AIDS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTBD-6 SID-ICAO RNAV RWY 01, RWY 02L, RWY 02R, RWY 19,RWY 20L, RWY 20R AD 2-VTBD-7 STAR-ICAO RNAV RWY 01/02L/02R, RWY 19/20L/20R",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
-     "id": "C5536/26",
+     "id": "C7498/26",
      "series": "Series C",
-     "icao": "VTBU",
+     "icao": "VTBS",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — PAPI LEFT SIDE RWY 18 U/S",
-     "body": "PAPI LEFT SIDE RWY 18 U/S",
-     "valid": "2609260800 - 2612251659",
+     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BTN TWY D16 AND…",
+     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY D BTN TWY D16 AND TWY D17 -TWY D17 -TWY E BTN TWY E19 AND TWY E21 -TWY E21",
+     "valid": "2612250705 - 2701051900",
+     "imported": true
+    },
+    {
+     "id": "C7500/26",
+     "series": "Series C",
+     "icao": "VTBS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBS — TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY E BTN TWY E17 AND…",
+     "body": "TWY CLSD DUE TO WIP DETAIL AS FLW: -TWY E BTN TWY E17 AND TWY E19 -TWY D15",
+     "valid": "2612250719 - 2701061000",
+     "imported": true
+    },
+    {
+     "id": "C7597/26",
+     "series": "Series C",
+     "icao": "VTBS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTBS — ACFT STAND NR 525 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 525 CLSD DUE TO WIP",
+     "valid": "2612300205 - 2701311659",
      "imported": true
     },
     {
@@ -1011,47 +1000,25 @@
      "imported": true
     },
     {
-     "id": "C6624/26",
+     "id": "C7508/26",
      "series": "Series C",
      "icao": "VTBU",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — OBST MACHINE HGT 65.61FT AGL ERECTED DETAIL AS FLW: PSN 1:…",
-     "body": "OBST MACHINE HGT 65.61FT AGL ERECTED DETAIL AS FLW: PSN 1: 124041.38N1010022.95E DIST 1925.36M BEYOND THR RWY 18 AND 165.11M LEFT SIDE OF RCL PSN 2: 124057.66N1010024.29E DIST 1423.27M BEYOND THR RWY 18 AND 165.08M LEFT SIDE OF RCL",
-     "valid": "2611142300 - 2612311500",
+     "title": "VTBU — PAPI LEFT SIDE RWY 18 U/S",
+     "body": "PAPI LEFT SIDE RWY 18 U/S",
+     "valid": "2612250942 - 2703241000",
      "imported": true
     },
     {
-     "id": "C6941/26",
+     "id": "C7572/26",
      "series": "Series C",
      "icao": "VTBU",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTBU — DEC 03-15 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN…",
-     "body": "DEC 03-15 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN STATE OF EMERG NOV 27-DEC 01 1300-2300, DEC 02 1600-2300,.",
-     "valid": "2611271300 - 2612152300",
-     "imported": true
-    },
-    {
-     "id": "C6008/26",
-     "series": "Series C",
-     "icao": "VTBW",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBW — TRIGGER NOTAM-AIRAC AIP SUP B28/26 WEF 26 NOV 2026 TIL 30…",
-     "body": "TRIGGER NOTAM-AIRAC AIP SUP B28/26 WEF 26 NOV 2026 TIL 30 SEP 2027. ALL TWY EDGE LGT AT WATTHANA NAKHON AP (VTBW) IS UNAVAILABLE",
-     "valid": "2611260001 - 2612100001",
-     "imported": true
-    },
-    {
-     "id": "C6376/26",
-     "series": "Series C",
-     "icao": "VTBW",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTBW — WDI U/S",
-     "body": "WDI U/S",
-     "valid": "2611030157 - 2612311100",
+     "title": "VTBU — JAN 01-31 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN…",
+     "body": "JAN 01-31 1300-2300 RWY 18/36 CLSD DUE TO CONST EXC ACFT IN STATE OF EMERG DEC 28 1400-2300, 29-30 1300-2300, 31 1300-1700 1800-2300,.",
+     "valid": "2612281400 - 2701312300",
      "imported": true
     },
     {
@@ -1066,17 +1033,6 @@
      "imported": true
     },
     {
-     "id": "C5999/26",
-     "series": "Series C",
-     "icao": "VTCC",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCC — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTCC-1 AD 2.4 HANDLING SER AND FAC AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCC-2 ACFT PRKG/DCKG CHART-ICAO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
-    {
      "id": "C6839/26",
      "series": "Series C",
      "icao": "VTCC",
@@ -1088,25 +1044,14 @@
      "imported": true
     },
     {
-     "id": "C6903/26",
-     "series": "Series C",
-     "icao": "VTCC",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCC — SSR U/S DUE TO MAINT",
-     "body": "SSR U/S DUE TO MAINT",
-     "valid": "2612141700 - 2612142000",
-     "imported": true
-    },
-    {
-     "id": "C6996/26",
+     "id": "C7543/26",
      "series": "Series C",
      "icao": "VTCC",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTCC — TWY Q BTN TWY F AND ACFT STAND NR 20R CLSD DUE TO TEMPO…",
      "body": "TWY Q BTN TWY F AND ACFT STAND NR 20R CLSD DUE TO TEMPO ACFT PRKG",
-     "valid": "2611300642 - 2612040600",
+     "valid": "2612270900 - 2701030600",
      "imported": true
     },
     {
@@ -1118,6 +1063,28 @@
      "title": "VTCI — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
      "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTCI-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.6 RFFS AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.9 SFC MOV GUIDANCE AND CTL SYSTEM AND MARKINGS AD 2.10 AD OBST AD 2.15 OTHER LGT, SRY PWR SUPPLY",
      "valid": "2612240000 - 2701062359",
+     "imported": true
+    },
+    {
+     "id": "C7606/26",
+     "series": "Series C",
+     "icao": "VTCL",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTCL — AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1330",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1330",
+     "valid": "2612301230 - 2701041330",
+     "imported": true
+    },
+    {
+     "id": "C7604/26",
+     "series": "Series C",
+     "icao": "VTCN",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTCN — AD OPR HR ATS ARO AND MET HR SER ON DEC 30-JAN 04 EXTD TO…",
+     "body": "AD OPR HR ATS ARO AND MET HR SER ON DEC 30-JAN 04 EXTD TO 1400",
+     "valid": "2612301300 - 2701041400",
      "imported": true
     },
     {
@@ -1138,7 +1105,7 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTCT — BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS…",
-     "body": "BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS FLW: 1.TYPE OF BIRDS: ASIAN OPENBILL, RED COLLARED DOVE, EASTERN SPOTTED DOVE,SCALY-BREASTED MUNIA, LITTLE RINGED PLOVER, BLACK-WINGED KITE,EASTERN MARSH HARRIER, COMMON KESTREL, BARN SWALLOW,ORIENTAL PRATINCOLE BIRD WEIGHT: 12 UP TO 3500 GRAMS MAX FLOCK LARGE SIZE: 387 BIRDS 2.TYPE OF BATS: LESSER ASIATIC YELLOW HOUSE BAT, GREATER ASIATIC YELLOW HOUSE BAT BAT WEIGHT: 14 UP TO 70 GRAMS MAX FLOCK LARGE SIZE : 300 BATS",
+     "body": "BIRD AND BAT CONCENTRATION IN THE VICINITY OF AD DETAIL AS FLW: 1.TYPE OF BIRDS: ASIAN OPENBILL, RED COLLARED DOVE, EASTERN SPOTTED DOVE, SCALY-BREASTED MUNIA, LITTLE RINGED PLOVER, BLACK-WINGED KITE, EASTERN MARSH HARRIER, COMMON KESTREL, BARN SWALLOW, ORIENTAL PRATINCOLE BIRD WEIGHT: 12 UP TO 3500 GRAMS MAX FLOCK LARGE SIZE: 387 BIRDS 2.TYPE OF BATS: LESSER ASIATIC YELLOW HOUSE BAT, GREATER ASIATIC YELLOW HOUSE BAT BAT WEIGHT: 14 UP TO 70 GRAMS MAX FLOCK LARGE SIZE : 300 BATS",
      "valid": "2610161510 - 2701141430",
      "imported": true
     },
@@ -1151,17 +1118,6 @@
      "title": "VTCT — PAPI RIGHT SIDE RWY 03 U/S",
      "body": "PAPI RIGHT SIDE RWY 03 U/S",
      "valid": "2610170257 - 2701151000",
-     "imported": true
-    },
-    {
-     "id": "C6000/26",
-     "series": "Series C",
-     "icao": "VTCT",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTCT — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTCT-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCT-2 ADC-ICAO",
-     "valid": "2611260000 - 2612092359",
      "imported": true
     },
     {
@@ -1187,14 +1143,14 @@
      "imported": true
     },
     {
-     "id": "C7003/26",
+     "id": "C7219/26",
      "series": "Series C",
      "icao": "VTCT",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTCT — ATS HR SER CHANGED TO 2130-1430",
-     "body": "ATS HR SER CHANGED TO 2130-1430",
-     "valid": "2611302130 - 2612011430",
+     "title": "VTCT — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTCT-1 AD 2.12 RWY PHYSICAL CHARACTERISTICS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTCT-2 ADC-ICAO",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
@@ -1204,7 +1160,7 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTPH — RWY PHYSICAL CHARACTERISTICS AMD AS FLW : DESIGNATIONS RWY…",
-     "body": "RWY PHYSICAL CHARACTERISTICS AMD AS FLW : DESIGNATIONS RWY 16: DIMENSION READ 2085X45(M) INSTEAD OF 2100X35(M) RWY 34: DIMENSION READ 2085X45(M) INSTEAD OF 2100X3 5(M) SWY DIMENSION RWY 34: READ NIL INSTEAD OF 60X35(M) REF AIP VTPH AD 2.12",
+     "body": "RWY PHYSICAL CHARACTERISTICS AMD AS FLW : DESIGNATIONS RWY 16: DIMENSION READ 2085X45(M) INSTEAD OF 2100X35(M) RWY 34: DIMENSION READ 2085X45(M) INSTEAD OF 2100X35(M) SWY DIMENSION RWY 34: READ NIL INSTEAD OF 60X35(M) REF AIP VTPH AD 2.12",
      "valid": "2511211235 - PERM",
      "imported": true
     },
@@ -1242,80 +1198,36 @@
      "imported": true
     },
     {
-     "id": "C6942/26",
-     "series": "Series C",
-     "icao": "VTPH",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTPH — RWY 16/34 CLSD DIST 600M FM THR RWY 16 DUE TO WIP DECLARED…",
-     "body": "RWY 16/34 CLSD DIST 600M FM THR RWY 16 DUE TO WIP DECLARED DIST AS FLW: RWY TORA(M) TODA(M) ASDA(M) LDA(M) 16 1485 1485 1485 1485 34 1485 1485 1485 1265 RMK: ACFT OF CATC PERMITTED TO OPR DURING CLSD HR AND ONLY RWY 34 AVBL FOR OPR DAILY 0830-1100.",
-     "valid": "2612010830 - 2612251100",
-     "imported": true
-    },
-    {
-     "id": "C6991/26",
-     "series": "Series C",
-     "icao": "VTPH",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTPH — DVOR/DME HHN 113.3MHZ/CH80X U/S DUE TO MAINT",
-     "body": "DVOR/DME HHN 113.3MHZ/CH80X U/S DUE TO MAINT",
-     "valid": "2612020700 - 2612040700",
-     "imported": true
-    },
-    {
-     "id": "C6997/26",
-     "series": "Series C",
-     "icao": "VTPH",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTPH — OBST MOBILE CRANE HGT 68.89FT AGL ERECTED PSN DETAIL AS…",
-     "body": "OBST MOBILE CRANE HGT 68.89FT AGL ERECTED PSN DETAIL AS FLW: PSN 1 : 123837.1N0995652.1E (DIST 103.37M BEYOND THR RWY 16 AND 59.46M RIGHT SIDE OF RCL) PSN 2 : 123845.5N0995652.4E (DIST 128.91M BFR THR RWY 16 AND 38.75M LEFT SIDE OF EXTD RCL) PSN 3 : 123828.0N0995655.7E (DIST 408.15M BEYOND THR RWY 16 AND 48.68M RIGHT SIDE OF RCL) PSN 4 : 123837.1N0995656.1E (DIST 149.42M BEYOND THR RWY 16 AND 51M LEFT SIDE OF RCL) NOV 30 0728-1300, DEC 01-31 0100-1300.",
-     "valid": "2611300728 - 2612311300",
-     "imported": true
-    },
-    {
      "id": "C7002/26",
      "series": "Series C",
      "icao": "VTPH",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "AD WIP VTPH — พื้นที่กำหนด",
-     "body": "AD WIP WILL TAKE PLACE WI AREA 123735.00N0995714.82E-123736.12N0995717.48E-123739.76N0995717.89E- 123739.55N0995718.11E-123735.95N0995717.58E-123731.93N0995716.84E- 123731.47N0995715.28E-123735.00N0995714.82E (BFR DTHR RWY 34) DAILY 0830-1800.",
+     "body": "AD WIP WILL TAKE PLACE WI AREA 123735.00N0995714.82E-123736.12N0995717.48E-123739.76N0995717.89E- 123739.55N0995718.11E-123735.95N0995717.58E-123731.93N0995716.84E-123731.47N0995715.28E-123735.00N0995714.82E (BFR DTHR RWY 34) DAILY 0830-1800.",
      "valid": "2612010830 - 2702281100",
      "imported": true
     },
     {
-     "id": "C0894/12",
+     "id": "C7223/26",
      "series": "Series C",
      "icao": "VTPI",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTPI — OBST 8 ANTENNAS ERECTED PSN DETAILS AS FLW: 1.…",
-     "body": "OBST 8 ANTENNAS ERECTED PSN DETAILS AS FLW: 1. 15.29164N100.29379E HGT 33FT AGL 2. 15.27835N100.29297E HGT 40FT AGL 3. 15.27913N100.29759E HGT 30FT AGL 4. 15.27204N100.29241E HGT 50FT AGL 5. 15.27200N100.29295E HGT 50FT AGL 6. 15.26300N100.29428E HGT 33FT AGL 7. 15.26325N100.29228E HGT 50FT AGL 8. 15.28045N100.29296E HGT 50FT AGL ALL OF ANTENNAS MARKED BY RED LGT ON TOP EXCEPT PSN NR.3 AND NR.6",
-     "valid": "1202130506 - PERM",
+     "title": "VTPI — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTPI-1 AD 2.4 HANDLING SER AND FAC AD 2.5 PAX FAC AD 2.6 RFFS AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY AD 2.22 FLT PROC",
+     "valid": "2701210000 - 2702032359",
      "imported": true
     },
     {
-     "id": "C6002/26",
+     "id": "C7554/26",
      "series": "Series C",
      "icao": "VTPI",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTPI — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTPI-1 AD 2.10 AD OBST AD 2.23 ADDN INFO",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
-    {
-     "id": "C6005/26",
-     "series": "Series C",
-     "icao": "VTPM",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTPM — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTPM-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA",
-     "valid": "2611260000 - 2612092359",
+     "title": "VTPI — BAK14 RAG AT DEPARTURE END RWY 36 U/S",
+     "body": "BAK14 RAG AT DEPARTURE END RWY 36 U/S",
+     "valid": "2612280333 - 2701261700",
      "imported": true
     },
     {
@@ -1325,30 +1237,30 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTPM — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTPM-1 AD 2.3 OPR HR AD 2.24 CHARTS RELATED TO AN AD AD 2-VTPM-2 ADC-ICAO APDC-ICAO AD GMC-ICAO",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTPM-1 AD 2.3 OPR HR AD 2.24 CHARTS RELATED TO AN AD AD 2-VTPM-2 ADC-ICAO, APDC-ICAO, AD GMC-ICAO",
      "valid": "2612240000 - 2701062359",
      "imported": true
     },
     {
-     "id": "C6007/26",
+     "id": "C7450/26",
      "series": "Series C",
-     "icao": "VTPO",
+     "icao": "VTPM",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTPO — TRIGGER NOTAM-AIRAC AIP SUP B27/26 WEF 26 NOV 2026 TIL 31…",
-     "body": "TRIGGER NOTAM-AIRAC AIP SUP B27/26 WEF 26 NOV 2026 TIL 31 MAR 2027. REVISED TEMPO SUSPENSION OF SUKHOTHAI ILS/DME (VTPO)",
-     "valid": "2611260001 - 2612100001",
+     "title": "VTPM — ABN INSTL AT 164206.88N0983235.83E",
+     "body": "ABN INSTL AT 164206.88N0983235.83E",
+     "valid": "2612240130 - 2703241000",
      "imported": true
     },
     {
-     "id": "C5068/26",
+     "id": "C7465/26",
      "series": "Series C",
-     "icao": "VTPP",
+     "icao": "VTPM",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTPP — TDZ RWY 32 MAY BE SLIPPERY WHEN WET",
-     "body": "TDZ RWY 32 MAY BE SLIPPERY WHEN WET SEP 03 0920-1300, SEP 04-DEC 03 0000-1300.",
-     "valid": "2609030920 - 2612031300",
+     "title": "VTPM — AD VTPM 2.10 AD OBST, COLUMN 2 IN CIRCLING AREAS AND AT AD,…",
+     "body": "AD VTPM 2.10 AD OBST, COLUMN 2 IN CIRCLING AREAS AND AT AD, OBST TYPE ELEV MARKINGS/LGT READ BUILDING INSTEAD OF ATC TOWER REF AIP AD VTPM 2.10",
+     "valid": "2612231220 - PERM",
      "imported": true
     },
     {
@@ -1391,19 +1303,19 @@
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTPP — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTPP-1 AD 2.23 ADDN INFO AD 2.24 CHARTS RELATED TO AN AD AD 2-VTPP-2 ADC-ICAO APDC-ICAO AD GMC-ICAO AD 2-VTPP-3 AOC-ICAO TYPE A-RWY 14/32",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTPP-1 AD 2.23 ADDN INFO AD 2.24 CHARTS RELATED TO AN AD AD 2-VTPP-2 ADC-ICAO, APDC-ICAO, AD GMC-ICAO AD 2-VTPP-3 AOC-ICAO TYPE A-RWY 14/32",
      "valid": "2612240000 - 2701062359",
      "imported": true
     },
     {
-     "id": "C6958/26",
+     "id": "C7590/26",
      "series": "Series C",
      "icao": "VTPP",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTPP — OBST MOBILE CRANE HGT 53FT AGL MOVING ALONG A LINE:…",
-     "body": "OBST MOBILE CRANE HGT 53FT AGL MOVING ALONG A LINE: 164604.47N1001725.50E-164600.82N1001721.36E (ON FINAL RWY 32 DIST 555M BFR THR).MARKED RED FLAG ON TOP DAILY 2300-0500 0600-1000.",
-     "valid": "2611272300 - 2612201000",
+     "title": "VTPP — AD OPR HR ATS AND ARO HR SER ON DEC 29-JAN 04 EXTD TO 1400",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 29-JAN 04 EXTD TO 1400",
+     "valid": "2612291300 - 2701041400",
      "imported": true
     },
     {
@@ -1418,25 +1330,14 @@
      "imported": true
     },
     {
-     "id": "C6003/26",
+     "id": "C7607/26",
      "series": "Series C",
-     "icao": "VTSC",
+     "icao": "VTSB",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSC — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTSC-1 AD 2.5 PAX FAC AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY",
-     "valid": "2611260000 - 2612092359",
-     "imported": true
-    },
-    {
-     "id": "C6244/26",
-     "series": "Series C",
-     "icao": "VTSC",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSC — ACFT STAND NR 1 (063125.23N1014453.05E) CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 1 (063125.23N1014453.05E) CLSD DUE TO WIP",
-     "valid": "2610280424 - 2612311100",
+     "title": "VTSB — AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "valid": "2612301500 - 2701041600",
      "imported": true
     },
     {
@@ -1484,14 +1385,47 @@
      "imported": true
     },
     {
-     "id": "C6757/26",
+     "id": "C7213/26",
+     "series": "Series C",
+     "icao": "VTSC",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSC — AD VTSC 2.24 CHARTS RELATED TO AN AD, IAC-ICAO-ILS OR LOC Z…",
+     "body": "AD VTSC 2.24 CHARTS RELATED TO AN AD, IAC-ICAO-ILS OR LOC Z RWY 02 AND IAC-ICAO-RNP RWY 02 WPT LAXIN COORD READ 062415.00N1012614.66E INSTEAD OF 062415.00N1012641.66E REF AIP AMDT 13/26, AD VTSC 2.24, AD 2-VTSC-8-8, AD 2-VTSC-8-12",
+     "valid": "2612240000 - PERM",
+     "imported": true
+    },
+    {
+     "id": "C7605/26",
+     "series": "Series C",
+     "icao": "VTSC",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSC — ACFT STAND NR 1 (063125.23N1014453.05E) CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 1 (063125.23N1014453.05E) CLSD DUE TO WIP",
+     "valid": "2612300624 - 2703311100",
+     "imported": true
+    },
+    {
+     "id": "C7383/26",
      "series": "Series C",
      "icao": "VTSE",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSE — AD OPR HR ATS ARO AND MET HR SER CHANGED AS FLW: NOV 19…",
-     "body": "AD OPR HR ATS ARO AND MET HR SER CHANGED AS FLW: NOV 19 0755-1100, 20 22 23 25 27 29 30 DEC 02 04 06 07 09 11 13 14 16 18 0000-1300",
-     "valid": "2611190755 - 2612181300",
+     "title": "VTSE — AD OPR HR ATS ARO AND MET HR SER ON DEC 20 22 24-27 29-31,…",
+     "body": "AD OPR HR ATS ARO AND MET HR SER ON DEC 20 22 24-27 29-31, JAN 01-10 12 14-17 19 21-24 26 28-31 EXTD TO 1300",
+     "valid": "2612201100 - 2701311300",
+     "imported": true
+    },
+    {
+     "id": "C7603/26",
+     "series": "Series C",
+     "icao": "VTSE",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSE — SSR U/S DUE TO MAINT",
+     "body": "SSR U/S DUE TO MAINT",
+     "valid": "2701121500 - 2701122000",
      "imported": true
     },
     {
@@ -1506,14 +1440,36 @@
      "imported": true
     },
     {
-     "id": "C6980/26",
+     "id": "C7068/26",
      "series": "Series C",
      "icao": "VTSF",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSF — DVOR/DME NKS FREQ 117.4MHZ/CH121X U/S",
-     "body": "DVOR/DME NKS FREQ 117.4MHZ/CH121X U/S",
-     "valid": "2611291315 - 2612021300",
+     "title": "VTSF — OBST MOBILE CRANE HGT 49FT AGL ERECTED AT…",
+     "body": "OBST MOBILE CRANE HGT 49FT AGL ERECTED AT 083219.66N0995646.32E DIST 981M BEYOND THR RWY 01 AND 170M RIGHT SIDE OF RCL DEC 03 0710-1400, 04-FEB 01 0100-1400.",
+     "valid": "2612030710 - 2702011400",
+     "imported": true
+    },
+    {
+     "id": "C7601/26",
+     "series": "Series C",
+     "icao": "VTSF",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSF — ILS GP RWY 19 U/S",
+     "body": "ILS GP RWY 19 U/S",
+     "valid": "2612311100 - 2703311100",
+     "imported": true
+    },
+    {
+     "id": "C7608/26",
+     "series": "Series C",
+     "icao": "VTSF",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSF — AD OPR HR ATS ARO AND MET HR SER ON DEC 30-JAN 04 EXTD TO…",
+     "body": "AD OPR HR ATS ARO AND MET HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "valid": "2612301500 - 2701041600",
      "imported": true
     },
     {
@@ -1528,24 +1484,13 @@
      "imported": true
     },
     {
-     "id": "C6311/26",
-     "series": "Series C",
-     "icao": "VTSG",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSG — REVISED NEW TAXIWAYS CONSTRUCTION AND AIRFIELD LIGHTING…",
-     "body": "REVISED NEW TAXIWAYS CONSTRUCTION AND AIRFIELD LIGHTING SYSTEMS REVISION AT KRABI AIRPORT (VTSG) EXTD TO 23 DEC 2026 AT 2359UTC REF AIRAC AIP SUP A21/26",
-     "valid": "2610300715 - 2612232359",
-     "imported": true
-    },
-    {
      "id": "C6643/26",
      "series": "Series C",
      "icao": "VTSG",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSG — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSG-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.3 OPR HR AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.9 SFC MOV GUIDANCE AND CTL SYSTEM AND MARKINGS AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSG-2 ADC-ICAO APDC-ICAO APDC-ICAO (TABULAR DESCRIPTION) AD GMC-ICAO AD 2-VTSG-3 AOC-ICAO TYPE A-RWY 14/32 AD 2-VTSG-6 SID-ICAO RWY 14, RWY 32",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTSG-1 AD 2.2 AD GEOGRAPHICAL AND ADMINISTRATIVE DATA AD 2.3 OPR HR AD 2.8 APN, TWY AND CK LCA/PSN DATA AD 2.9 SFC MOV GUIDANCE AND CTL SYSTEM AND MARKINGS AD 2.10 AD OBST AD 2.14 APCH AND RWY LGT AD 2.15 OTHER LGT, SRY PWR SUPPLY AD 2.20 LCA AD REGULATIONS AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSG-2 ADC-ICAO, APDC-ICAO, APDC-ICAO (TABULAR DESCRIPTION), AD GMC-ICAO AD 2-VTSG-3 AOC-ICAO TYPE A-RWY 14/32 AD 2-VTSG-6 SID-ICAO RWY 14, RWY 32",
      "valid": "2612240000 - 2701062359",
      "imported": true
     },
@@ -1561,36 +1506,14 @@
      "imported": true
     },
     {
-     "id": "C5642/26",
+     "id": "C7481/26",
      "series": "Series C",
-     "icao": "VTSH",
+     "icao": "VTSG",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSH — TWY EDGE LGT U/S DUE TO MAINT",
-     "body": "TWY EDGE LGT U/S DUE TO MAINT",
-     "valid": "2610010100 - 2612311100",
-     "imported": true
-    },
-    {
-     "id": "C5643/26",
-     "series": "Series C",
-     "icao": "VTSH",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSH — NDB SK 410KHZ U/S DUE TO MAINT",
-     "body": "NDB SK 410KHZ U/S DUE TO MAINT",
-     "valid": "2610010100 - 2612311100",
-     "imported": true
-    },
-    {
-     "id": "C5644/26",
-     "series": "Series C",
-     "icao": "VTSH",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSH — BIRD CONCENTRATION IN THE VICINITY OF AD",
-     "body": "BIRD CONCENTRATION IN THE VICINITY OF AD",
-     "valid": "2610010100 - 2612311100",
+     "title": "VTSG — TWY E CLSD DUE TO WIP",
+     "body": "TWY E CLSD DUE TO WIP",
+     "valid": "2612240800 - 2703240800",
      "imported": true
     },
     {
@@ -1605,17 +1528,6 @@
      "imported": true
     },
     {
-     "id": "C6722/26",
-     "series": "Series C",
-     "icao": "VTSK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSK — TWY EDGE LGT TWY A AND TWY B U/S",
-     "body": "TWY EDGE LGT TWY A AND TWY B U/S",
-     "valid": "2611171137 - 2612201100",
-     "imported": true
-    },
-    {
      "id": "C6653/26",
      "series": "Series C",
      "icao": "VTSM",
@@ -1627,14 +1539,25 @@
      "imported": true
     },
     {
-     "id": "C6831/26",
+     "id": "C7224/26",
+     "series": "Series C",
+     "icao": "VTSM",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSM — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTSM-1 AD 2.24 CHARTS RELATED TO AN AD AD 2-VTSM-6 SID-ICAO RNAV RWY 17, RWY 35 AD 2-VTSM-8 IAC-ICAO-RNP RWY 17, RWY 35",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "C7454/26",
      "series": "Series C",
      "icao": "VTSM",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSM — RWY THR IDENT LGT (RTIL) RWY 17 U/S",
      "body": "RWY THR IDENT LGT (RTIL) RWY 17 U/S",
-     "valid": "2611232300 - 2612081500",
+     "valid": "2612230815 - 2701221500",
      "imported": true
     },
     {
@@ -1660,50 +1583,6 @@
      "imported": true
     },
     {
-     "id": "C5763/26",
-     "series": "Series C",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
-     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
-     "valid": "2610061000 - 2612301000",
-     "imported": true
-    },
-    {
-     "id": "C6373/26",
-     "series": "Series C",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — RWY THR IDENT LGT (RTIL) RWY 09 U/S",
-     "body": "RWY THR IDENT LGT (RTIL) RWY 09 U/S",
-     "valid": "2611021649 - 2612020800",
-     "imported": true
-    },
-    {
-     "id": "C6520/26",
-     "series": "Series C",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1, NR…",
-     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1, NR 2, NR 3 AND NR 4 U/S",
-     "valid": "2611091730 - 2612041130",
-     "imported": true
-    },
-    {
-     "id": "C6567/26",
-     "series": "Series C",
-     "icao": "VTSP",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTSP — ACFT STAND NR 4 CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 4 CLSD DUE TO WIP",
-     "valid": "2611110745 - 2612041600",
-     "imported": true
-    },
-    {
      "id": "C6638/26",
      "series": "Series C",
      "icao": "VTSP",
@@ -1726,14 +1605,69 @@
      "imported": true
     },
     {
-     "id": "C6004/26",
+     "id": "C7072/26",
      "series": "Series C",
-     "icao": "VTSR",
+     "icao": "VTSP",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSR — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTSR-1 AD 2.19 RDO NAV AND LDG AIDS",
-     "valid": "2611260000 - 2612092359",
+     "title": "VTSP — RWY THR IDENT LGT (RTIL) RWY 09 U/S",
+     "body": "RWY THR IDENT LGT (RTIL) RWY 09 U/S",
+     "valid": "2612030820 - 2702281000",
+     "imported": true
+    },
+    {
+     "id": "C7100/26",
+     "series": "Series C",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 31 U/S",
+     "valid": "2612040801 - 2701311000",
+     "imported": true
+    },
+    {
+     "id": "C7220/26",
+     "series": "Series C",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD…",
+     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 01/27 WEF 21 JAN 2027. AD 2-VTSP-1 AD 2.23 ADDN INFO",
+     "valid": "2701210000 - 2702032359",
+     "imported": true
+    },
+    {
+     "id": "C7329/26",
+     "series": "Series C",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — ACFT STAND NR 4 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 4 CLSD DUE TO WIP",
+     "valid": "2612170739 - 2701250700",
+     "imported": true
+    },
+    {
+     "id": "C7611/26",
+     "series": "Series C",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — ACFT STAND NR 8 CLSD DUE TO WIP",
+     "body": "ACFT STAND NR 8 CLSD DUE TO WIP",
+     "valid": "2612301157 - 2701081600",
+     "imported": true
+    },
+    {
+     "id": "C7622/26",
+     "series": "Series C",
+     "icao": "VTSP",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSP — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1-4 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 1-4 U/S",
+     "valid": "2612310228 - 2701151600",
      "imported": true
     },
     {
@@ -1748,25 +1682,25 @@
      "imported": true
     },
     {
-     "id": "C5964/26",
+     "id": "C7020/26",
      "series": "Series C",
-     "icao": "VTSS",
+     "icao": "VTSR",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSS — TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
-     "body": "TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
-     "valid": "2610160426 - 2612170130",
+     "title": "VTSR — HEL STAND NR H1-H6 CLSD DUE TO WIP",
+     "body": "HEL STAND NR H1-H6 CLSD DUE TO WIP",
+     "valid": "2612010502 - 2703011100",
      "imported": true
     },
     {
-     "id": "C6246/26",
+     "id": "C7598/26",
      "series": "Series C",
-     "icao": "VTSS",
+     "icao": "VTSR",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSS — TACAN HTY 115.70MHZ/CH104X U/S",
-     "body": "TACAN HTY 115.70MHZ/CH104X U/S",
-     "valid": "2610280634 - 2612232359",
+     "title": "VTSR — AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1200",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1200",
+     "valid": "2612301100 - 2701041200",
      "imported": true
     },
     {
@@ -1814,6 +1748,28 @@
      "imported": true
     },
     {
+     "id": "C7284/26",
+     "series": "Series C",
+     "icao": "VTSS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSS — TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
+     "body": "TDZ RWY 26 MAY BE SLIPPERY WHEN WET",
+     "valid": "2612150837 - 2703150130",
+     "imported": true
+    },
+    {
+     "id": "C7485/26",
+     "series": "Series C",
+     "icao": "VTSS",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTSS — VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 6 U/S",
+     "body": "VISUAL DOCKING GUIDANCE SYSTEM (VDGS) ACFT STAND NR 6 U/S",
+     "valid": "2612241000 - 2702051000",
+     "imported": true
+    },
+    {
      "id": "C5958/26",
      "series": "Series C",
      "icao": "VTST",
@@ -1822,17 +1778,6 @@
      "title": "VTST — AD VTST 2.24 CHARTS RELATED TO AN AD, IAC-ICAO TRANG VOR…",
      "body": "AD VTST 2.24 CHARTS RELATED TO AN AD, IAC-ICAO TRANG VOR RWY 08 AND ILS OR LOC RWY 08, TRANG VOR/DME TRN READ FREQ 115.9MHZ/CH106X INSTEAD OF 116.6MHZ/CH113X REF AIP AD VTST 2.24, AD2-VTST-8-1, AD2-VTST-8-3",
      "valid": "2611260000 - PERM",
-     "imported": true
-    },
-    {
-     "id": "C6006/26",
-     "series": "Series C",
-     "icao": "VTST",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTST — TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD…",
-     "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 12/26 WEF 26 NOV 2026. AD 2-VTST-1 AD 2.19 RDO NAV AND LDG AIDS",
-     "valid": "2611260000 - 2612092359",
      "imported": true
     },
     {
@@ -1847,25 +1792,25 @@
      "imported": true
     },
     {
-     "id": "C6557/26",
+     "id": "C7613/26",
      "series": "Series C",
-     "icao": "VTSY",
+     "icao": "VTST",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTSY — RWY 07/25 CLSD DUE TO WIP",
-     "body": "RWY 07/25 CLSD DUE TO WIP DAILY 0130-0930.",
-     "valid": "2611250130 - 2612130930",
+     "title": "VTST — AD OPR HR ATS ARO AND MET HR SER ON DEC 31-JAN 04 EXTD TO…",
+     "body": "AD OPR HR ATS ARO AND MET HR SER ON DEC 31-JAN 04 EXTD TO 1400",
+     "valid": "2612311300 - 2701041400",
      "imported": true
     },
     {
-     "id": "C6950/26",
+     "id": "C7502/26",
      "series": "Series C",
      "icao": "VTSY",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTSY — AWOS RWY 07 NOT AVBL",
      "body": "AWOS RWY 07 NOT AVBL",
-     "valid": "2611270917 - 2612270200",
+     "valid": "2612250726 - 2701250500",
      "imported": true
     },
     {
@@ -1913,69 +1858,58 @@
      "imported": true
     },
     {
-     "id": "C5225/26",
+     "id": "C7058/26",
      "series": "Series C",
-     "icao": "VTUI",
+     "icao": "VTUD",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUI — SALS RWY 23 ON TEST, DO NOT USE",
-     "body": "SALS RWY 23 ON TEST, DO NOT USE",
-     "valid": "2609120657 - 2612111100",
+     "title": "VTUD — OBST MOBILE CRANE HGT 148FT AGL ERECTED AT…",
+     "body": "OBST MOBILE CRANE HGT 148FT AGL ERECTED AT 172238.33N1024748.63E DIST 267M BEYOND THR RWY 30 AND 486M LEFT SIDE OF RCL DAILY 0100-1000.",
+     "valid": "2612030100 - 2702031000",
      "imported": true
     },
     {
-     "id": "C5226/26",
+     "id": "C7226/26",
+     "series": "Series C",
+     "icao": "VTUD",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUD — TRIGGER NOTAM-AIRAC AIP SUP A04/27 WEF 21 JAN 2027 TIL 26…",
+     "body": "TRIGGER NOTAM-AIRAC AIP SUP A04/27 WEF 21 JAN 2027 TIL 26 JUN 2028. CONST OF A THREE-STOREY OPR THEATRE BLDG AT PRAJAKSILPAKOM HOSPITAL AND INSTL OF A TOWER CRANE WI THE AIR NAV SAFETY ZONE IN THE VCY OF UDON THANI AIRPORT",
+     "valid": "2701210100 - 2702040100",
+     "imported": true
+    },
+    {
+     "id": "C7369/26",
      "series": "Series C",
      "icao": "VTUI",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTUI — RWY THR IDENT LGT (RTIL) RWY 05 U/S",
      "body": "RWY THR IDENT LGT (RTIL) RWY 05 U/S",
-     "valid": "2609120700 - 2612111100",
+     "valid": "2612181000 - 2703171100",
      "imported": true
     },
     {
-     "id": "C5674/26",
+     "id": "C7370/26",
      "series": "Series C",
      "icao": "VTUI",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUI — ACFT STAND NR 1 (171148.02N1040701.40E) CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 1 (171148.02N1040701.40E) CLSD DUE TO WIP",
-     "valid": "2610020714 - 2612311100",
+     "title": "VTUI — SALS RWY 23 U/S",
+     "body": "SALS RWY 23 U/S",
+     "valid": "2612181005 - 2703171100",
      "imported": true
     },
     {
-     "id": "C6334/26",
+     "id": "C7586/26",
      "series": "Series C",
      "icao": "VTUI",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUI — TWY A CLSD DUE TO WIP",
-     "body": "TWY A CLSD DUE TO WIP",
-     "valid": "2610310521 - 2612311100",
-     "imported": true
-    },
-    {
-     "id": "C6335/26",
-     "series": "Series C",
-     "icao": "VTUI",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUI — ACFT STAND NR 2 (171146.64N1040659.96E) CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 2 (171146.64N1040659.96E) CLSD DUE TO WIP",
-     "valid": "2610310540 - 2612311100",
-     "imported": true
-    },
-    {
-     "id": "C6022/26",
-     "series": "Series C",
-     "icao": "VTUK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUK — RWY THR IDENT LGT (RTIL) RWY 03/21 U/S",
-     "body": "RWY THR IDENT LGT (RTIL) RWY 03/21 U/S",
-     "valid": "2610180409 - 2612180345",
+     "title": "VTUI — ACFT STAND CLSD DUE TO WIP DETAIL AS FLW: -ACFT STAND NR 2…",
+     "body": "ACFT STAND CLSD DUE TO WIP DETAIL AS FLW: -ACFT STAND NR 2 (171146.64N1040659.96E) -ACFT STAND NR 3 (171145.26N1040658.52E)",
+     "valid": "2612290942 - 2701311100",
      "imported": true
     },
     {
@@ -1990,17 +1924,6 @@
      "imported": true
     },
     {
-     "id": "C6236/26",
-     "series": "Series C",
-     "icao": "VTUK",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUK — ACFT STAND NR 5 CLSD DUE TO WIP",
-     "body": "ACFT STAND NR 5 CLSD DUE TO WIP",
-     "valid": "2610272300 - 2612151500",
-     "imported": true
-    },
-    {
      "id": "C6640/26",
      "series": "Series C",
      "icao": "VTUK",
@@ -2009,6 +1932,28 @@
      "title": "VTUK — TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD…",
      "body": "TRIGGER NOTAM-PERM AIRAC AIP AMDT 13/26 WEF 24 DEC 2026. AD 2-VTUK-1 AD 2.6 RFFS AD 2.10 AD OBST AD 2.24 CHARTS RELATED TO AN AD AD 2-VTUK-3 AOC-ICAO TYPE A RWY 03/21",
      "valid": "2612240000 - 2701062359",
+     "imported": true
+    },
+    {
+     "id": "C7159/26",
+     "series": "Series C",
+     "icao": "VTUK",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUK — RWY THR IDENT LGT (RTIL) RWY 03/21 U/S",
+     "body": "RWY THR IDENT LGT (RTIL) RWY 03/21 U/S",
+     "valid": "2612090248 - 2703172300",
+     "imported": true
+    },
+    {
+     "id": "C7600/26",
+     "series": "Series C",
+     "icao": "VTUK",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUK — AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "valid": "2612301500 - 2701041600",
      "imported": true
     },
     {
@@ -2023,36 +1968,80 @@
      "imported": true
     },
     {
-     "id": "C6011/26",
+     "id": "C7352/26",
+     "series": "Series C",
+     "icao": "VTUL",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUL — RVR RWY 01 U/S",
+     "body": "RVR RWY 01 U/S",
+     "valid": "2612180637 - 2703180535",
+     "imported": true
+    },
+    {
+     "id": "C7040/26",
      "series": "Series C",
      "icao": "VTUN",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUN — TRIGGER NOTAM-AIRAC AIP SUP B31/26 WEF 26 NOV 2026. TEMPO…",
-     "body": "TRIGGER NOTAM-AIRAC AIP SUP B31/26 WEF 26 NOV 2026. TEMPO SUSPENSION OF KHORAT DVOR/DME (VTUN)",
-     "valid": "2611260001 - 2612100001",
+     "title": "VTUN — TACAN KRT CH125X ON TEST, DO NOT USE",
+     "body": "TACAN KRT CH125X ON TEST, DO NOT USE",
+     "valid": "2612020025 - 2701311100",
      "imported": true
     },
     {
-     "id": "C5500/26",
+     "id": "C7041/26",
+     "series": "Series C",
+     "icao": "VTUN",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUN — OBST TREES HGT 30FT AGL LOCATED FM THR RWY 06 TO DIST 2380M…",
+     "body": "OBST TREES HGT 30FT AGL LOCATED FM THR RWY 06 TO DIST 2380M BEYOND THR AND 60M LEFT SIDE OF RCL",
+     "valid": "2612020032 - 2701311100",
+     "imported": true
+    },
+    {
+     "id": "C7270/26",
+     "series": "Series C",
+     "icao": "VTUN",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUN — WIND DIRECTION INDICATOR NOT AVBL",
+     "body": "WIND DIRECTION INDICATOR NOT AVBL",
+     "valid": "2612150218 - 2701311100",
+     "imported": true
+    },
+    {
+     "id": "C7373/26",
+     "series": "Series C",
+     "icao": "VTUN",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUN — PAPI RIGHT SIDE RWY 24 U/S",
+     "body": "PAPI RIGHT SIDE RWY 24 U/S",
+     "valid": "2612181021 - 2701310400",
+     "imported": true
+    },
+    {
+     "id": "C7405/26",
+     "series": "Series C",
+     "icao": "VTUO",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUO — REVISED OPENING OF NEW APRON AND TAXIWAY A AND B, EXTENSION…",
+     "body": "REVISED OPENING OF NEW APRON AND TAXIWAY A AND B, EXTENSION OF RUNWAY, TAXIWAY AND APRON AND REVISION OF AIRFIELD LIGHTING SYSTEMS AT BURIRAM AIRPORT (VTUO)) EXTD TO 18 FEB 2027 AT 1300UTC REF AIRAC AIP SUP B13/26",
+     "valid": "2612210401 - 2702181300",
+     "imported": true
+    },
+    {
+     "id": "C7453/26",
      "series": "Series C",
      "icao": "VTUO",
      "category": "OPS/EVENT",
      "severity": "caution",
      "title": "VTUO — RWY THR IDENT LGT (RTIL) RWY 22 U/S",
      "body": "RWY THR IDENT LGT (RTIL) RWY 22 U/S",
-     "valid": "2609250806 - 2612231100",
-     "imported": true
-    },
-    {
-     "id": "C6992/26",
-     "series": "Series C",
-     "icao": "VTUQ",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUQ — AD OPR HR ATS ARO AND MET HR SER ON NOV 30-DEC 03 07-10…",
-     "body": "AD OPR HR ATS ARO AND MET HR SER ON NOV 30-DEC 03 07-10 EXTD TO 1400",
-     "valid": "2611301100 - 2612101400",
+     "valid": "2612230714 - 2703231100",
      "imported": true
     },
     {
@@ -2064,17 +2053,6 @@
      "title": "VTUU — MAG8 RAG INSTL AT 2080M BEYOND THR RWY 05 CABLE HGT 3…",
      "body": "MAG8 RAG INSTL AT 2080M BEYOND THR RWY 05 CABLE HGT 3 INCHES AND EQPT PART HGT 1.5M DIST 42.5M FM RCL ON BOTH SIDE OF RWY",
      "valid": "2610180500 - 2701111100",
-     "imported": true
-    },
-    {
-     "id": "C6217/26",
-     "series": "Series C",
-     "icao": "VTUU",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUU — ROAD CONSTRUCTION FROM FIRE STATION TO RUNWAY 05/23 AT UBON…",
-     "body": "ROAD CONSTRUCTION FROM FIRE STATION TO RUNWAY 05/23 AT UBON RATCHATHANI AIRPORT. EXTD TO 15 DEC 2026 AT 1500UTC. REF AIRAC AIP SUP B06/26",
-     "valid": "2610270907 - 2612151500",
      "imported": true
     },
     {
@@ -2097,17 +2075,6 @@
      "title": "VTUU — ILS GP RWY 23 U/S",
      "body": "ILS GP RWY 23 U/S",
      "valid": "2611032300 - 2702032300",
-     "imported": true
-    },
-    {
-     "id": "C6369/26",
-     "series": "Series C",
-     "icao": "VTUU",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUU — TWY A CLSD DUE TO WIP",
-     "body": "TWY A CLSD DUE TO WIP",
-     "valid": "2611052300 - 2612092300",
      "imported": true
     },
     {
@@ -2144,14 +2111,36 @@
      "imported": true
     },
     {
-     "id": "C6961/26",
+     "id": "C7320/26",
      "series": "Series C",
      "icao": "VTUU",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUU — AD OPR HR ATS AND ARO HR SER CHANGED AS FLW: NOV 27…",
-     "body": "AD OPR HR ATS AND ARO HR SER CHANGED AS FLW: NOV 27 1310-1420 2300-2359, NOV 28-DEC 25 0000-1400 2300-2359, DEC 26 0000-1400",
-     "valid": "2611271310 - 2612261500",
+     "title": "VTUU — SSR U/S DUE TO MAINT",
+     "body": "SSR U/S DUE TO MAINT",
+     "valid": "2701051500 - 2701051800",
+     "imported": true
+    },
+    {
+     "id": "C7612/26",
+     "series": "Series C",
+     "icao": "VTUU",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUU — AD OPR HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "body": "AD OPR HR SER ON DEC 30-JAN 04 EXTD TO 1600",
+     "valid": "2612301500 - 2701041600",
+     "imported": true
+    },
+    {
+     "id": "C7623/26",
+     "series": "Series C",
+     "icao": "VTUU",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUU — ABN U/S",
+     "body": "ABN U/S",
+     "valid": "2612310458 - 2701071100",
      "imported": true
     },
     {
@@ -2177,28 +2166,6 @@
      "imported": true
     },
     {
-     "id": "C6877/26",
-     "series": "Series C",
-     "icao": "VTUV",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUV — SSR U/S DUE TO MAINT",
-     "body": "SSR U/S DUE TO MAINT",
-     "valid": "2612221500 - 2612222000",
-     "imported": true
-    },
-    {
-     "id": "C6922/26",
-     "series": "Series C",
-     "icao": "VTUV",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUV — RVR RWY 18 U/S",
-     "body": "RVR RWY 18 U/S",
-     "valid": "2611261115 - 2612021100",
-     "imported": true
-    },
-    {
      "id": "C6646/26",
      "series": "Series C",
      "icao": "VTUW",
@@ -2210,25 +2177,14 @@
      "imported": true
     },
     {
-     "id": "C5472/26",
+     "id": "C7621/26",
      "series": "Series C",
-     "icao": "VTUZ",
+     "icao": "VTUW",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUZ — OBST EXCAVATOR HGT 26.25FT AGL ERECTED DETAIL AS FLW: PSN…",
-     "body": "OBST EXCAVATOR HGT 26.25FT AGL ERECTED DETAIL AS FLW: PSN 1: 163942.40N1025805.28E (DIST 528M BEYOND THR RWY 19 AND 90M RIGHT SIDE OF RCL) PSN 2: 163942.11N1025811.31E (DIST 528M BEYOND THR RWY 19 AND 90M LEFT SIDE OF RCL) PSN 3: 163836.16N1025802.93E (DIST 490M BEYOND THR RWY 01 AND 90M RIGHT SIDE OF RCL) PSN 4: 163836.56N1025756.89E (DIST 490M BEYOND THR RWY 01 AND 90M LEFT SIDE OF RCL)",
-     "valid": "2609240424 - 2612230900",
-     "imported": true
-    },
-    {
-     "id": "C5473/26",
-     "series": "Series C",
-     "icao": "VTUZ",
-     "category": "OPS/EVENT",
-     "severity": "caution",
-     "title": "VTUZ — BIRD CONCENTRATION IN THE VICINITY OF AD",
-     "body": "BIRD CONCENTRATION IN THE VICINITY OF AD",
-     "valid": "2609240428 - 2612230900",
+     "title": "VTUW — AD OPR HR ATS AND ARO HR SER ON DEC 31-JAN 04 EXTD TO 1500",
+     "body": "AD OPR HR ATS AND ARO HR SER ON DEC 31-JAN 04 EXTD TO 1500",
+     "valid": "2612311400 - 2701041500",
      "imported": true
     },
     {
@@ -2248,17 +2204,39 @@
      "icao": "VTUZ",
      "category": "OPS/EVENT",
      "severity": "caution",
-     "title": "VTUZ — AD OPR HR AIS ATS AND MET HR SER DAILY 0000-0900 LATEST…",
-     "body": "AD OPR HR AIS ATS AND MET HR SER DAILY 0000-0900 LATEST PUBLICATIONS AIRAC AIP AMDT: 13 /26 WEF 24 DEC 2026 AIP SUPPLEMENT SERIES A VALID PUBLICATIONS: 2017: A40 2023: A 0 4 A28 A29 AND A42 2024: A12 A 25 A3 4 A36 A40 AND A 46 2025: A01 A13 A19 A21 A27 A28 A40 A44 A45 A46 A53 AND A57 2026: A01 A02 A03 A12 A16 A19 A20 A21 A23 A24 A25 A26 A29 A30 A31 A32 A34 A35 A36 A37 A38 A39 A40 AND A41 AIP SUPPLEMENT SERIES B VALID PUBLICATIONS: 2024: B25 2025: B15 2026: B01 B02 B06 B09 B10 B13 B15 B16 B17 B18 B19 B20 B21 B23 B24 B25 B26 B27 B28 B29 B30 AND B31 AIC VALID PUBLICATIONS: 2022: 1 AND 2 2023: 3 2025: 5 AND 7 2026: 1 2 3 7 8 AND 9 -- END OF SUMMARY --",
+     "title": "VTUZ — AD OPR HR AIS ATS AND MET HR SER DAILY 0000-0900",
+     "body": "AD OPR HR AIS ATS AND MET HR SER DAILY 0000-0900",
      "valid": "2610290000 - 2701250900",
+     "imported": true
+    },
+    {
+     "id": "C7183/26",
+     "series": "Series C",
+     "icao": "VTUZ",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUZ — RWY 01/19 CLSD",
+     "body": "RWY 01/19 CLSD DAILY 0000-0900.",
+     "valid": "2612300000 - 2701030900",
+     "imported": true
+    },
+    {
+     "id": "C7503/26",
+     "series": "Series C",
+     "icao": "VTUZ",
+     "category": "OPS/EVENT",
+     "severity": "caution",
+     "title": "VTUZ — BIRD CONCENTRATION IN THE VICINITY OF AD LATEST…",
+     "body": "BIRD CONCENTRATION IN THE VICINITY OF AD LATEST PUBLICATIONS AIRAC AIP AMDT: 01 / 27 WEF 21 JAN 202 7 AIP SUPPLEMENT SERIES A VALID PUBLICATIONS: 2017: A40 2023: A 0 4 A28 A29 AND A42 2024: A25 A3 4 A40 AND A 46 2025: A01 A13 A19 A21 A27 A28 A40 A44 A45 A46 A53 AND A57 2026: A02 A12 A16 A20 A23 A24 A25 A26 A30 A31 A32 A34 A35 A36 A38 A39 A40 AND A41 2027: A01 A02 A03 AND A04 AIP SUPPLEMENT SERIES B VALID PUBLICATIONS: 2025: B15 2026: B09 B10 B13 B15 B16 B17 B18 B19 B20 B23 B24 B25 B27 B28 B29 B30 AND B31 2027: B01 AIC VALID PUBLICATIONS: 2022: 1 AND 2 2023: 3 2025: 5 AND 7 2026: 2 7 AND 9 2027: 1 -- END OF SUMMARY --",
+     "valid": "2612250800 - 2703010900",
      "imported": true
     }
    ]
   },
   "G": {
    "source": "AEROTHAI NOTAM LIST SERIES G",
-   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20G_58.pdf",
-   "listDate": "1 DEC 2026",
+   "pdf": "https://www.aerothai.co.th/sites/default/files/SERIES%20G_62.pdf",
+   "listDate": "1 JAN 2027",
    "nil": true,
    "count": 0,
    "cancelled": [],
